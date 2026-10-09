@@ -103,6 +103,8 @@ namespace NagaRace.Infrastructure.Save
         public long TimeMilliseconds { get; set; }
         public bool Retired { get; set; }
         public bool Lost { get; set; }
+        /// <summary>【Q-31】引き上げた（競走中止）。古いセーブには無い（false）。</summary>
+        public bool PulledOut { get; set; }
     }
 
     public sealed class ParentTreeDto

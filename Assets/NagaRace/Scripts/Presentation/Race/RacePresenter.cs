@@ -106,6 +106,13 @@ namespace NagaRace.Presentation.Race
         private RaceCommentator _commentator;
         private int _shownCommentary;
         private int _playerIndex;
+        /// <summary>【Q-31】引き上げの長押しの秒数（実時間）。</summary>
+        private float _pullHold;
+        private bool _pullSent;
+        /// <summary>引き上げで早送りにする前の再生速度（次のレースで戻す）。負なら変えていない。</summary>
+        private float _speedBeforePull = -1f;
+        /// <summary>引き上げ・長押しに必要な秒数（04 §9.4: 誤操作防止の1秒）。</summary>
+        private const float PullOutHoldSeconds = 1f;
         private bool _resultShown;
         private double _postFinishSeconds;
 
@@ -299,6 +306,10 @@ namespace NagaRace.Presentation.Race
             _hud.ClearCommentary();
             _resultShown = false;
             _lostShown = false;
+            _pullHold = 0f;
+            _pullSent = false;
+            if (_speedBeforePull >= 0f) _playbackSpeed = _speedBeforePull;
+            _speedBeforePull = -1f;
             _postFinishSeconds = 0;
             _hud.HideLost();
             _hud.ClearNotices();
@@ -522,8 +533,37 @@ namespace NagaRace.Presentation.Race
             }
         }
 
+        /// <summary>
+        /// 【Q-31】引き上げボタン / R キーの長押し（実時間で1秒）。完了したら引き上げの入力を送る（次の Tick で競走中止）。
+        /// </summary>
+        private void UpdatePullOut()
+        {
+            var me = _simulator.Racers[_playerIndex];
+            bool available = !_pullSent && !me.IsOut && !_simulator.IsFinished && _simulator.Tick > 0 && !_waitingRiskConfirm && !_waitingTutorial;
+            bool held = _hud.IsPullOutHeld || (_input != null && _input.IsPullOutHeld);
+            _pullHold = available && held ? _pullHold + Time.unscaledDeltaTime : 0f;
+            if (available && _pullHold >= PullOutHoldSeconds)
+            {
+                _simulator.SubmitInput(_playerIndex, RaceInputType.PullOut);
+                _pullSent = true;
+                _pullHold = 0f;
+            }
+
+            // 傷んでいる以下になったら少し目立たせる（押せと促しはしない: 03 §7）
+            _hud.UpdatePullOut(available, Mathf.Clamp01(_pullHold / PullOutHoldSeconds), me.DamageStage >= DamageStage.Damaged);
+        }
+
+        /// <summary>デバッグ・テスト用: 引き上げを長押しせずに送る。</summary>
+        public void PullOutNow()
+        {
+            if (_simulator == null || _pullSent) return;
+            _simulator.SubmitInput(_playerIndex, RaceInputType.PullOut);
+            _pullSent = true;
+        }
+
         private void UpdateHud()
         {
+            UpdatePullOut();
             var player = _simulator.Racers[_playerIndex];
             _furnaceHud.Refresh(player, _simulator.CanActivateFurnace(_playerIndex), _simulator.IsPerfectIgnitionTick(_simulator.Tick + 1));
             _cameraController.Boost = player.IsFurnaceActive && !player.IsFinished ? (player.FurnacePhase == FurnacePhase.ActiveRisk ? 1.2f : 1f) : 0f;
@@ -547,6 +587,7 @@ namespace NagaRace.Presentation.Race
                 var r = _simulator.RacerAtRank(rank);
                 string status;
                 if (r.IsLost) status = "LOST";
+                else if (r.IsPulledOut) status = "競走中止";
                 else if (r.IsRetired) status = "リタイア";
                 else if (r.IsFinished) status = FormatTime(r.FinishTimeSeconds);
                 else if (rank == 1) status = SectionLabel(r.Segment);
@@ -554,13 +595,13 @@ namespace NagaRace.Presentation.Race
                 _rows.Add(new RankingRow
                 {
                     Name = r.Entrant.Name, Status = status, Color = RacerColor(r.Index), IsPlayer = r.Entrant.IsPlayer,
-                    Icon = LookOf(r.Index)?.Icon, IsOut = r.IsRetired || r.IsLost,
+                    Icon = LookOf(r.Index)?.Icon, IsOut = r.IsRetired || r.IsLost || r.IsPulledOut,
                 });
             }
 
             _hud.UpdateRanking(_rows);
             var playerLook = LookOf(_playerIndex);
-            _hud.UpdateWound((float)(player.CurrentDurability / System.Math.Max(1, player.Entrant.MaxDurability)),
+            _hud.UpdateWound(player.DamageStage,
                 playerLook?.Face, playerLook != null ? playerLook.Skin : Color.white);
             _hud.Minimap?.UpdateDots(_interpolated, _simulator.Racers);
         }
@@ -642,6 +683,31 @@ namespace NagaRace.Presentation.Race
                         }
 
                         break;
+                    // 【Q-31】引き上げ: 語り手（の生き物）がすくい上げる演出と、ねぎらいのひとこと
+                    case RaceEventType.PulledOut:
+                        _views[e.EntrantIndex].LiftOut();
+                        if (isPlayer)
+                        {
+                            _hud.ShowNotice("引き上げた", new Color(0.75f, 0.92f, 1f));
+                            _hud.ShowHint("よく止めたね", 3.5f);
+                            // 残りのレースは早送りで見届ける
+                            _speedBeforePull = _playbackSpeed;
+                            _playbackSpeed = Mathf.Max(_playbackSpeed, 4f);
+                            _cameraController.Mode = RaceCameraMode.WidePack;
+                        }
+
+                        break;
+                    // 【Q-10】傷みの段階が下がった瞬間は必ず演出する（「傷んでいる」「ぼろぼろ」は強め）
+                    case RaceEventType.DamageStageDown:
+                        if (isPlayer)
+                        {
+                            var stage = (DamageStage)(int)e.Value;
+                            bool strong = stage >= DamageStage.Damaged;
+                            _hud.ShowNotice($"傷みが進んだ…「{DamageStages.Label(stage)}」", strong ? new Color(1f, 0.55f, 0.3f) : new Color(1f, 0.85f, 0.6f));
+                            if (strong) _cameraController.Punch(0.35f);
+                        }
+
+                        break;
                     case RaceEventType.FurnaceOverflow:
                         if (isPlayer)
                         {
@@ -716,7 +782,10 @@ namespace NagaRace.Presentation.Race
 
             var me = _simulator.Racers[_playerIndex];
             _cameraController.Mode = RaceCameraMode.Result;
-            _hud.ShowRaceResult(subtitle, playerRank > 0 ? playerRank : me.Rank, me.Entrant.Name, playerTime, rows, buttons);
+            // 【Q-31】引き上げたときは着順の代わりに「競走中止」。語り手は責めず、判断をねぎらう
+            string placeOverride = me.IsPulledOut ? "競走中止" : null;
+            string comment = me.IsPulledOut ? "よく止めたね。この子はまた走れる" : null;
+            _hud.ShowRaceResult(subtitle, playerRank > 0 ? playerRank : me.Rank, me.Entrant.Name, me.IsPulledOut ? string.Empty : playerTime, rows, buttons, placeOverride, comment);
         }
 
         /// <summary>レース結果を個体へ反映して保存し、Main シーンへ戻る。</summary>

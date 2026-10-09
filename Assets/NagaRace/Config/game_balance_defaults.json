@@ -308,6 +308,7 @@
     "goodMin": 70,
     "lightDamageMin": 40,
     "damagedMin": 20,
+    "criticalMin": 10,
     "dangerMin": 1,
     "stumbleDamage": 1,
     "failureDamage": {

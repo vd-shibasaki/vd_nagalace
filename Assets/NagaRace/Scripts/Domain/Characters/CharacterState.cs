@@ -16,8 +16,9 @@ namespace NagaRace.Domain.Characters
     /// <summary>1レース分の戦績。</summary>
     public sealed class RaceHistoryEntry
     {
-        public RaceHistoryEntry(int day, string courseId, int rank, long timeMilliseconds, bool retired, bool lost)
+        public RaceHistoryEntry(int day, string courseId, int rank, long timeMilliseconds, bool retired, bool lost, bool pulledOut = false)
         {
+            PulledOut = pulledOut;
             Day = day;
             CourseId = courseId;
             Rank = rank;
@@ -33,6 +34,8 @@ namespace NagaRace.Domain.Characters
         public long TimeMilliseconds { get; }
         public bool Retired { get; }
         public bool Lost { get; }
+        /// <summary>【Q-31】引き上げた（競走中止）。</summary>
+        public bool PulledOut { get; }
     }
 
     /// <summary>生涯戦績（02 §12 思い出アルバムの元データ）。</summary>
@@ -45,6 +48,8 @@ namespace NagaRace.Domain.Characters
         public int Wins { get; private set; }
         public int Top3 { get; private set; }
         public int Retirements { get; private set; }
+        /// <summary>【Q-31】競走中止（引き上げ）の回数。</summary>
+        public int PulledOuts { get; private set; }
         /// <summary>葉脈炉の最長稼働（秒）。</summary>
         public double MaxFurnaceSeconds { get; private set; }
         public IReadOnlyList<RaceHistoryEntry> History => _history;
@@ -54,7 +59,8 @@ namespace NagaRace.Domain.Characters
         {
             _history.Add(entry);
             Starts++;
-            if (entry.Retired) Retirements++;
+            if (entry.PulledOut) PulledOuts++;
+            else if (entry.Retired) Retirements++;
             else
             {
                 if (entry.Rank == 1) Wins++;

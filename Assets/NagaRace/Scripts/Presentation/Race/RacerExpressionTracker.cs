@@ -54,6 +54,9 @@ namespace NagaRace.Presentation.Race
                 case RaceEventType.FurnaceFailureOccurred:
                     React(e.EntrantIndex, FaceExpression.Battered, 1.8f, 4);
                     break;
+                case RaceEventType.DamageStageDown:
+                    React(e.EntrantIndex, e.Value >= (int)DamageStage.Battered ? FaceExpression.Battered : FaceExpression.Hurt, 2.0f, 4);
+                    break;
                 case RaceEventType.EddyTrapped:
                     React(e.EntrantIndex, FaceExpression.Angry, 1.0f, 1);
                     break;
@@ -77,6 +80,8 @@ namespace NagaRace.Presentation.Race
         {
             int index = racer.Index;
             if (racer.IsLost) return FaceExpression.Battered;
+            // 引き上げられた: ぐったりしているが、ほっとしている
+            if (racer.IsPulledOut) return FaceExpression.Tired;
             if (racer.IsRetired) return FaceExpression.Cry;
             if (racer.IsFinished) return FinishFace(racer.Rank);
             if (elapsedSeconds <= 0) return FaceExpression.Excited;
@@ -97,9 +102,9 @@ namespace NagaRace.Presentation.Race
 
             if (reacting) return reaction.Expression;
 
-            double durability = racer.CurrentDurability / System.Math.Max(1, racer.Entrant.MaxDurability);
-            if (durability < 0.2) return FaceExpression.Battered;
-            if (durability < 0.4) return FaceExpression.Tired;
+            // 傷みが進んだら、普段の顔にも出す（Q-10: 数値の代わりに顔で伝える）
+            if (racer.DamageStage >= DamageStage.Battered) return FaceExpression.Battered;
+            if (racer.DamageStage >= DamageStage.Damaged) return FaceExpression.Tired;
             return racer.Rank == 1 ? FaceExpression.Excited : FaceExpression.Normal;
         }
 

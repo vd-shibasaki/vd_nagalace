@@ -66,6 +66,13 @@ namespace NagaRace.Domain.Race
 
             racer.DurabilityDamage += amount;
             _events.Add(new RaceEvent(tick, RaceEventType.DurabilityDamaged, racer.Index, racer.Segment.Id, (int)cause, amount));
+            var stage = DamageStages.Of(racer.CurrentDurability, _balance.Durability);
+            if (stage > racer.DamageStage)
+            {
+                // 傷みの段階が下がった瞬間は、必ず演出と実況を出す（03 §1）
+                _events.Add(new RaceEvent(tick, RaceEventType.DamageStageDown, racer.Index, racer.Segment.Id, (int)racer.DamageStage, (int)stage));
+                racer.DamageStage = stage;
+            }
 
             if (racer.CurrentDurability > 0) return;
 
@@ -97,6 +104,21 @@ namespace NagaRace.Domain.Race
             _pendingSpeed[racer.Index] = 0;
             if (racer.IsFurnaceActive || racer.FurnacePhase == FurnacePhase.Ignition) racer.FurnacePhase = FurnacePhase.Cooldown;
             _events.Add(new RaceEvent(tick, RaceEventType.Retire, racer.Index, racer.Segment.Id, -1, racer.Progress));
+        }
+
+        /// <summary>
+        /// 【Q-31】引き上げ（競走中止）。以後このレースから外れ、ダメージ・故障・Lost 判定は起きない。
+        /// それまでに受けたダメージはそのまま残る（04 §9.4）。
+        /// </summary>
+        private void PullOut(RacerState racer, int tick)
+        {
+            if (racer.IsOut) return;
+            racer.IsPulledOut = true;
+            racer.PulledOutAtTick = tick;
+            racer.CurrentSpeed = 0;
+            _pendingSpeed[racer.Index] = 0;
+            if (racer.IsFurnaceActive || racer.FurnacePhase == FurnacePhase.Ignition) racer.FurnacePhase = FurnacePhase.Cooldown;
+            _events.Add(new RaceEvent(tick, RaceEventType.PulledOut, racer.Index, racer.Segment.Id, -1, racer.Progress));
         }
 
         /// <summary>姿勢崩れが危険区間での重大事故に発展するか（04 §6「重大事故は危険Segment + 低耐久等の条件でのみ」）。</summary>

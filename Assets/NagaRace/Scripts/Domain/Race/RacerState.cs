@@ -75,9 +75,12 @@ namespace NagaRace.Domain.Race
         /// <summary>Lost 判定でロストした（02 §11）。</summary>
         public bool IsLost { get; internal set; }
         internal int RetiredAtTick { get; set; }
+        /// <summary>【Q-31】引き上げて棄権した（競走中止）。以後ダメージ・故障・Lost は起きない。</summary>
+        public bool IsPulledOut { get; internal set; }
+        internal int PulledOutAtTick { get; set; }
 
-        /// <summary>レースから外れた（ゴール済み or リタイア）。</summary>
-        public bool IsOut => IsFinished || IsRetired;
+        /// <summary>レースから外れた（ゴール済み・リタイア・引き上げ）。</summary>
+        public bool IsOut => IsFinished || IsRetired || IsPulledOut;
 
         // ---- 耐久（04 §6, §9） ----
 
@@ -85,6 +88,8 @@ namespace NagaRace.Domain.Race
         public double DurabilityDamage { get; internal set; }
         /// <summary>現在の耐久（出走時の耐久 − ダメージ）。</summary>
         public double CurrentDurability => System.Math.Max(0.0, Entrant.Durability - DurabilityDamage);
+        /// <summary>【Q-10】今の傷みの段階。</summary>
+        public DamageStage DamageStage { get; internal set; }
         public bool HadAccident { get; internal set; }
 
         // ---- 炉の使用記録（レース後の疲労・アルバムに使う） ----

@@ -21,6 +21,8 @@ namespace NagaRace.Presentation.Race
         private Renderer _glow;
         private MaterialPropertyBlock _glowBlock;
         private float _glowLevel;
+        /// <summary>【Q-31】引き上げの演出の経過秒（負なら演出なし）。</summary>
+        private float _lift = -1f;
 
         public bool IsPlayer { get; private set; }
         /// <summary>UI（順位表・ミニマップ）で使うキャラの色。</summary>
@@ -72,6 +74,14 @@ namespace NagaRace.Presentation.Race
             }
 
             return view;
+        }
+
+        /// <summary>【Q-31】引き上げられた: 川からふわっとすくい上げられて、見えなくなる。</summary>
+        public void LiftOut()
+        {
+            if (_lift >= 0f) return;
+            _lift = 0f;
+            if (_wake != null) _wake.emitting = false;
         }
 
         public void SetExpression(FaceExpression expression)
@@ -216,6 +226,20 @@ namespace NagaRace.Presentation.Race
         {
             // 水に浮いているゆるい上下動（06 §9 FloatIdle の代わり）
             float s = Time.time * 2.2f + _bobPhase;
+            if (_lift >= 0f && _float != null)
+            {
+                // すくい上げ: ゆっくり持ち上がりながら小さくなる（1.6秒）
+                _lift += Time.deltaTime;
+                float t = Mathf.Clamp01(_lift / 1.6f);
+                float ease = t * t * (3f - 2f * t);
+                _float.localPosition = new Vector3(0f, 0.06f + ease * 3.2f, 0f);
+                _float.localScale = Vector3.one * Mathf.Lerp(IsPlayer ? 1.55f : 1.3f, 0.01f, Mathf.Clamp01((t - 0.55f) / 0.45f));
+                _float.localRotation = Quaternion.Euler(0f, ease * 140f, Mathf.Sin(_lift * 8f) * 6f * (1f - t));
+                if (_ring != null) _ring.gameObject.SetActive(false);
+                if (t >= 1f) _float.gameObject.SetActive(false);
+                return;
+            }
+
             if (_float != null)
             {
                 _float.localPosition = new Vector3(0f, 0.06f + Mathf.Sin(s) * 0.07f, 0f);

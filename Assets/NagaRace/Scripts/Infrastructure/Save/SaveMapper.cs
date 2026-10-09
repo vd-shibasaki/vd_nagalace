@@ -106,6 +106,7 @@ namespace NagaRace.Infrastructure.Save
                         Rank = h.Rank,
                         TimeMilliseconds = h.TimeMilliseconds,
                         Retired = h.Retired,
+                        PulledOut = h.PulledOut,
                         Lost = h.Lost,
                     }).ToList(),
                 },
@@ -139,7 +140,7 @@ namespace NagaRace.Infrastructure.Save
             }
 
             var history = (d.Record?.History ?? new List<RaceHistoryDto>())
-                .Select(h => new RaceHistoryEntry(h.Day, h.CourseId, h.Rank, h.TimeMilliseconds, h.Retired, h.Lost))
+                .Select(h => new RaceHistoryEntry(h.Day, h.CourseId, h.Rank, h.TimeMilliseconds, h.Retired, h.Lost, h.PulledOut))
                 .ToList();
             // 最長の炉稼働秒は最初の1件に載せて復元する（戦績の他の集計は履歴から再計算される）
             var furnaceSeconds = history.Select((_, i) => i == 0 ? d.Record?.MaxFurnaceSeconds ?? 0 : 0);

@@ -183,6 +183,38 @@ namespace NagaRace.Tests.PlayMode
         /// （-nographics では描画されないため、通常のテスト実行ではスキップ）
         /// </summary>
         [UnityTest]
+        public IEnumerator C06_引き上げると競走中止になりリザルトに出る()
+        {
+            var presenter = Object.FindFirstObjectByType<RacePresenter>();
+            presenter.StartRace(0, 5);
+            presenter.ConfirmPanel();
+            presenter.PlaybackSpeed = 2f;
+            for (int i = 0; i < 90; i++) yield return null;
+
+            var me = presenter.Simulator.Racers[presenter.PlayerIndex];
+            Assume.That(!me.IsOut, "引き上げる前にレースから外れた");
+            presenter.PullOutNow();
+            int frames = 0;
+            while (!presenter.Simulator.IsFinished && frames < MaxFrames)
+            {
+                yield return null;
+                frames++;
+            }
+
+            Assert.IsTrue(me.IsPulledOut, "引き上げの入力で競走中止になる");
+            for (int i = 0; i < 60; i++) yield return null;
+            Assert.IsTrue(presenter.Hud.ResultView.IsVisible, "リザルトが出る");
+            StringAssert.Contains("競走中止", presenter.Hud.ResultView.PlaceLabel);
+
+            string dir = Environment.GetEnvironmentVariable("NAGARACE_SCREENSHOT_DIR");
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+                Capture(presenter, Path.Combine(dir, "pullout_result.png"));
+            }
+        }
+
+        [UnityTest]
         [Timeout(900000)]
         public IEnumerator スクリーンショットを保存する()
         {

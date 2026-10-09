@@ -245,6 +245,22 @@ namespace NagaRace.Application.Race
                     return Line(t, $"{name}、ここでリタイア……", CommentaryPriority.High, isPlayer);
                 case RaceEventType.Lost:
                     return Line(t, $"{name}……流れの向こうへ消えていった……", CommentaryPriority.High, isPlayer);
+                // 【Q-31】引き上げ。責めず、判断をねぎらう
+                case RaceEventType.PulledOut:
+                    return Line(t, Pick($"{name}、ここで引き上げ！ 無理はさせない判断だ。", $"{name}が川から上がった。よく止めた！"), CommentaryPriority.High, isPlayer);
+                // 【Q-10】傷みの段階が下がった（自分の葉っぱは必ず伝える）
+                case RaceEventType.DamageStageDown:
+                {
+                    if (!isPlayer) return null;
+                    switch ((DamageStage)(int)e.Value)
+                    {
+                        case DamageStage.Scratched: return Line(t, $"{name}、かすり傷。まだまだ走れる！", CommentaryPriority.Normal, true);
+                        case DamageStage.Damaged: return Line(t, $"{name}の葉が傷んできた……！ 無理は禁物だ！", CommentaryPriority.High, true);
+                        case DamageStage.Battered: return Line(t, $"{name}、ぼろぼろだ！ このまま走らせるのか！？", CommentaryPriority.High, true);
+                        case DamageStage.Critical: return Line(t, $"{name}、もう限界かもしれない……！", CommentaryPriority.High, true);
+                        default: return null;
+                    }
+                }
                 case RaceEventType.SkillUsed:
                 {
                     string skill = SkillName((ObstructionSkill)(int)e.Value);

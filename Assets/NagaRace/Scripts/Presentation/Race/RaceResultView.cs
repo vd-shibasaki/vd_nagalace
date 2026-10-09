@@ -102,17 +102,24 @@ namespace NagaRace.Presentation.Race
             _root.SetActive(false);
         }
 
-        public void Show(string course, int playerRank, string playerName, string playerTime, IReadOnlyList<ResultRow> rows, IReadOnlyList<ResultButton> buttons)
+        /// <param name="placeOverride">着順の代わりに出す言葉（競走中止など）。null なら着順。</param>
+        /// <param name="comment">語り手のひとこと（名前の下に出す）。</param>
+        public void Show(string course, int playerRank, string playerName, string playerTime, IReadOnlyList<ResultRow> rows, IReadOnlyList<ResultButton> buttons,
+            string placeOverride = null, string comment = null)
         {
             _root.SetActive(true);
             _course.text = course;
-            _place.text = $"<b>{playerRank}<size=80>{Suffix(playerRank)}</size></b>";
-            _player.text = $"<b>{playerName}</b>\n<size=30>{playerTime}</size>";
+            _place.text = placeOverride != null ? $"<size=84><b>{placeOverride}</b></size>" : $"<b>{playerRank}<size=80>{Suffix(playerRank)}</size></b>";
+            _player.text = $"<b>{playerName}</b>\n<size=30>{playerTime}</size>" + (comment != null ? $"\n<size=26>{comment}</size>" : string.Empty);
             _laurel.gameObject.SetActive(true);
             foreach (Transform child in _laurel)
             {
                 // 月桂樹の色: 1着は金、2着は銀、3着は銅、それ以下は緑
-                if (child.name.StartsWith("Leaf", StringComparison.Ordinal)) child.GetComponent<Image>().color = LaurelColor(playerRank);
+                if (child.name.StartsWith("Leaf", StringComparison.Ordinal))
+                {
+                    child.gameObject.SetActive(placeOverride == null);
+                    child.GetComponent<Image>().color = LaurelColor(playerRank);
+                }
             }
 
             BuildList(rows);

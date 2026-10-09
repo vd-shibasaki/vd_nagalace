@@ -85,6 +85,10 @@ namespace NagaRace.Domain.Race
                         racer.AutoControl = false;
                         ReleaseFurnace(racer, tick);
                         break;
+                    case RaceInputType.PullOut:
+                        _inputLog.Add(new RaceInput(tick, index, type));
+                        PullOut(racer, tick);
+                        break;
                 }
             }
 

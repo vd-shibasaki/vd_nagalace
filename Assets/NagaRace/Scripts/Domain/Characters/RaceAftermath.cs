@@ -18,6 +18,10 @@ namespace NagaRace.Domain.Characters
         public bool Injured { get; set; }
         public bool Lost { get; set; }
         public bool Retired { get; set; }
+        /// <summary>【Q-31】引き上げた（着順・賞金なし、調子が1段階下がる）。</summary>
+        public bool PulledOut { get; set; }
+        public Condition ConditionBefore { get; set; }
+        public Condition ConditionAfter { get; set; }
         public int Rank { get; set; }
     }
 
@@ -41,6 +45,8 @@ namespace NagaRace.Domain.Characters
                 Rank = placing.Rank,
                 Lost = placing.Lost,
                 Retired = placing.Retired,
+                PulledOut = placing.PulledOut,
+                ConditionBefore = character.Condition,
             };
 
             int damage = (int)Math.Round(placing.DurabilityDamage);
@@ -63,9 +69,16 @@ namespace NagaRace.Domain.Characters
                 character.Furnace = new FurnaceStats(f.Output, f.Startup, f.CriticalDuration, f.Cooling, f.Durability - report.FurnaceDurabilityLoss);
             }
 
+            // 【Q-31】引き上げの代償: 調子が1段階下がる（悔しい思いをする）。戦績には「競走中止」として残る
+            if (placing.PulledOut && character.Condition < Condition.Terrible)
+            {
+                character.Condition = character.Condition + 1;
+            }
+
             character.Record.Add(
-                new RaceHistoryEntry(day, courseId, placing.Rank, placing.FinishTimeMilliseconds, placing.Retired, placing.Lost),
+                new RaceHistoryEntry(day, courseId, placing.Rank, placing.FinishTimeMilliseconds, placing.Retired, placing.Lost, placing.PulledOut),
                 placing.MaxFurnaceSeconds);
+            report.ConditionAfter = character.Condition;
 
             report.DurabilityAfter = character.Durability;
             report.MaxDurabilityAfter = character.MaxDurability;

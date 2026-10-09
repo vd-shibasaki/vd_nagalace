@@ -153,9 +153,10 @@ namespace NagaRace.Presentation.Main
             right.AppendLine("<b>体質</b>  " + (c.BodyTraits.Count > 0 ? string.Join("・", c.BodyTraits.Select(id => training.FindBodyTrait(id)?.Name ?? id)) : "まだわからない"));
             right.AppendLine("<b>因子</b>  " + (c.Factors.Count > 0 ? string.Join("・", c.Factors.Select(f => $"{lineage.Factor(f.FactorId)?.Name ?? f.FactorId} Lv{f.Level}")) : "なし"));
             if (c.MutationId != null) right.AppendLine($"<b>特異葉</b>  <color=#e0761a>{lineage.Mutation(c.MutationId)?.Name ?? c.MutationId}</color>");
+            right.AppendLine($"<b>見た目</b>  {NagaRace.Presentation.Characters.AppearanceText.Describe(c.Appearance, c.MutationId)}");
             right.AppendLine();
             right.AppendLine("<b>戦績</b>");
-            right.AppendLine($"  {c.Record.Starts}戦 {c.Record.Wins}勝 3着内{c.Record.Top3}回 リタイア{c.Record.Retirements}回");
+            right.AppendLine($"  {c.Record.Starts}戦 {c.Record.Wins}勝 3着内{c.Record.Top3}回 リタイア{c.Record.Retirements}回" + (c.Record.PulledOuts > 0 ? $" 競走中止{c.Record.PulledOuts}回" : string.Empty));
             right.AppendLine($"  葉脈炉 最長 {c.Record.MaxFurnaceSeconds:0.0}秒");
             foreach (var h in c.Record.History.Reverse().Take(5))
             {

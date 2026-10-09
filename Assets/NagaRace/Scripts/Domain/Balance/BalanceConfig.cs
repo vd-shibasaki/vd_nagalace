@@ -274,6 +274,8 @@ namespace NagaRace.Domain.Balance
         public int GoodMin { get; set; }
         public int LightDamageMin { get; set; }
         public int DamagedMin { get; set; }
+        /// <summary>【Q-10】傷みの段階「ぼろぼろ」の下限（これ未満は「限界」）。</summary>
+        public int CriticalMin { get; set; } = 10;
         public int DangerMin { get; set; }
         public double StumbleDamage { get; set; }
         public Dictionary<string, double> FailureDamage { get; set; } = new Dictionary<string, double>();

@@ -28,6 +28,8 @@ namespace NagaRace.Domain.Race
         /// <summary>リタイア（Lost を含む）。</summary>
         public bool Retired { get; internal set; }
         public bool Lost { get; internal set; }
+        /// <summary>【Q-31】引き上げて棄権した（競走中止。着順・賞金なし）。</summary>
+        public bool PulledOut { get; internal set; }
         public double DurabilityDamage { get; internal set; }
         public double FurnaceSeconds { get; internal set; }
         public double OverflowSeconds { get; internal set; }
@@ -40,6 +42,7 @@ namespace NagaRace.Domain.Race
         public string FormatTime()
         {
             if (Lost) return "LOST";
+            if (PulledOut) return "競走中止";
             if (Retired) return "リタイア";
             if (!Finished) return "--:--.---";
             long ms = FinishTimeMilliseconds;

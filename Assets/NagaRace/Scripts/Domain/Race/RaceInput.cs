@@ -10,6 +10,8 @@ namespace NagaRace.Domain.Race
         FurnaceRelease,
         /// <summary>【Q-15】スタート前の予熱ゲージを止めた。Value = 止めた位置（0〜<see cref="RaceInput.PreheatScale"/>）。</summary>
         PreheatStop,
+        /// <summary>【Q-31】葉っぱを引き上げて棄権する（長押し1秒の完了で送る。04 §9.4）。</summary>
+        PullOut,
     }
 
     /// <summary>

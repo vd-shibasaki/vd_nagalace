@@ -56,6 +56,10 @@ namespace NagaRace.Domain.Race
         SkillUsed,
         /// <summary>ゴールした。Value = ゴールタイム（秒）。</summary>
         Finish,
+        /// <summary>【Q-31】引き上げて棄権した（競走中止）。Value = 進捗。</summary>
+        PulledOut,
+        /// <summary>【Q-10】傷みの段階が下がった。Value = 新しい段階（DamageStage）、OtherIndex = 前の段階。</summary>
+        DamageStageDown,
         /// <summary>制限時間でレースを打ち切った。</summary>
         Timeout,
     }

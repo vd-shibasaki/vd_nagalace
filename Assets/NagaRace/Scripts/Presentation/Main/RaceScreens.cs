@@ -249,12 +249,27 @@ namespace NagaRace.Presentation.Main
         /// <summary>傷みの段階（Q-10。耐久の帯 70 / 40 / 20 / 10）。</summary>
         public static string WoundLabel(int durability, int maxDurability)
         {
-            double r = durability / (double)System.Math.Max(1, maxDurability);
-            if (r >= 0.7) return "元気";
-            if (r >= 0.4) return "かすり傷";
-            if (r >= 0.2) return "<color=#e07a1f>傷んでいる</color>";
-            if (r >= 0.1) return "<color=#d9442b>ぼろぼろ</color>";
-            return "<color=#a02020>限界</color>";
+            var balance = GameServices.Instance?.Balance;
+            DamageStage stage;
+            if (balance != null)
+            {
+                // レース中と同じ帯（耐久の値そのもの）で決める（嘘をつかない: 03 §1）
+                stage = DamageStages.Of(durability, balance.Durability);
+            }
+            else
+            {
+                double r = durability / (double)System.Math.Max(1, maxDurability);
+                stage = r >= 0.7 ? DamageStage.Healthy : r >= 0.4 ? DamageStage.Scratched : r >= 0.2 ? DamageStage.Damaged : r >= 0.1 ? DamageStage.Battered : DamageStage.Critical;
+            }
+
+            string label = DamageStages.Label(stage);
+            switch (stage)
+            {
+                case DamageStage.Damaged: return $"<color=#e07a1f>{label}</color>";
+                case DamageStage.Battered: return $"<color=#d9442b>{label}</color>";
+                case DamageStage.Critical: return $"<color=#a02020>{label}</color>";
+                default: return label;
+            }
         }
 
         private static Color RiskColor(NagaRace.Domain.Race.RiskLevel level)
@@ -372,6 +387,12 @@ namespace NagaRace.Presentation.Main
             var text = new StringBuilder();
             text.AppendLine($"<size=40><b>{o.Tournament.Name}</b></size>");
             if (o.Lost) text.AppendLine("<size=60><color=#3f72c4><b>LOST</b></color></size>");
+            else if (o.Placing.PulledOut)
+            {
+                // 【Q-31】引き上げ: 着順・賞金なし。語り手は責めず、判断をねぎらう。調子が下がったことは表情で見せる
+                text.AppendLine("<size=60><b>競走中止</b></size>");
+                text.AppendLine("<color=#3f8f5a>「よく止めたね。この子はまた走れる」</color>");
+            }
             else if (o.Placing.Retired) text.AppendLine("<size=60><b>リタイア</b></size>");
             else text.AppendLine($"<size=80><b>{o.Placing.Rank}</b></size><size=40>着</size>　{o.Placing.FormatTime()}");
             if (o.Won) text.AppendLine("<color=#e0761a><b>優勝！</b></color>");

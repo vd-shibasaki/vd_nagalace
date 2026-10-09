@@ -157,6 +157,16 @@ namespace NagaRace.Presentation.Main
             }
 
             text.AppendLine(preview.MutationHint);
+
+            // 【Q-41】見た目の遺伝は語り手のひとことで（確率は出さない）
+            var treeA = Services.Session.ParentTrees.FirstOrDefault(t => t.Id == _a);
+            var treeB = Services.Session.ParentTrees.FirstOrDefault(t => t.Id == _b);
+            if (treeA != null && treeB != null)
+            {
+                text.AppendLine($"見た目: {NagaRace.Presentation.Characters.AppearanceText.Describe(treeA.Appearance)} × {NagaRace.Presentation.Characters.AppearanceText.Describe(treeB.Appearance)}");
+                text.AppendLine($"<color=#3f8f5a>{NagaRace.Presentation.Characters.AppearanceText.GraftHint(treeA.Appearance, treeB.Appearance)}</color>");
+            }
+
             return text.ToString();
         }
 
@@ -176,6 +186,24 @@ namespace NagaRace.Presentation.Main
             {
                 var c = _current[i].Character;
                 var card = UiKit.CardBox($"Candidate {i}", _candidates, UiKit.Card, 14);
+                // 【Q-41】候補の見た目（葉の色の見本と、見た目の言葉）
+                var look = UiKit.HStack("Look", card, 10, 52);
+                var swatch = UiKit.LeafIcon(look, c.SpeciesId, 50, c.Id);
+                var catalogLook = UiKit.Characters != null ? UiKit.Characters.Find(c.SpeciesId, c.Id) : null;
+                if (catalogLook != null)
+                {
+                    // 全身アイコンは種族の色のままなので、個体の葉の色の見本を横に置く
+                    var leaf = UiKit.Rect("LeafColor", look).gameObject.AddComponent<Image>();
+                    leaf.sprite = UiSprites.Leaf;
+                    leaf.color = NagaRace.Presentation.Characters.CharacterRig.LeafColorOf(catalogLook.Leaf, c.Appearance, c.MutationId);
+                    leaf.preserveAspect = true;
+                    var element = leaf.gameObject.AddComponent<LayoutElement>();
+                    element.preferredWidth = 40;
+                    element.preferredHeight = 40;
+                }
+
+                UiKit.Text("LookText", look, NagaRace.Presentation.Characters.AppearanceText.Describe(c.Appearance, c.MutationId), 22, TextAnchor.MiddleLeft, UiKit.SubText)
+                    .gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
                 string factors = c.Factors.Count > 0 ? string.Join("・", c.Factors.Select(f => lineage.Factor(f.FactorId)?.Name)) : "因子なし";
                 string mutation = c.MutationId != null ? $"\n<color=#e0761a>特異葉: {lineage.Mutation(c.MutationId)?.Name}</color>" : string.Empty;
                 UiKit.Label(card,

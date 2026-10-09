@@ -66,6 +66,7 @@ namespace NagaRace.Domain.Race
                 // 位置取りの見直しは出走者ごとにずらす（全員が同じ Tick に動かない）
                 racer.NextLanePlanTick = 1 + i * Math.Max(1, (int)Math.Round(balance.Flow.PlanIntervalSeconds * balance.Race.TickRate)) / count;
                 racer.StaticSpeedFactor = _speed.StaticFactor(racer.Entrant);
+                racer.DamageStage = DamageStages.Of(racer.CurrentDurability, balance.Durability);
                 InitializeFurnace(racer);
                 racer.IsObstructor = IsObstructorSpecies(racer.Entrant);
                 EnterSegment(racer, course.StartSegment, 0);
@@ -163,6 +164,7 @@ namespace NagaRace.Domain.Race
                 placings.Add(new RacePlacing(racer.Index, racer.Entrant.Id, rank, racer.IsFinished, racer.FinishTimeSeconds)
                 {
                     Retired = racer.IsRetired,
+                    PulledOut = racer.IsPulledOut,
                     Lost = racer.IsLost,
                     DurabilityDamage = racer.DurabilityDamage,
                     FurnaceSeconds = racer.FurnaceSecondsTotal,
@@ -477,6 +479,9 @@ namespace NagaRace.Domain.Race
         private static int Compare(RacerState a, RacerState b)
         {
             if (a.IsFinished != b.IsFinished) return a.IsFinished ? -1 : 1;
+            // 引き上げはリタイアのさらに後ろ。後から引き上げた方が上（04 §11【Q-31】）
+            if (a.IsPulledOut != b.IsPulledOut) return a.IsPulledOut ? 1 : -1;
+            if (a.IsPulledOut && a.PulledOutAtTick != b.PulledOutAtTick) return a.PulledOutAtTick > b.PulledOutAtTick ? -1 : 1;
             // リタイアは最下位。後からリタイアした方が上（04 §11）
             if (a.IsRetired != b.IsRetired) return a.IsRetired ? 1 : -1;
             if (a.IsRetired && a.RetiredAtTick != b.RetiredAtTick) return a.RetiredAtTick > b.RetiredAtTick ? -1 : 1;

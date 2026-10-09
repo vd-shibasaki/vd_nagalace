@@ -14,8 +14,12 @@ namespace NagaRace.Presentation.Race
     public sealed class RaceInputController : MonoBehaviour
     {
         private InputAction _furnace;
+        private InputAction _pullOut;
 
         public event Action FurnacePressed;
+
+        /// <summary>【Q-31】引き上げのキーを押している（長押しの秒数は RacePresenter が数える）。</summary>
+        public bool IsPullOutHeld => _pullOut != null && _pullOut.IsPressed();
 
         private void Awake()
         {
@@ -23,6 +27,9 @@ namespace NagaRace.Presentation.Race
             _furnace.AddBinding("<Keyboard>/space");
             _furnace.AddBinding("<Gamepad>/buttonSouth");
             _furnace.performed += _ => FurnacePressed?.Invoke();
+            _pullOut = new InputAction("PullOut", InputActionType.Button);
+            _pullOut.AddBinding("<Keyboard>/r");
+            _pullOut.AddBinding("<Gamepad>/buttonNorth");
 
             EnsureEventSystem();
         }
@@ -30,16 +37,19 @@ namespace NagaRace.Presentation.Race
         private void OnEnable()
         {
             _furnace?.Enable();
+            _pullOut?.Enable();
         }
 
         private void OnDisable()
         {
             _furnace?.Disable();
+            _pullOut?.Disable();
         }
 
         private void OnDestroy()
         {
             _furnace?.Dispose();
+            _pullOut?.Dispose();
         }
 
         /// <summary>uGUI ボタンを Input System で押せるようにする。</summary>

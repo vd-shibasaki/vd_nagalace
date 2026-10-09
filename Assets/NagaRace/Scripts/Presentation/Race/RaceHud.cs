@@ -70,6 +70,10 @@ namespace NagaRace.Presentation.Race
         private RectTransform _hint;
         private Text _hintText;
         private float _hintTimer;
+        private Image _pullBack;
+        private Image _pullGauge;
+        private Text _pullText;
+        private PullOutButton _pullButton;
         private Image _woundRing;
         private RawImage _woundFace;
         private Image _woundBack;
@@ -122,6 +126,7 @@ namespace NagaRace.Presentation.Race
             BuildTopRight();
             BuildNotices();
             BuildWound();
+            BuildPullOut();
             BuildCommentary();
             BuildHint();
             BuildPlayerLabel(playerName);
@@ -132,11 +137,12 @@ namespace NagaRace.Presentation.Race
         }
 
         /// <summary>ゴール後のリザルト（レース中の HUD は隠す）。</summary>
-        public void ShowRaceResult(string course, int playerRank, string playerName, string playerTime, IReadOnlyList<ResultRow> rows, IReadOnlyList<ResultButton> buttons)
+        public void ShowRaceResult(string course, int playerRank, string playerName, string playerTime, IReadOnlyList<ResultRow> rows, IReadOnlyList<ResultButton> buttons,
+            string placeOverride = null, string comment = null)
         {
             _playRoot.gameObject.SetActive(false);
             _resultPanel.SetActive(false);
-            _resultView.Show(course, playerRank, playerName, playerTime, rows, buttons);
+            _resultView.Show(course, playerRank, playerName, playerTime, rows, buttons, placeOverride, comment);
         }
 
         private Button _speedButton;
@@ -273,13 +279,29 @@ namespace NagaRace.Presentation.Race
             }
         }
 
+        /// <summary>引き上げボタンを押している（タッチ・クリック）。</summary>
+        public bool IsPullOutHeld => _pullButton != null && _pullButton.isActiveAndEnabled && _pullButton.IsHeld;
+
+        /// <summary>
+        /// 引き上げボタンの表示（Q-31）。progress は長押しの進み（0〜1）。emphasize なら少し目立たせる（傷んでいる以下。押せと促しはしない）。
+        /// </summary>
+        public void UpdatePullOut(bool available, float progress, bool emphasize)
+        {
+            _pullBack.gameObject.SetActive(available);
+            if (!available) return;
+            _pullGauge.fillAmount = progress;
+            float beat = emphasize ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3f) : 0f;
+            _pullBack.color = emphasize ? Color.Lerp(new Color(0.55f, 0.3f, 0.1f, 0.75f), new Color(0.85f, 0.45f, 0.12f, 0.85f), beat) : new Color(0.04f, 0.1f, 0.13f, 0.55f);
+            _pullText.text = progress > 0f ? "<b>引き上げ…</b>" : "<b>引き上げる</b>\n<size=16>長押し / R</size>";
+        }
+
         /// <summary>
         /// 自キャラの傷みの段階（Q-10: 耐久は数値で出さず、顔と段階名で伝える。境目は 70 / 40 / 20 / 10）。
         /// </summary>
         /// <param name="face">自キャラの表情テクスチャ（4×4 マス）。null なら顔なし。</param>
-        public void UpdateWound(float durabilityRatio, Texture face, Color skin)
+        public void UpdateWound(NagaRace.Domain.Race.DamageStage damageStage, Texture face, Color skin)
         {
-            int stage = durabilityRatio >= 0.7f ? 0 : durabilityRatio >= 0.4f ? 1 : durabilityRatio >= 0.2f ? 2 : durabilityRatio >= 0.1f ? 3 : 4;
+            int stage = (int)damageStage;
             string[] names = { "元気", "かすり傷", "傷んでいる", "ぼろぼろ", "限界" };
             Color[] colors =
             {
@@ -435,7 +457,7 @@ namespace NagaRace.Presentation.Race
                 float appear = Mathf.Clamp01((2.6f - _hintTimer) / 0.2f);
                 float bob = Mathf.Sin(Time.unscaledTime * 5f) * 4f;
                 _hint.localScale = Vector3.one * Mathf.Lerp(0.6f, 1f, 1f - (1f - appear) * (1f - appear));
-                _hint.anchoredPosition = new Vector2(-150f, 176f + bob);
+                _hint.anchoredPosition = new Vector2(-150f, 236f + bob);
                 if (_hintTimer <= 0f) _hint.gameObject.SetActive(false);
             }
         }
@@ -538,6 +560,31 @@ namespace NagaRace.Presentation.Race
             Object.Destroy(_woundText.GetComponent<Outline>());
         }
 
+        /// <summary>引き上げボタン（右下・葉っぱの様子の上。Q-31）。長押し中は左の輪が満ちていく。</summary>
+        private void BuildPullOut()
+        {
+            var anchor = new Vector2(1f, 0f);
+            _pullBack = UiFactory.Panel("PullOut", _playRoot, anchor, anchor, new Vector2(-28f, 146f), new Vector2(210f, 70f), Glass);
+            _pullBack.raycastTarget = true;
+            _pullButton = _pullBack.gameObject.AddComponent<PullOutButton>();
+            var ringRect = UiFactory.Rect("Ring", _pullBack.transform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(38f, 0f), new Vector2(50f, 50f));
+            var ring = ringRect.gameObject.AddComponent<Image>();
+            ring.sprite = UiSprites.Ring;
+            ring.color = new Color(1f, 1f, 1f, 0.35f);
+            ring.raycastTarget = false;
+            _pullGauge = UiFactory.Rect("Gauge", ringRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(50f, 50f)).gameObject.AddComponent<Image>();
+            _pullGauge.sprite = UiSprites.Ring;
+            _pullGauge.type = Image.Type.Filled;
+            _pullGauge.fillMethod = Image.FillMethod.Radial360;
+            _pullGauge.fillOrigin = (int)Image.Origin360.Top;
+            _pullGauge.color = new Color(1f, 0.85f, 0.3f);
+            _pullGauge.raycastTarget = false;
+            _pullGauge.fillAmount = 0f;
+            _pullText = UiFactory.Label("Label", _pullBack.transform, _font, 24, TextAnchor.MiddleLeft, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(72f, 0f), new Vector2(136f, 64f), Color.white);
+            Object.Destroy(_pullText.GetComponent<Outline>());
+            _pullBack.gameObject.SetActive(false);
+        }
+
         /// <summary>実況欄（下中央。字幕のように読む）。</summary>
         private void BuildCommentary()
         {
@@ -564,7 +611,7 @@ namespace NagaRace.Presentation.Race
         private void BuildHint()
         {
             var anchor = new Vector2(1f, 0f);
-            var bubble = UiFactory.Panel("Hint", _playRoot, anchor, new Vector2(0.5f, 0f), new Vector2(-150f, 176f), new Vector2(280f, 68f), Color.white);
+            var bubble = UiFactory.Panel("Hint", _playRoot, anchor, new Vector2(0.5f, 0f), new Vector2(-150f, 236f), new Vector2(300f, 68f), Color.white);
             bubble.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0.1f, 0.2f, 0.3f);
             // しっぽ（45度回した小さな四角）
             var tail = UiFactory.Panel("Tail", bubble.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(40f, 2f), new Vector2(22f, 22f), Color.white);
