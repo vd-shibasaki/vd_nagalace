@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace NagaRace.Presentation.Race
 {
     /// <summary>
-    /// 葉力ゲージ・葉脈炉ボタン・臨界カウント・葉力チャンス（03 §7 下部）。
+    /// 炉の予算ゲージ（葉脈の光）・葉脈炉ボタン（脈）・OVER FLOW 表示（03 §7 下部【Q-15】）。
     /// H-02: 炉の状態は色と短い文字だけで 0.5 秒以内に判別できるようにする。
     /// 演出は画面中央を塞がない（03 §7「葉脈炉起動」）。
     /// </summary>
@@ -31,13 +31,9 @@ namespace NagaRace.Presentation.Race
         private Text _countdownText;
         private Text _overflowText;
         private Text _autoBadge;
-        private GameObject _chanceRoot;
-        private Image _chanceFill;
-        private Button _chanceButton;
         private float _gaugeWidth;
 
         public event Action FurnacePressed;
-        public event Action ChargePressed;
 
         /// <summary>現在のボタン表示（テスト用）。</summary>
         public string ButtonLabel => _buttonText != null ? _buttonText.text : string.Empty;
@@ -47,13 +43,11 @@ namespace NagaRace.Presentation.Race
         {
             var bottom = new Vector2(0.5f, 0f);
 
-            // 葉力ゲージ
+            // 炉の予算（葉脈の光）。秒数は出さず、光の量で見せる（03 §7【Q-15】）
             _gaugeWidth = 520f;
             var gaugeBack = UiFactory.Panel("LeafGauge", safeRoot, bottom, bottom, new Vector2(-150f, 40f), new Vector2(_gaugeWidth, 30f), new Color(1f, 1f, 1f, 0.9f));
             gaugeBack.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0.15f, 0.05f, 0.25f);
             _gaugeFill = UiFactory.Panel("Fill", gaugeBack.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(0f, 30f), GaugeColor);
-            // 始動ライン（葉力50）
-            UiFactory.Panel("Threshold", gaugeBack.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(4f, 40f), new Color(0.88f, 0.46f, 0.1f));
             _gaugeText = UiFactory.Label("LeafLabel", gaugeBack.transform, font, 26, TextAnchor.MiddleLeft, new Vector2(0f, 1f), new Vector2(0f, 0f), new Vector2(0f, 4f), new Vector2(300f, 34f), Color.white);
 
             // 耐久（03 §7 下部）
@@ -74,32 +68,15 @@ namespace NagaRace.Presentation.Race
             _countdownText = UiFactory.Label("Countdown", safeRoot, font, 42, TextAnchor.LowerCenter, bottom, bottom, new Vector2(240f, 140f), new Vector2(360f, 60f), Color.white);
             _overflowText = UiFactory.Label("Overflow", safeRoot, font, 48, TextAnchor.LowerCenter, bottom, bottom, new Vector2(240f, 196f), new Vector2(420f, 60f), RiskColor);
             _overflowText.text = "<b>OVER FLOW</b>";
-
-            // 葉力チャンス（ゲージの上。受付時間の残りをバーで表示し、中央に目印）
-            _chanceRoot = UiFactory.Panel("Chance", safeRoot, bottom, bottom, new Vector2(-150f, 120f), new Vector2(_gaugeWidth, 70f), new Color(1f, 1f, 1f, 0.95f)).gameObject;
-            _chanceRoot.AddComponent<Shadow>().effectColor = new Color(0f, 0.15f, 0.05f, 0.3f);
-            var chanceOutline = _chanceRoot.AddComponent<Outline>();
-            chanceOutline.effectColor = ReadyColor;
-            chanceOutline.effectDistance = new Vector2(3f, -3f);
-            _chanceRoot.AddComponent<NagaRace.Presentation.App.TapTag>().Kind = NagaRace.Presentation.App.TapKind.Decide;
-            var chanceImage = _chanceRoot.GetComponent<Image>();
-            chanceImage.raycastTarget = true;
-            _chanceButton = _chanceRoot.AddComponent<Button>();
-            _chanceButton.transition = Selectable.Transition.None;
-            _chanceButton.onClick.AddListener(() => ChargePressed?.Invoke());
-            UiFactory.Label("ChanceLabel", _chanceRoot.transform, font, 30, TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(_gaugeWidth, 40f), ReadyColor).text = "<b>葉力チャンス！</b> タップ / F";
-            var barBack = UiFactory.Panel("Window", _chanceRoot.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(_gaugeWidth - 40f, 12f), new Color(0.88f, 0.91f, 0.89f));
-            _chanceFill = UiFactory.Panel("Remaining", barBack.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(_gaugeWidth - 40f, 12f), GaugeColor);
-            UiFactory.Panel("Center", barBack.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 22f), new Color(0.88f, 0.46f, 0.1f));
-            _chanceRoot.SetActive(false);
         }
 
-        public void Refresh(RacerState racer, bool canActivate, double minimumLeafPower, double chanceWindowSeconds)
+        /// <param name="pulsePeak">炉ボタンの脈の頂点（今押すとぴったり始動）。</param>
+        public void Refresh(RacerState racer, bool canActivate, bool pulsePeak)
         {
-            float ratio = Mathf.Clamp01((float)(racer.LeafPower / 100.0));
+            float ratio = racer.FurnaceBudgetSeconds > 0 ? Mathf.Clamp01((float)(racer.BudgetRemainingSeconds / racer.FurnaceBudgetSeconds)) : 0f;
             _gaugeFill.rectTransform.sizeDelta = new Vector2(_gaugeWidth * ratio, 30f);
-            _gaugeFill.color = racer.LeafPower >= minimumLeafPower ? GaugeColor : GaugeColor * 0.7f;
-            _gaugeText.text = $"葉力 <b>{racer.LeafPower:0}</b>";
+            _gaugeFill.color = racer.IsHotStart ? new Color(0.95f, 0.45f, 0.25f) : GaugeColor;
+            _gaugeText.text = racer.IsHotStart ? "葉脈の光 <b>（熱い）</b>" : "葉脈の光";
             float durabilityRatio = Mathf.Clamp01((float)(racer.CurrentDurability / racer.Entrant.MaxDurability));
             _durabilityFill.rectTransform.sizeDelta = new Vector2(_gaugeWidth * durabilityRatio, 14f);
             _durabilityFill.color = durabilityRatio < 0.2f ? new Color(1f, 0.15f, 0.1f) : (durabilityRatio < 0.4f ? new Color(1f, 0.6f, 0.2f) : new Color(0.95f, 0.45f, 0.45f));
@@ -113,20 +90,23 @@ namespace NagaRace.Presentation.Race
             switch (racer.FurnacePhase)
             {
                 case FurnacePhase.Ready:
-                    SetButton(canActivate ? "葉脈炉\n<b>始動</b>" : "葉力不足", canActivate ? ReadyColor : DisabledColor);
+                    if (!canActivate) SetButton("待機", DisabledColor);
+                    else if (racer.BudgetRemainingSeconds <= 0) SetButton("始動\n<size=22>光なし</size>", RiskColor * 0.8f);
+                    else SetButton("葉脈炉\n<b>始動</b>", pulsePeak ? Color.Lerp(ReadyColor, Color.white, 0.45f) : ReadyColor);
                     break;
                 case FurnacePhase.Ignition:
                     SetButton("点火…", IgnitionColor);
                     break;
                 case FurnacePhase.ActiveSafe:
                     SetButton("<b>解除</b>", SafeColor);
-                    _countdownText.text = $"臨界まで <b>{racer.SecondsToCritical:0.0}</b> 秒";
-                    _countdownText.color = Color.white;
+                    if (racer.PerfectIgnition && racer.FurnaceActiveSeconds < 0.6)
+                    {
+                        _countdownText.text = "<b>ぴったり！</b>";
+                        _countdownText.color = new Color(1f, 0.95f, 0.5f);
+                    }
                     break;
                 case FurnacePhase.ActiveRisk:
                     SetButton("<b>解除！</b>", flash ? RiskColor : RiskColor * 0.7f);
-                    _countdownText.text = $"超過 <b>{-racer.SecondsToCritical:0.0}</b> 秒";
-                    _countdownText.color = RiskColor;
                     break;
                 case FurnacePhase.Cooldown:
                     SetButton($"冷却\n{racer.FurnaceCooldownRemaining:0.0}秒", CooldownColor);
@@ -134,14 +114,6 @@ namespace NagaRace.Presentation.Race
                 case FurnacePhase.Broken:
                     SetButton("故障", BrokenColor);
                     break;
-            }
-
-            bool chanceOpen = racer.IsChanceOpen && !racer.IsFinished;
-            _chanceRoot.SetActive(chanceOpen);
-            if (chanceOpen)
-            {
-                float remaining = Mathf.Clamp01((float)(racer.ChanceRemainingSeconds / chanceWindowSeconds));
-                _chanceFill.rectTransform.sizeDelta = new Vector2((_gaugeWidth - 40f) * remaining, 12f);
             }
         }
 

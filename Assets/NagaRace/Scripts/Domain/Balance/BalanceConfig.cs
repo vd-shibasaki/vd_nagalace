@@ -20,7 +20,6 @@ namespace NagaRace.Domain.Balance
         public RaceConditionsBalance Conditions { get; set; } = new RaceConditionsBalance();
         public Dictionary<string, PersonalityBalance> Personality { get; set; } = new Dictionary<string, PersonalityBalance>();
         public Dictionary<string, AiStyleBalance> AiStyle { get; set; } = new Dictionary<string, AiStyleBalance>();
-        public LeafPowerBalance LeafPower { get; set; } = new LeafPowerBalance();
         public FurnaceBalance Furnace { get; set; } = new FurnaceBalance();
         public DurabilityBalance Durability { get; set; } = new DurabilityBalance();
         public LostBalance Lost { get; set; } = new LostBalance();
@@ -132,35 +131,38 @@ namespace NagaRace.Domain.Balance
     public sealed class AiStyleBalance
     {
         public double DangerAversionMul { get; set; }
-        public double FurnaceReleaseRatio { get; set; }
-    }
-
-    public sealed class LeafPowerBalance
-    {
-        public double Max { get; set; }
-        public double FurnaceMinimum { get; set; }
-        public double PassiveGainPerSecond { get; set; }
-        public Dictionary<string, double> BehindBonusPerSecond { get; set; } = new Dictionary<string, double>();
-        public int[] ChanceCountRange { get; set; }
-        public double[] ChanceProgressRange { get; set; }
-        public double ChanceWindowSeconds { get; set; }
-        public double ChanceGain { get; set; }
-        /// <summary>受付時間の端で入力したときの獲得倍率（中央で 1.0）。</summary>
-        public double ChanceMinQuality { get; set; }
-        public double[] NpcChanceSuccessByJudgement { get; set; }
+        /// <summary>【Q-15】予熱で止める位置（安全ラインからのずれ。負ならラインの手前）。</summary>
+        public double PreheatOffsetFromLine { get; set; }
+        /// <summary>【Q-15】最終区間の勝負所のために残す予算の割合（0〜1）。</summary>
+        public double FinalReserveRatio { get; set; }
+        /// <summary>【Q-15】最終区間で予算を使い切った後、OVER FLOW に踏み込む秒数（0 なら踏み込まない）。</summary>
+        public double FinalOverflowSeconds { get; set; }
     }
 
     public sealed class FurnaceBalance
     {
         public double[] OutputBoostRange { get; set; }
         public double[] IgnitionLagSecondsByStartup { get; set; }
-        public double[] IgnitionCostByStartup { get; set; }
-        public double DrainPerSecond { get; set; }
-        public double[] SafeDurationSecondsByCritical { get; set; }
+        /// <summary>【Q-15】炉の予算の土台（秒）。炉能力「臨界」0〜100 で線形補間（04 §8.6）。</summary>
+        public double[] BudgetSecondsByCritical { get; set; }
+        /// <summary>【Q-15】調子ごとの予算の倍率。キーは Condition 名。</summary>
+        public Dictionary<string, double> BudgetConditionMultiplier { get; set; } = new Dictionary<string, double>();
+        public PreheatBalance Preheat { get; set; } = new PreheatBalance();
+        /// <summary>【Q-15】勝負所の区分ごとのブースト倍率。キーは FurnaceZone 名。</summary>
+        public Dictionary<string, double> ZoneBoostMultiplier { get; set; } = new Dictionary<string, double>();
+        /// <summary>【Q-15】悪所（Poor）で炉を回しているときの姿勢崩れの倍率。</summary>
+        public double PoorZoneStumbleMultiplier { get; set; } = 1.0;
+        /// <summary>【Q-15】炉ボタンの脈の周期（秒）。脈の頂点でぴったり始動になる。</summary>
+        public double PulsePeriodSeconds { get; set; }
+        /// <summary>【Q-15】ぴったり始動の判定幅（頂点から ± 秒）。</summary>
+        public double PerfectIgnitionWindowSeconds { get; set; }
+        /// <summary>【Q-36】始動から何秒で rampAtFull に届くか。</summary>
+        public double RampFullSeconds { get; set; }
         public double[] CooldownSecondsByCooling { get; set; }
         public double[] FragilityByFurnaceDurability { get; set; }
         public double RampStart { get; set; }
-        public double RampAtSafeEnd { get; set; }
+        /// <summary>【Q-36】始動から RampFullSeconds 後のブースト倍率。</summary>
+        public double RampAtFull { get; set; }
         public double RampMax { get; set; }
         public double RiskRampPerSecond { get; set; }
         public double DamageModifierAtZeroDurability { get; set; }
@@ -174,10 +176,28 @@ namespace NagaRace.Domain.Balance
         public double BlowStunSeconds { get; set; }
         /// <summary>RiskZone 中にブーストが上限へ近づく速さ（秒）。</summary>
         public double RiskRampTimeConstantSeconds { get; set; }
-        /// <summary>NPC はこの進捗以降を勝負所として炉を使う。</summary>
+        /// <summary>この進捗以降を最終区間とみなす。勝負所の無いコースでは、AI はここから炉を使う。</summary>
         public double NpcFinalStretchProgress { get; set; }
-        /// <summary>NPC は葉力がここまで溜まったら勝負所の前でも使う（溢れさせないため）。</summary>
-        public double NpcFullGaugeLeafPower { get; set; }
+        /// <summary>AI の予熱の止め位置のぶれ（± ゲージの割合）。</summary>
+        public double NpcPreheatNoise { get; set; }
+    }
+
+    /// <summary>【Q-15】スタート前の予熱（04 §8.6）。位置はゲージの 0〜1。</summary>
+    public sealed class PreheatBalance
+    {
+        /// <summary>安全ラインの位置。炉耐久 0〜100 で線形補間。</summary>
+        public double[] SafeLineByFurnaceDurability { get; set; }
+        /// <summary>調子ごとの安全ラインのずれ。キーは Condition 名。</summary>
+        public Dictionary<string, double> SafeLineConditionShift { get; set; } = new Dictionary<string, double>();
+        /// <summary>ラインからこの幅より手前で止めたら FarMultiplier。ライン直前に向けて 1.0 まで上がる。</summary>
+        public double NearWindow { get; set; }
+        public double FarMultiplier { get; set; }
+        /// <summary>ラインを超えたときの予算倍率 [超えた直後, ゲージ最大]。</summary>
+        public double[] OverMultiplierRange { get; set; }
+        /// <summary>押さなかったときの予算倍率。</summary>
+        public double NoInputMultiplier { get; set; }
+        /// <summary>ゲージ最大まで超えたときの「熱いまま」の大きさ（OVER FLOW の秒数相当）。</summary>
+        public double HotStartMaxOverrunSeconds { get; set; }
     }
 
     public sealed class FailureSeverityWeights
@@ -284,12 +304,13 @@ namespace NagaRace.Domain.Balance
         public RamBalance Ram { get; set; } = new RamBalance();
         public MudBalance Mud { get; set; } = new MudBalance();
         public WhirlBalance Whirl { get; set; } = new WhirlBalance();
-        public LeafDrainBalance LeafDrain { get; set; } = new LeafDrainBalance();
+        /// <summary>【Q-15】葉力妨害は「炉冷まし」に置き換え（04 §10）。</summary>
+        public FurnaceCoolBalance FurnaceCool { get; set; } = new FurnaceCoolBalance();
     }
 
+    /// <summary>【Q-15】葉力の廃止に伴い、代償はクールダウンと自分のバランス悪化だけ。</summary>
     public class SkillBalance
     {
-        public double LeafCost { get; set; }
         public double CooldownSeconds { get; set; }
     }
 
@@ -320,11 +341,12 @@ namespace NagaRace.Domain.Balance
         public double RoughnessAdd { get; set; }
     }
 
-    public sealed class LeafDrainBalance : SkillBalance
+    /// <summary>炉冷まし: 炉が稼働中の相手のブーストを一時的に下げる。予算は減らさない。</summary>
+    public sealed class FurnaceCoolBalance : SkillBalance
     {
         public double RangeMeters { get; set; }
         public double DurationSeconds { get; set; }
-        public double GainMultiplier { get; set; }
+        public double BoostMultiplier { get; set; }
     }
 
     /// <summary>接ぎ木（05 §7〜9）。</summary>

@@ -401,7 +401,7 @@ namespace NagaRace.Application.Race
                 case ObstructionSkill.Ram: return "体当たり";
                 case ObstructionSkill.Mud: return "泥はね";
                 case ObstructionSkill.Whirl: return "渦おこし";
-                default: return "葉力妨害";
+                default: return "炉冷まし";
             }
         }
     }

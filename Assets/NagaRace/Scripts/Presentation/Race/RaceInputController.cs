@@ -14,10 +14,8 @@ namespace NagaRace.Presentation.Race
     public sealed class RaceInputController : MonoBehaviour
     {
         private InputAction _furnace;
-        private InputAction _charge;
 
         public event Action FurnacePressed;
-        public event Action ChargePressed;
 
         private void Awake()
         {
@@ -26,30 +24,22 @@ namespace NagaRace.Presentation.Race
             _furnace.AddBinding("<Gamepad>/buttonSouth");
             _furnace.performed += _ => FurnacePressed?.Invoke();
 
-            _charge = new InputAction("ChargeTap", InputActionType.Button);
-            _charge.AddBinding("<Keyboard>/f");
-            _charge.AddBinding("<Gamepad>/buttonWest");
-            _charge.performed += _ => ChargePressed?.Invoke();
-
             EnsureEventSystem();
         }
 
         private void OnEnable()
         {
             _furnace?.Enable();
-            _charge?.Enable();
         }
 
         private void OnDisable()
         {
             _furnace?.Disable();
-            _charge?.Disable();
         }
 
         private void OnDestroy()
         {
             _furnace?.Dispose();
-            _charge?.Dispose();
         }
 
         /// <summary>uGUI ボタンを Input System で押せるようにする。</summary>

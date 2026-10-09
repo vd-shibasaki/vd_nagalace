@@ -44,7 +44,7 @@ namespace NagaRace.Domain.Race
             _speed = new SpeedCalculator(balance, Conditions, course);
             _routes = new RouteSelector(balance, course, _speed);
             _furnace = new FurnaceRules(balance);
-            _chancePoints = CreateChancePoints(seed);
+            _courseHasPrime = HasPrimeZone(course);
             InitializeDurability();
 
             int count = entrants.Count;
@@ -65,7 +65,7 @@ namespace NagaRace.Domain.Race
                 racer.TargetLateral = racer.Lateral;
                 racer.HomeLateral = racer.Lateral;
                 racer.StaticSpeedFactor = _speed.StaticFactor(racer.Entrant);
-                racer.SafeDurationSeconds = _furnace.SafeDuration(racer.Entrant);
+                InitializeFurnace(racer);
                 racer.IsObstructor = IsObstructorSpecies(racer.Entrant);
                 EnterSegment(racer, course.StartSegment, 0);
                 racer.CurrentSpeed = _speed.TargetSpeed(racer) * balance.Race.StartSpeedRatio;
@@ -112,8 +112,9 @@ namespace NagaRace.Domain.Race
             int tick = Tick + 1;
             double dt = DeltaTime;
 
-            // 0. 入力反映
+            // 0. 入力反映（最初の Tick で予熱を確定する）
             ApplyPendingInputs(tick);
+            if (tick == 1) FinalizePreheat(tick);
             ExpireWhirlZones(tick);
 
             // A. 判断
@@ -179,7 +180,7 @@ namespace NagaRace.Domain.Race
         {
             var stats = _balance.Stats;
             var lane = _balance.Lane;
-            UpdateLeafPowerAndFurnace(racer, tick, dt);
+            UpdateFurnaceAndAi(racer, tick, dt);
             if (racer.IsOut) return;
             UpdateObstructionTimers(racer, tick, dt);
             RunObstructionAi(racer, tick);
@@ -191,7 +192,10 @@ namespace NagaRace.Domain.Race
             double stumbleRoll = racer.MovementRandom.NextDouble();
             var whirl = WhirlAt(racer);
             double extraRoughness = whirl != null ? _balance.Obstruction.Whirl.RoughnessAdd : 0;
-            if (racer.StunRemaining <= 0 && stumbleRoll < _speed.StumbleHazardPerSecond(racer.Entrant, racer.Segment, extraRoughness) * dt)
+            double stumbleHazard = _speed.StumbleHazardPerSecond(racer.Entrant, racer.Segment, extraRoughness);
+            // 悪所で炉を回すと姿勢を崩しやすい（04 §8.6）
+            if (racer.IsFurnaceActive && racer.Segment.FurnaceZone == FurnaceZone.Poor) stumbleHazard *= _furnace.PoorZoneStumbleMultiplier;
+            if (racer.StunRemaining <= 0 && stumbleRoll < stumbleHazard * dt)
             {
                 _pendingSpeed[racer.Index] = Math.Min(_pendingSpeed[racer.Index], racer.CurrentSpeed * (1.0 - stats.StumbleSlowdown));
                 racer.StunRemaining = MathUtil.LerpByStat(stats.StunSecondsByStability, racer.Entrant.Stats.Stability);
@@ -272,7 +276,6 @@ namespace NagaRace.Domain.Race
                     racer.IsFinished = true;
                     // ゴールしたら炉も止める（稼働状態のまま残さない）
                     if (racer.IsFurnaceActive || racer.FurnacePhase == FurnacePhase.Ignition) racer.FurnacePhase = FurnacePhase.Cooldown;
-                    racer.IsChanceOpen = false;
                     racer.Offset = racer.Segment.Length;
                     racer.Progress = 1.0;
                     racer.PlannedNext = null;
@@ -488,6 +491,16 @@ namespace NagaRace.Domain.Race
             }
 
             return a.Index.CompareTo(b.Index);
+        }
+
+        private static bool HasPrimeZone(RaceCourse course)
+        {
+            foreach (var segment in course.Segments)
+            {
+                if (segment.FurnaceZone == FurnaceZone.Prime) return true;
+            }
+
+            return false;
         }
 
         private bool AllFinished()

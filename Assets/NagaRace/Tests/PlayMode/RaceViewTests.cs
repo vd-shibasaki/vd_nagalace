@@ -100,15 +100,14 @@ namespace NagaRace.Tests.PlayMode
             var sim = presenter.Simulator;
             var me = sim.Racers[presenter.PlayerIndex];
 
-            // 始動できるまで待つ（葉力チャンスも取る）
+            // 始動できるまで待つ（【Q-15】葉力は廃止。冷却中でなければすぐ始動できる）
             int frames = 0;
             while (!sim.CanActivateFurnace(presenter.PlayerIndex) && frames++ < MaxFrames)
             {
-                if (me.IsChanceOpen) presenter.PressCharge();
                 yield return null;
             }
 
-            Assert.IsTrue(sim.CanActivateFurnace(presenter.PlayerIndex), "葉力が溜まらない");
+            Assert.IsTrue(sim.CanActivateFurnace(presenter.PlayerIndex), "炉を始動できない");
             yield return null;
             StringAssert.Contains("始動", presenter.FurnaceHud.ButtonLabel);
             var readyColor = presenter.FurnaceHud.ButtonColor;
@@ -215,7 +214,6 @@ namespace NagaRace.Tests.PlayMode
                 var me = presenter.Simulator.Racers[presenter.PlayerIndex];
                 while (!presenter.Simulator.CanActivateFurnace(presenter.PlayerIndex) && !me.IsFinished)
                 {
-                    if (me.IsChanceOpen) presenter.PressCharge();
                     yield return null;
                 }
 

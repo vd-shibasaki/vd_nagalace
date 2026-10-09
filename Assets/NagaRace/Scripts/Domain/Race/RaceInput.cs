@@ -8,8 +8,8 @@ namespace NagaRace.Domain.Race
         FurnaceActivate,
         /// <summary>葉脈炉を解除する。</summary>
         FurnaceRelease,
-        /// <summary>葉力チャンスの受付中にタップ / スワイプした。</summary>
-        Charge,
+        /// <summary>【Q-15】スタート前の予熱ゲージを止めた。Value = 止めた位置（0〜<see cref="RaceInput.PreheatScale"/>）。</summary>
+        PreheatStop,
     }
 
     /// <summary>
@@ -17,21 +17,27 @@ namespace NagaRace.Domain.Race
     /// </summary>
     public readonly struct RaceInput : IEquatable<RaceInput>
     {
-        public RaceInput(int tick, int entrantIndex, RaceInputType type)
+        /// <summary>予熱ゲージの位置を整数で持つときの最大値（08 §6 `preheatStop`）。</summary>
+        public const int PreheatScale = 1000;
+
+        public RaceInput(int tick, int entrantIndex, RaceInputType type, int value = 0)
         {
             Tick = tick;
             EntrantIndex = entrantIndex;
             Type = type;
+            Value = value;
         }
 
         /// <summary>この入力が反映された Tick。</summary>
         public int Tick { get; }
         public int EntrantIndex { get; }
         public RaceInputType Type { get; }
+        /// <summary>入力に付く値（予熱の止めた位置など）。</summary>
+        public int Value { get; }
 
         public bool Equals(RaceInput other)
         {
-            return Tick == other.Tick && EntrantIndex == other.EntrantIndex && Type == other.Type;
+            return Tick == other.Tick && EntrantIndex == other.EntrantIndex && Type == other.Type && Value == other.Value;
         }
 
         public override bool Equals(object obj)
@@ -41,12 +47,12 @@ namespace NagaRace.Domain.Race
 
         public override int GetHashCode()
         {
-            return (Tick * 397) ^ (EntrantIndex * 31) ^ (int)Type;
+            return (Tick * 397) ^ (EntrantIndex * 31) ^ ((int)Type * 7) ^ Value;
         }
 
         public override string ToString()
         {
-            return $"[{Tick}] #{EntrantIndex} {Type}";
+            return Type == RaceInputType.PreheatStop ? $"[{Tick}] #{EntrantIndex} {Type}={Value}" : $"[{Tick}] #{EntrantIndex} {Type}";
         }
     }
 }

@@ -65,6 +65,7 @@ namespace NagaRace.Domain.Race
         // ---- 炉の使用記録（レース後の疲労・アルバムに使う） ----
 
         public double FurnaceSecondsTotal { get; internal set; }
+        /// <summary>RiskZone にいた合計秒（寿命の縮みに使う。予熱オーバーは含めない。Q-36）。</summary>
         public double OverflowSecondsTotal { get; internal set; }
         public double MaxFurnaceSeconds { get; internal set; }
         /// <summary>炉耐久が減る故障（FurnaceDamage 以上）があった。</summary>
@@ -82,35 +83,40 @@ namespace NagaRace.Domain.Race
         internal double StaticSpeedFactor { get; set; } = 1.0;
         internal bool NeedsRoutePlan { get; set; }
 
-        // ---- 葉力・葉脈炉（04 §7〜8） ----
+        // ---- 葉脈炉（04 §8・§8.6【Q-15】） ----
 
-        /// <summary>葉力 0〜100。</summary>
-        public double LeafPower { get; internal set; }
         public FurnacePhase FurnacePhase { get; internal set; } = FurnacePhase.Ready;
-        /// <summary>稼働時間（Ignition 後から）。</summary>
+        /// <summary>今回の稼働の時間（Ignition 後から）。</summary>
         public double FurnaceActiveSeconds { get; internal set; }
-        /// <summary>この個体の SafeDuration（秒）。</summary>
-        public double SafeDurationSeconds { get; internal set; }
+        /// <summary>このレースの炉の予算（秒）。予熱で決まる。</summary>
+        public double FurnaceBudgetSeconds { get; internal set; }
+        /// <summary>予算の残り（秒）。0 になった後も回し続けると OVER FLOW。</summary>
+        public double BudgetRemainingSeconds { get; internal set; }
         public double FurnaceCooldownRemaining { get; internal set; }
         /// <summary>最後に起きた故障。</summary>
         public FurnaceFailure LastFailure { get; internal set; }
-        /// <summary>AI が炉・葉力チャンスを操作するか（NPC と「おまかせ炉」）。プレイヤーが炉を操作すると false になる。</summary>
+        /// <summary>AI が炉を操作するか（NPC と「おまかせ炉」）。プレイヤーが炉を操作すると false になる。</summary>
         public bool AutoControl { get; internal set; }
 
-        /// <summary>葉力チャンスの受付中か。</summary>
-        public bool IsChanceOpen { get; internal set; }
-        /// <summary>受付の残り秒数（UI 用）。</summary>
-        public double ChanceRemainingSeconds { get; internal set; }
+        /// <summary>予熱ゲージ上のこの個体の安全ライン（0〜1）。</summary>
+        public double PreheatSafeLine { get; internal set; }
+        /// <summary>予熱で止めた位置（0〜1）。押さなかった場合は null。</summary>
+        public double? PreheatStop { get; internal set; }
+        /// <summary>予熱が決まったか（最初の Tick で確定する）。</summary>
+        public bool PreheatDecided { get; internal set; }
+        /// <summary>「熱いまま」の大きさ（OVER FLOW の秒数相当）。0 なら安全にスタートした。</summary>
+        public double HotStartOverrunSeconds { get; internal set; }
+        public bool IsHotStart => HotStartOverrunSeconds > 0;
+        /// <summary>予算0以降に回した累積秒（解除してもリセットしない。Q-36）。故障抽選の強さに使う。</summary>
+        public double OverrunSeconds { get; internal set; }
+        /// <summary>今回の稼働で RiskZone にいる秒数（ブーストの伸びに使う）。</summary>
+        internal double RiskSecondsThisActivation { get; set; }
+        /// <summary>今回の始動がぴったり始動だった。</summary>
+        public bool PerfectIgnition { get; internal set; }
 
         public bool IsFurnaceActive => FurnacePhase == FurnacePhase.ActiveSafe || FurnacePhase == FurnacePhase.ActiveRisk;
 
-        /// <summary>臨界（SafeDuration）までの残り秒数。RiskZone 中は負。</summary>
-        public double SecondsToCritical => SafeDurationSeconds - FurnaceActiveSeconds;
-
         internal double FurnacePhaseSeconds { get; set; }
-        internal int NextChanceIndex { get; set; }
-        internal double ChanceOpenedAt { get; set; }
-        internal bool ChanceUsed { get; set; }
 
         // ---- 妨害（04 §10） ----
 
@@ -118,8 +124,8 @@ namespace NagaRace.Domain.Race
         public bool IsObstructor { get; internal set; }
         /// <summary>泥はねを受けている残り秒数（判断が鈍る）。</summary>
         public double MudRemaining { get; internal set; }
-        /// <summary>葉力妨害を受けている残り秒数（葉力が溜まりにくい）。</summary>
-        public double LeafDrainRemaining { get; internal set; }
+        /// <summary>【Q-15】炉冷ましを受けている残り秒数（炉のブーストが下がる）。</summary>
+        public double FurnaceCoolRemaining { get; internal set; }
         internal double[] SkillCooldowns { get; } = new double[4];
         internal double GlobalSkillCooldown { get; set; }
 

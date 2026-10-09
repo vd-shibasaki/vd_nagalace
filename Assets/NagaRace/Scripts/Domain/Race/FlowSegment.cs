@@ -18,6 +18,16 @@ namespace NagaRace.Domain.Race
         CollisionHeavy = 1 << 7,
     }
 
+    /// <summary>【Q-15】葉脈炉の効き方の区分（04 §8.6）。</summary>
+    public enum FurnaceZone
+    {
+        Normal,
+        /// <summary>勝負所。速い流れ・直線・最終区間。</summary>
+        Prime,
+        /// <summary>悪所。急カーブ・岩場・狭所。</summary>
+        Poor,
+    }
+
     /// <summary>
     /// 川の1区間（04 §2）。距離は m、速度は m/s。
     /// progressStart / progressEnd は RaceCourse の構築時に自動計算される。
@@ -33,7 +43,8 @@ namespace NagaRace.Domain.Race
             int danger,
             double width,
             SegmentTags tags,
-            IReadOnlyList<string> nextSegmentIds)
+            IReadOnlyList<string> nextSegmentIds,
+            FurnaceZone furnaceZone = FurnaceZone.Normal)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Segment id が空です。");
             if (length <= 0) throw new ArgumentException($"Segment {id}: length は正の値にしてください。");
@@ -49,9 +60,12 @@ namespace NagaRace.Domain.Race
             Width = width;
             Tags = tags;
             NextSegmentIds = nextSegmentIds ?? Array.Empty<string>();
+            FurnaceZone = furnaceZone;
         }
 
         public string Id { get; }
+        /// <summary>【Q-15】葉脈炉の効き方の区分。</summary>
+        public FurnaceZone FurnaceZone { get; }
         public double Length { get; }
         public double BaseFlowSpeed { get; }
         /// <summary>0〜1。</summary>

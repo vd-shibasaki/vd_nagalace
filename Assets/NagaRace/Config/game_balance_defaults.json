@@ -138,42 +138,22 @@
   "aiStyle": {
     "Safe": {
       "dangerAversionMul": 1.3,
-      "furnaceReleaseRatio": 0.7
+      "preheatOffsetFromLine": -0.08,
+      "finalReserveRatio": 0.5,
+      "finalOverflowSeconds": 0.0
     },
     "Standard": {
       "dangerAversionMul": 1.0,
-      "furnaceReleaseRatio": 0.95
+      "preheatOffsetFromLine": -0.02,
+      "finalReserveRatio": 0.33,
+      "finalOverflowSeconds": 0.0
     },
     "Aggressive": {
       "dangerAversionMul": 0.7,
-      "furnaceReleaseRatio": 1.15
+      "preheatOffsetFromLine": 0.05,
+      "finalReserveRatio": 0.0,
+      "finalOverflowSeconds": 0.8
     }
-  },
-  "leafPower": {
-    "max": 100,
-    "furnaceMinimum": 50,
-    "passiveGainPerSecond": 0.7,
-    "behindBonusPerSecond": {
-      "5": 0.5,
-      "6": 0.8,
-      "7": 1.1,
-      "8": 1.5
-    },
-    "chanceCountRange": [
-      3,
-      5
-    ],
-    "chanceProgressRange": [
-      0.12,
-      0.85
-    ],
-    "chanceWindowSeconds": 1.2,
-    "chanceGain": 15,
-    "chanceMinQuality": 0.5,
-    "npcChanceSuccessByJudgement": [
-      0.5,
-      0.9
-    ]
   },
   "furnace": {
     "outputBoostRange": [
@@ -184,15 +164,47 @@
       0.6,
       0.2
     ],
-    "ignitionCostByStartup": [
-      20,
-      10
+    "_comment": "【Q-15】資源は「炉の予算（秒）」。予熱で予算が決まり、勝負所で効きが大きい（04 §8.6）。",
+    "budgetSecondsByCritical": [
+      4.0,
+      5.5
     ],
-    "drainPerSecond": 7.5,
-    "safeDurationSecondsByCritical": [
-      2.5,
-      4.5
-    ],
+    "budgetConditionMultiplier": {
+      "Excellent": 1.05,
+      "Good": 1.025,
+      "Normal": 1.0,
+      "Poor": 0.975,
+      "Terrible": 0.95
+    },
+    "preheat": {
+      "safeLineByFurnaceDurability": [
+        0.7,
+        0.85
+      ],
+      "safeLineConditionShift": {
+        "Excellent": 0.03,
+        "Good": 0.015,
+        "Normal": 0.0,
+        "Poor": -0.015,
+        "Terrible": -0.03
+      },
+      "nearWindow": 0.12,
+      "farMultiplier": 0.85,
+      "overMultiplierRange": [
+        1.05,
+        1.15
+      ],
+      "noInputMultiplier": 0.9,
+      "hotStartMaxOverrunSeconds": 0.5
+    },
+    "zoneBoostMultiplier": {
+      "Prime": 1.25,
+      "Normal": 1.0,
+      "Poor": 0.6
+    },
+    "poorZoneStumbleMultiplier": 1.5,
+    "pulsePeriodSeconds": 1.0,
+    "perfectIgnitionWindowSeconds": 0.1,
     "cooldownSecondsByCooling": [
       14,
       7
@@ -202,7 +214,8 @@
       0.6
     ],
     "rampStart": 0.7,
-    "rampAtSafeEnd": 1.2,
+    "rampFullSeconds": 2.5,
+    "rampAtFull": 1.2,
     "rampMax": 1.3,
     "riskRampPerSecond": 0.2,
     "damageModifierAtZeroDurability": 2.0,
@@ -230,7 +243,7 @@
     "blowStunSeconds": 2.0,
     "riskRampTimeConstantSeconds": 1.0,
     "npcFinalStretchProgress": 0.5,
-    "npcFullGaugeLeafPower": 95
+    "npcPreheatNoise": 0.03
   },
   "durability": {
     "goodMin": 70,
@@ -500,7 +513,6 @@
     "globalCooldownSeconds": 14,
     "minProgress": 0.08,
     "ram": {
-      "leafCost": 10,
       "cooldownSeconds": 20,
       "rangeMeters": 2.5,
       "targetSlowdown": 0.15,
@@ -510,7 +522,6 @@
       "damage": 1
     },
     "mud": {
-      "leafCost": 8,
       "cooldownSeconds": 24,
       "rangeMeters": 8,
       "durationSeconds": 3.0,
@@ -519,19 +530,17 @@
       "reactionAddSeconds": 0.5
     },
     "whirl": {
-      "leafCost": 15,
       "cooldownSeconds": 30,
       "durationSeconds": 4.0,
       "zoneBehindFrom": 5,
       "zoneBehindTo": 20,
       "roughnessAdd": 0.5
     },
-    "leafDrain": {
-      "leafCost": 8,
+    "furnaceCool": {
       "cooldownSeconds": 26,
       "rangeMeters": 10,
       "durationSeconds": 5.0,
-      "gainMultiplier": 0.4
+      "boostMultiplier": 0.6
     }
   }
 }

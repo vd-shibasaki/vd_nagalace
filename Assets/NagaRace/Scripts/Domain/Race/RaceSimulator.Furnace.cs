@@ -1,58 +1,60 @@
 using System;
 using System.Collections.Generic;
+using NagaRace.Domain.Balance;
 using NagaRace.Domain.Common;
 
 namespace NagaRace.Domain.Race
 {
     /// <summary>
-    /// 葉力・葉力チャンス・葉脈炉（04 §7〜8）とプレイヤー入力の処理。
+    /// 葉脈炉（04 §8・§8.6【Q-15】）とプレイヤー入力の処理。
+    /// 資源は「炉の予算（1レースで安全に回せる秒数）」。スタート前の予熱で予算が決まり、
+    /// 予算の範囲で何回でも始動・解除できる。予算を使い切った後も回すと OVER FLOW。
     /// </summary>
     public sealed partial class RaceSimulator
     {
         private readonly FurnaceRules _furnace;
-        private readonly double[] _chancePoints;
-        private readonly List<(int EntrantIndex, int Order, RaceInputType Type)> _pendingInputs = new List<(int, int, RaceInputType)>();
+        private readonly bool _courseHasPrime;
+        private readonly List<(int EntrantIndex, int Order, RaceInputType Type, int Value)> _pendingInputs = new List<(int, int, RaceInputType, int)>();
         private readonly List<RaceInput> _inputLog = new List<RaceInput>();
 
         public FurnaceRules FurnaceRules => _furnace;
-
-        /// <summary>葉力チャンスが開く進捗（全員共通）。</summary>
-        public IReadOnlyList<double> ChanceProgressPoints => _chancePoints;
 
         /// <summary>反映済みのプレイヤー入力。</summary>
         public IReadOnlyList<RaceInput> Inputs => _inputLog;
 
         /// <summary>
         /// 入力を受け付ける。次の <see cref="Step"/> の最初に反映され、その Tick 番号で記録される。
+        /// 予熱（<see cref="RaceInputType.PreheatStop"/>）は最初の Step の前に入れたものだけが有効。
         /// </summary>
-        public void SubmitInput(int entrantIndex, RaceInputType type)
+        public void SubmitInput(int entrantIndex, RaceInputType type, int value = 0)
         {
             if (entrantIndex < 0 || entrantIndex >= _racers.Count) throw new ArgumentOutOfRangeException(nameof(entrantIndex));
-            _pendingInputs.Add((entrantIndex, _pendingInputs.Count, type));
+            _pendingInputs.Add((entrantIndex, _pendingInputs.Count, type, value));
         }
 
-        /// <summary>葉脈炉を始動できる状態か（UI の表示用）。</summary>
+        /// <summary>予熱ゲージを止める（スタート前・1回だけ）。position は 0〜1。</summary>
+        public void SubmitPreheat(int entrantIndex, double position)
+        {
+            int value = (int)Math.Round(MathUtil.Clamp01(position) * RaceInput.PreheatScale);
+            SubmitInput(entrantIndex, RaceInputType.PreheatStop, value);
+        }
+
+        /// <summary>葉脈炉を始動できる状態か（UI の表示用）。予算0でも始動はできる（その瞬間から OVER FLOW）。</summary>
         public bool CanActivateFurnace(int entrantIndex)
         {
             var racer = _racers[entrantIndex];
-            return !racer.IsOut && racer.FurnacePhase == FurnacePhase.Ready && racer.LeafPower >= _furnace.MinimumLeafPower;
+            return !racer.IsOut && racer.FurnacePhase == FurnacePhase.Ready;
         }
 
-        private double[] CreateChancePoints(ulong seed)
-        {
-            var leaf = _balance.LeafPower;
-            var random = RandomStreams.Create(seed, RandomStreams.SharedIndex, RandomStreamId.Event);
-            int count = random.Range(leaf.ChanceCountRange[0], leaf.ChanceCountRange[1] + 1);
-            var points = new double[count];
-            double from = leaf.ChanceProgressRange[0];
-            double width = (leaf.ChanceProgressRange[1] - from) / count;
-            for (int i = 0; i < count; i++)
-            {
-                // 区間を等分し、各区間の中で位置をずらす（間隔が詰まりすぎない）
-                points[i] = from + width * (i + random.Range(0.15, 0.85));
-            }
+        /// <summary>この Tick に始動するとぴったり始動になるか（UI の脈の表示用）。</summary>
+        public bool IsPerfectIgnitionTick(int tick) => _furnace.IsPerfectIgnition(tick, DeltaTime);
 
-            return points;
+        private void InitializeFurnace(RacerState racer)
+        {
+            racer.PreheatSafeLine = _furnace.SafeLine(racer.Entrant);
+            // 予熱が決まるまでは土台の値を見せておく（最初の Tick で確定する）
+            racer.FurnaceBudgetSeconds = _furnace.BaseBudget(racer.Entrant);
+            racer.BudgetRemainingSeconds = racer.FurnaceBudgetSeconds;
         }
 
         private void ApplyPendingInputs(int tick)
@@ -61,23 +63,27 @@ namespace NagaRace.Domain.Race
 
             // 同じ Tick 内の複数入力は出走者番号順 → 受付順で処理する
             _pendingInputs.Sort((a, b) => a.EntrantIndex != b.EntrantIndex ? a.EntrantIndex.CompareTo(b.EntrantIndex) : a.Order.CompareTo(b.Order));
-            foreach (var (index, _, type) in _pendingInputs)
+            foreach (var (index, _, type, value) in _pendingInputs)
             {
                 var racer = _racers[index];
                 if (racer.IsOut) continue;
-                _inputLog.Add(new RaceInput(tick, index, type));
                 switch (type)
                 {
+                    case RaceInputType.PreheatStop:
+                        // 予熱はスタート前の1回だけ（連打・押し直しは無効: 10 B-06）
+                        if (racer.PreheatDecided || racer.PreheatStop != null) continue;
+                        racer.PreheatStop = MathUtil.Clamp01(value / (double)RaceInput.PreheatScale);
+                        _inputLog.Add(new RaceInput(tick, index, type, value));
+                        break;
                     case RaceInputType.FurnaceActivate:
+                        _inputLog.Add(new RaceInput(tick, index, type));
                         racer.AutoControl = false;
                         TryActivateFurnace(racer, tick, reportRejection: true);
                         break;
                     case RaceInputType.FurnaceRelease:
+                        _inputLog.Add(new RaceInput(tick, index, type));
                         racer.AutoControl = false;
                         ReleaseFurnace(racer, tick);
-                        break;
-                    case RaceInputType.Charge:
-                        TryCharge(racer, tick);
                         break;
                 }
             }
@@ -85,110 +91,54 @@ namespace NagaRace.Domain.Race
             _pendingInputs.Clear();
         }
 
-        private void UpdateLeafPowerAndFurnace(RacerState racer, int tick, double dt)
+        /// <summary>最初の Tick で予熱を確定し、予算を決める。AI（NPC・おまかせ炉）は作戦に応じて止める。</summary>
+        private void FinalizePreheat(int tick)
         {
-            var leaf = _balance.LeafPower;
-            double now = tick * dt;
-
-            // 葉力の基礎獲得 + 後方ボーナス（何もしなくても溜まる）
-            double gain = leaf.PassiveGainPerSecond;
-            if (leaf.BehindBonusPerSecond != null && leaf.BehindBonusPerSecond.TryGetValue(racer.Rank.ToString(), out double bonus))
+            foreach (var racer in _racers)
             {
-                gain += bonus;
+                if (racer.PreheatDecided) continue;
+                if (racer.PreheatStop == null && racer.AutoControl)
+                {
+                    var style = Style(racer);
+                    // 乱数は必ず1回引く（予熱は Event 系列。炉の故障抽選の系列は消費しない）
+                    double noise = (racer.EventRandom.NextDouble() * 2.0 - 1.0) * _furnace.NpcPreheatNoise;
+                    racer.PreheatStop = MathUtil.Clamp01(racer.PreheatSafeLine + (style?.PreheatOffsetFromLine ?? -0.02) + noise);
+                }
+
+                var (multiplier, hot) = _furnace.Preheat(racer.PreheatStop, racer.PreheatSafeLine);
+                racer.FurnaceBudgetSeconds = _furnace.BaseBudget(racer.Entrant) * multiplier;
+                racer.BudgetRemainingSeconds = racer.FurnaceBudgetSeconds;
+                racer.HotStartOverrunSeconds = hot;
+                racer.PreheatDecided = true;
+                _events.Add(new RaceEvent(tick, RaceEventType.PreheatDecided, racer.Index, null, -1, racer.FurnaceBudgetSeconds));
+                if (hot > 0) _events.Add(new RaceEvent(tick, RaceEventType.HotStart, racer.Index, null, -1, hot));
             }
+        }
 
-            if (racer.LeafDrainRemaining > 0) gain *= _balance.Obstruction.LeafDrain.GainMultiplier;
-            racer.LeafPower = Math.Min(leaf.Max, racer.LeafPower + gain * dt);
-            UpdateChance(racer, tick, now);
-
+        private void UpdateFurnaceAndAi(RacerState racer, int tick, double dt)
+        {
             if (racer.AutoControl) RunFurnaceAi(racer, tick);
             UpdateFurnace(racer, tick, dt);
-        }
-
-        private void RecordFurnaceUse(RacerState racer, double dt)
-        {
-            racer.FurnaceSecondsTotal += dt;
-            if (racer.FurnacePhase == FurnacePhase.ActiveRisk) racer.OverflowSecondsTotal += dt;
-            racer.MaxFurnaceSeconds = Math.Max(racer.MaxFurnaceSeconds, racer.FurnaceActiveSeconds);
-        }
-
-        // ---------------- 葉力チャンス ----------------
-
-        private void UpdateChance(RacerState racer, int tick, double now)
-        {
-            var leaf = _balance.LeafPower;
-            if (racer.IsChanceOpen)
-            {
-                racer.ChanceRemainingSeconds = racer.ChanceOpenedAt + leaf.ChanceWindowSeconds - now;
-                if (racer.ChanceRemainingSeconds <= 0)
-                {
-                    racer.IsChanceOpen = false;
-                    racer.ChanceRemainingSeconds = 0;
-                    if (!racer.ChanceUsed) _events.Add(new RaceEvent(tick, RaceEventType.LeafChanceMiss, racer.Index));
-                }
-
-                return;
-            }
-
-            if (racer.NextChanceIndex >= _chancePoints.Length || racer.Progress < _chancePoints[racer.NextChanceIndex]) return;
-
-            racer.NextChanceIndex++;
-            racer.IsChanceOpen = true;
-            racer.ChanceUsed = false;
-            racer.ChanceOpenedAt = now;
-            racer.ChanceRemainingSeconds = leaf.ChanceWindowSeconds;
-            _events.Add(new RaceEvent(tick, RaceEventType.LeafChanceOpen, racer.Index));
-
-            if (racer.AutoControl)
-            {
-                // AI は判断が高いほど成功しやすい。乱数は成功・品質で必ず2回引く
-                double successRoll = racer.EventRandom.NextDouble();
-                double qualityRoll = racer.EventRandom.NextDouble();
-                double successRate = MathUtil.LerpByStat(leaf.NpcChanceSuccessByJudgement, racer.Entrant.Stats.Judgement);
-                if (successRoll < successRate)
-                {
-                    GrantChance(racer, tick, MathUtil.Lerp(leaf.ChanceMinQuality, 1.0, qualityRoll));
-                }
-            }
-        }
-
-        /// <summary>受付時間の中央で入力するほど多く獲得する。1回の受付で1度だけ（連打は無効）。</summary>
-        private void TryCharge(RacerState racer, int tick)
-        {
-            if (!racer.IsChanceOpen || racer.ChanceUsed) return;
-
-            var leaf = _balance.LeafPower;
-            double now = tick * DeltaTime;
-            double half = leaf.ChanceWindowSeconds / 2.0;
-            double fromCenter = Math.Abs(now - (racer.ChanceOpenedAt + half)) / half;
-            double quality = MathUtil.Lerp(1.0, leaf.ChanceMinQuality, MathUtil.Clamp01(fromCenter));
-            GrantChance(racer, tick, quality);
-        }
-
-        private void GrantChance(RacerState racer, int tick, double quality)
-        {
-            var leaf = _balance.LeafPower;
-            double amount = leaf.ChanceGain * quality;
-            racer.LeafPower = Math.Min(leaf.Max, racer.LeafPower + amount);
-            racer.ChanceUsed = true;
-            _events.Add(new RaceEvent(tick, RaceEventType.LeafChanceHit, racer.Index, null, -1, amount));
         }
 
         // ---------------- 葉脈炉 ----------------
 
         private bool TryActivateFurnace(RacerState racer, int tick, bool reportRejection)
         {
-            if (racer.FurnacePhase != FurnacePhase.Ready || racer.LeafPower < _furnace.MinimumLeafPower)
+            if (racer.FurnacePhase != FurnacePhase.Ready)
             {
-                if (reportRejection) _events.Add(new RaceEvent(tick, RaceEventType.FurnaceRejected, racer.Index, null, -1, racer.LeafPower));
+                if (reportRejection) _events.Add(new RaceEvent(tick, RaceEventType.FurnaceRejected, racer.Index, null, -1, (int)racer.FurnacePhase));
                 return false;
             }
 
-            racer.LeafPower = Math.Max(0, racer.LeafPower - _furnace.IgnitionCost(racer.Entrant));
             racer.FurnacePhase = FurnacePhase.Ignition;
             racer.FurnacePhaseSeconds = 0;
             racer.FurnaceActiveSeconds = 0;
-            _events.Add(new RaceEvent(tick, RaceEventType.FurnaceIgnite, racer.Index));
+            racer.RiskSecondsThisActivation = 0;
+            // ぴったり始動はプレイヤーの入力だけ（AI の上振れを作らない: 04 §8.6）
+            racer.PerfectIgnition = !racer.AutoControl && _furnace.IsPerfectIgnition(tick, DeltaTime);
+            _events.Add(new RaceEvent(tick, RaceEventType.FurnaceIgnite, racer.Index, null, -1, racer.PerfectIgnition ? 1 : 0));
+            if (racer.PerfectIgnition) _events.Add(new RaceEvent(tick, RaceEventType.PerfectIgnition, racer.Index));
             return true;
         }
 
@@ -208,45 +158,55 @@ namespace NagaRace.Domain.Race
             switch (racer.FurnacePhase)
             {
                 case FurnacePhase.Ignition:
-                    if (racer.FurnacePhaseSeconds >= _furnace.IgnitionLag(racer.Entrant))
+                    double lag = racer.PerfectIgnition ? 0 : _furnace.IgnitionLag(racer.Entrant);
+                    if (racer.FurnacePhaseSeconds >= lag)
                     {
-                        racer.FurnacePhase = FurnacePhase.ActiveSafe;
                         racer.FurnaceActiveSeconds = 0;
                         _events.Add(new RaceEvent(tick, RaceEventType.FurnaceStart, racer.Index));
+                        if (racer.BudgetRemainingSeconds > 0)
+                        {
+                            racer.FurnacePhase = FurnacePhase.ActiveSafe;
+                        }
+                        else
+                        {
+                            // 予算0で始動すると、その瞬間から OVER FLOW（10 B-01）
+                            racer.FurnacePhase = FurnacePhase.ActiveRisk;
+                            _events.Add(new RaceEvent(tick, RaceEventType.FurnaceOverflow, racer.Index));
+                        }
                     }
 
                     break;
 
                 case FurnacePhase.ActiveSafe:
-                case FurnacePhase.ActiveRisk:
                     racer.FurnaceActiveSeconds += dt;
-                    RecordFurnaceUse(racer, dt);
-                    racer.LeafPower -= _furnace.DrainPerSecond * dt;
-                    if (racer.LeafPower <= 0)
+                    racer.FurnaceSecondsTotal += dt;
+                    racer.MaxFurnaceSeconds = Math.Max(racer.MaxFurnaceSeconds, racer.FurnaceActiveSeconds);
+                    racer.BudgetRemainingSeconds = Math.Max(0, racer.BudgetRemainingSeconds - dt);
+
+                    // 熱いままスタートした個体だけ、予算内でも故障抽選がある（04 §8.6）。それ以外は乱数を消費しない（10 B-02）
+                    if (racer.HotStartOverrunSeconds > 0)
                     {
-                        // 葉力切れは故障ではなく自動解除
-                        racer.LeafPower = 0;
-                        ReleaseFurnace(racer, tick);
-                        break;
+                        RollFailure(racer, tick, dt, racer.HotStartOverrunSeconds);
+                        if (racer.FurnacePhase != FurnacePhase.ActiveSafe) break;
                     }
 
-                    if (racer.FurnacePhase == FurnacePhase.ActiveSafe && racer.FurnaceActiveSeconds > racer.SafeDurationSeconds)
+                    if (racer.BudgetRemainingSeconds <= 0)
                     {
                         racer.FurnacePhase = FurnacePhase.ActiveRisk;
                         _events.Add(new RaceEvent(tick, RaceEventType.FurnaceOverflow, racer.Index));
                     }
 
-                    if (racer.FurnacePhase == FurnacePhase.ActiveRisk)
-                    {
-                        // 故障抽選は RiskZone 中だけ（Safe 中に解除すれば乱数も消費しない: 10 B-02）
-                        double overrun = racer.FurnaceActiveSeconds - racer.SafeDurationSeconds;
-                        double chance = _furnace.HazardPerSecond(racer.Entrant, overrun) * dt;
-                        if (racer.FurnaceRandom.NextDouble() < chance)
-                        {
-                            ApplyFailure(racer, _furnace.RollSeverity(racer.FurnaceRandom, overrun), tick);
-                        }
-                    }
+                    break;
 
+                case FurnacePhase.ActiveRisk:
+                    racer.FurnaceActiveSeconds += dt;
+                    racer.FurnaceSecondsTotal += dt;
+                    racer.MaxFurnaceSeconds = Math.Max(racer.MaxFurnaceSeconds, racer.FurnaceActiveSeconds);
+                    // OVER FLOW の時間はレースを通して積み上げる（解除してもリセットしない: Q-36）
+                    racer.OverrunSeconds += dt;
+                    racer.RiskSecondsThisActivation += dt;
+                    racer.OverflowSecondsTotal += dt;
+                    RollFailure(racer, tick, dt, racer.OverrunSeconds + racer.HotStartOverrunSeconds);
                     break;
 
                 case FurnacePhase.Cooldown:
@@ -258,6 +218,15 @@ namespace NagaRace.Domain.Race
                     }
 
                     break;
+            }
+        }
+
+        private void RollFailure(RacerState racer, int tick, double dt, double overrun)
+        {
+            double chance = _furnace.HazardPerSecond(racer.Entrant, overrun) * dt;
+            if (racer.FurnaceRandom.NextDouble() < chance)
+            {
+                ApplyFailure(racer, _furnace.RollSeverity(racer.FurnaceRandom, overrun), tick);
             }
         }
 
@@ -304,26 +273,53 @@ namespace NagaRace.Domain.Race
 
         private double FurnaceSpeedMultiplier(RacerState racer)
         {
-            return racer.IsFurnaceActive
-                ? _furnace.SpeedMultiplier(racer.Entrant, racer.FurnaceActiveSeconds, racer.SafeDurationSeconds)
-                : 1.0;
+            if (!racer.IsFurnaceActive) return 1.0;
+            double cool = racer.FurnaceCoolRemaining > 0 ? _balance.Obstruction.FurnaceCool.BoostMultiplier : 1.0;
+            return _furnace.SpeedMultiplier(racer.Entrant, racer.FurnaceActiveSeconds, racer.RiskSecondsThisActivation, racer.Segment.FurnaceZone, cool);
+        }
+
+        private AiStyleBalance Style(RacerState racer)
+        {
+            return _balance.AiStyle.TryGetValue(racer.Entrant.AiStyle.ToString(), out var style) ? style : null;
         }
 
         /// <summary>
-        /// 炉AI（NPC と「おまかせ炉」）。勝負所（終盤）で始動し、AI作戦に応じた長さで解除する（04 §13）。
+        /// 炉AI（NPC と「おまかせ炉」。04 §13【Q-15】）。勝負所（Prime）に入ったら始動し、
+        /// 最終区間の勝負所のために作戦ごとの割合だけ予算を残す。勝負所を出たら解除する。
+        /// 勝負所の無いコースでは、最終区間に入ってから使う。
         /// </summary>
         private void RunFurnaceAi(RacerState racer, int tick)
         {
-            if (racer.FurnacePhase == FurnacePhase.Ready && racer.LeafPower >= _furnace.MinimumLeafPower)
+            var style = Style(racer);
+            double reserveRatio = style?.FinalReserveRatio ?? 0.33;
+            double finalOverflow = style?.FinalOverflowSeconds ?? 0;
+            bool final = racer.Progress >= _furnace.NpcFinalStretchProgress;
+            bool prime = racer.Segment.FurnaceZone == FurnaceZone.Prime || (!_courseHasPrime && final);
+            double reserve = final ? 0 : racer.FurnaceBudgetSeconds * reserveRatio;
+
+            if (racer.FurnacePhase == FurnacePhase.Ready)
             {
-                bool finalStretch = racer.Progress >= _furnace.NpcFinalStretchProgress;
-                bool gaugeFull = racer.LeafPower >= _furnace.NpcFullGaugeLeafPower;
-                if (finalStretch || gaugeFull) TryActivateFurnace(racer, tick, reportRejection: false);
+                // 予算が残っていて、勝負所にいて、使える分があるときだけ始動する
+                if (prime && racer.BudgetRemainingSeconds - reserve > DeltaTime * 4) TryActivateFurnace(racer, tick, reportRejection: false);
+                return;
             }
-            else if (racer.IsFurnaceActive)
+
+            if (!racer.IsFurnaceActive) return;
+
+            if (!prime)
             {
-                double ratio = _balance.AiStyle.TryGetValue(racer.Entrant.AiStyle.ToString(), out var style) ? style.FurnaceReleaseRatio : 0.95;
-                if (racer.FurnaceActiveSeconds >= racer.SafeDurationSeconds * ratio) ReleaseFurnace(racer, tick);
+                // 勝負所を出た（悪所に入った）ら止める
+                ReleaseFurnace(racer, tick);
+            }
+            else if (racer.FurnacePhase == FurnacePhase.ActiveSafe)
+            {
+                // 次の Tick で残しておく分を割り込むなら止める。最終区間で踏み込まない作戦は、予算切れの直前で止める
+                bool keepGoingIntoRisk = final && finalOverflow > 0;
+                if (!keepGoingIntoRisk && racer.BudgetRemainingSeconds - DeltaTime <= reserve + 1e-9) ReleaseFurnace(racer, tick);
+            }
+            else if (racer.RiskSecondsThisActivation >= finalOverflow)
+            {
+                ReleaseFurnace(racer, tick);
             }
         }
     }

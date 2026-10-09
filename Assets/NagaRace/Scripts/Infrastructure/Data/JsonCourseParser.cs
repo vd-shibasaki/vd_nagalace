@@ -48,7 +48,8 @@ namespace NagaRace.Infrastructure.Data
                     s.Value<int?>("danger") ?? 1,
                     s.Value<double?>("width") ?? 12.0,
                     ParseTags(s["tags"] as JArray, segmentId),
-                    next));
+                    next,
+                    ParseZone(s.Value<string>("furnaceZone"), segmentId)));
             }
 
             double[] target = null;
@@ -58,6 +59,13 @@ namespace NagaRace.Infrastructure.Data
             }
 
             return RaceCourse.Build(id, name, segments, target);
+        }
+
+        private static FurnaceZone ParseZone(string value, string segmentId)
+        {
+            if (string.IsNullOrEmpty(value)) return FurnaceZone.Normal;
+            if (Enum.TryParse(value, ignoreCase: true, out FurnaceZone zone)) return zone;
+            throw new FormatException($"Segment {segmentId}: 未知の furnaceZone '{value}'");
         }
 
         private static SegmentTags ParseTags(JArray tags, string segmentId)

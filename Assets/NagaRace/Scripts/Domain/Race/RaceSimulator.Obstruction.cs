@@ -14,8 +14,8 @@ namespace NagaRace.Domain.Race
         Mud,
         /// <summary>渦: 自分の後方の水面に短時間の荒れ（DangerZone）を作る。</summary>
         Whirl,
-        /// <summary>葉力妨害: 相手の葉力の溜まり方を落とす。</summary>
-        LeafDrain,
+        /// <summary>【Q-15】炉冷まし: 炉が稼働中の相手のブーストを一時的に下げる（旧: 葉力妨害）。</summary>
+        FurnaceCool,
     }
 
     /// <summary>渦で荒れた区間。</summary>
@@ -29,7 +29,7 @@ namespace NagaRace.Domain.Race
     }
 
     /// <summary>
-    /// 妨害スキル。「強い妨害キャラ」ではなく戦術型（02 §13）: 葉力・クールダウン・自分のバランスを代償にする。
+    /// 妨害スキル。「強い妨害キャラ」ではなく戦術型（02 §13）: クールダウンと自分のバランスを代償にする（【Q-15】葉力の代償は廃止）。
     /// 妨害によるダメージ・姿勢崩れでは耐久は1未満にならず、Lost もしない（10 C-03）。
     /// </summary>
     public sealed partial class RaceSimulator
@@ -48,7 +48,7 @@ namespace NagaRace.Domain.Race
         private void UpdateObstructionTimers(RacerState racer, int tick, double dt)
         {
             racer.MudRemaining = Math.Max(0, racer.MudRemaining - dt);
-            racer.LeafDrainRemaining = Math.Max(0, racer.LeafDrainRemaining - dt);
+            racer.FurnaceCoolRemaining = Math.Max(0, racer.FurnaceCoolRemaining - dt);
             racer.GlobalSkillCooldown = Math.Max(0, racer.GlobalSkillCooldown - dt);
             for (int i = 0; i < racer.SkillCooldowns.Length; i++)
             {
@@ -115,14 +115,15 @@ namespace NagaRace.Domain.Race
                 }
             }
 
-            if (Ready(racer, ObstructionSkill.LeafDrain, o.LeafDrain))
+            if (Ready(racer, ObstructionSkill.FurnaceCool, o.FurnaceCool))
             {
-                var target = FindNearest(racer, 0.5, o.LeafDrain.RangeMeters, double.MaxValue);
-                if (target != null && target.LeafDrainRemaining <= 0 && target.LeafPower >= _furnace.MinimumLeafPower * 0.6)
+                // 前を行く、炉が稼働中の相手だけを狙う。予算は減らさない
+                var target = FindNearest(racer, 0.5, o.FurnaceCool.RangeMeters, double.MaxValue);
+                if (target != null && target.IsFurnaceActive && target.FurnaceCoolRemaining <= 0)
                 {
-                    Spend(racer, ObstructionSkill.LeafDrain, o.LeafDrain);
-                    target.LeafDrainRemaining = o.LeafDrain.DurationSeconds;
-                    _events.Add(new RaceEvent(tick, RaceEventType.SkillUsed, racer.Index, racer.Segment.Id, target.Index, (int)ObstructionSkill.LeafDrain));
+                    Spend(racer, ObstructionSkill.FurnaceCool, o.FurnaceCool);
+                    target.FurnaceCoolRemaining = o.FurnaceCool.DurationSeconds;
+                    _events.Add(new RaceEvent(tick, RaceEventType.SkillUsed, racer.Index, racer.Segment.Id, target.Index, (int)ObstructionSkill.FurnaceCool));
                 }
             }
         }
@@ -147,12 +148,11 @@ namespace NagaRace.Domain.Race
 
         private bool Ready(RacerState racer, ObstructionSkill skill, SkillBalance balance)
         {
-            return racer.SkillCooldowns[(int)skill] <= 0 && racer.LeafPower >= balance.LeafCost;
+            return racer.SkillCooldowns[(int)skill] <= 0;
         }
 
         private void Spend(RacerState racer, ObstructionSkill skill, SkillBalance balance)
         {
-            racer.LeafPower -= balance.LeafCost;
             racer.SkillCooldowns[(int)skill] = balance.CooldownSeconds;
             racer.GlobalSkillCooldown = _balance.Obstruction.GlobalCooldownSeconds;
         }

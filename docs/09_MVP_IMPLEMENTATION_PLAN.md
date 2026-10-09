@@ -151,6 +151,15 @@ M8 までの実装済み部分に対して、2026-10-09 以降の決定で作り
 6. Presentation: 予熱画面、炉の予算ゲージ、炉ボタンの脈、ミニマップの勝負所表示
 7. テスト: 10 B-01・B-02・B-05〜B-07 を更新。セーブの Replay 形式（予熱入力の追加）は 08 に合わせて Migration
 
+#### 実装メモ（2026-10-09・ブランチ feature/furnace-budget）
+- 済: 1〜5（Domain）、6 のうち炉の予算ゲージ（葉脈の光）とボタンの脈・ぴったり表示、7 のテスト（B-01〜B-07）。EditMode 90件・PlayMode 7件が通過
+- 未: 予熱画面とミニマップの勝負所表示（表示側の段階 11 でまとめて行う。それまでプレイヤーは予熱を押さない扱い＝予算 ×0.9）、Replay 形式の保存と Migration（段階 10）
+- 設定: `furnace.budgetSecondsByCritical` [4.0, 5.5]・`preheat`・`zoneBoostMultiplier`（Prime 1.25 / Poor 0.6）・`rampFullSeconds` 2.5・`pulsePeriodSeconds` 1.0・`perfectIgnitionWindowSeconds` 0.1。AI作戦ごとに `preheatOffsetFromLine`・`finalReserveRatio`・`finalOverflowSeconds`
+- テストコース3本に furnaceZone を設定（速い流れ・最終区間＝Prime、近道・狭所・渦＝Poor）
+- 計測（test_branch、全能力60、Seed 1〜200 の平均着順）: 使わない 6.80 / 勝負所で使う 4.52 / すぐ使う 5.16 / 最終区間だけ 4.28 / 分けて使う 5.05。B-05 の「すぐ使うのは最適にならない」は満たした（差 0.64）
+- 残課題: 「最終区間だけ」と「分けて使う」の差が 0.77 で、B-05 の3つ目（0.5 以内）を満たさない。序盤の加速が前の集団に詰まって無駄になる影響が大きく、横位置と詰まりの仕組み（Q-17）で変わるため、Q-17 の実装後に調整する。それまでテストは警告の出力に留める（FurnaceTests の TODO）
+- ramp の立ち上がりを速める調整（1.5秒・0.8）は効果がなかった（差 0.78）ので、仕様の値に戻した
+
 ---
 
 ### 【Q-17】川の横断面（流れの地図・岩・位置取り）（2026-10-09 決定）

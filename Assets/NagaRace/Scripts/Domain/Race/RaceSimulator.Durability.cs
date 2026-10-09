@@ -96,7 +96,6 @@ namespace NagaRace.Domain.Race
             racer.CurrentSpeed = 0;
             _pendingSpeed[racer.Index] = 0;
             if (racer.IsFurnaceActive || racer.FurnacePhase == FurnacePhase.Ignition) racer.FurnacePhase = FurnacePhase.Cooldown;
-            racer.IsChanceOpen = false;
             _events.Add(new RaceEvent(tick, RaceEventType.Retire, racer.Index, racer.Segment.Id, -1, racer.Progress));
         }
 

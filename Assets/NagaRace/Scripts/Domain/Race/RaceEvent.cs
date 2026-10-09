@@ -18,22 +18,22 @@ namespace NagaRace.Domain.Race
         LaneChange,
         /// <summary>葉脈炉の始動入力を受け付けた（起動ラグ開始）。</summary>
         FurnaceIgnite,
-        /// <summary>葉力不足・冷却中・故障中で始動できなかった。</summary>
+        /// <summary>冷却中・故障中・稼働中で始動できなかった。Value = (int)FurnacePhase。</summary>
         FurnaceRejected,
         /// <summary>葉脈炉が稼働した。</summary>
         FurnaceStart,
-        /// <summary>SafeDuration を超えて RiskZone に入った（OVER FLOW）。</summary>
+        /// <summary>炉の予算を使い切って RiskZone に入った（OVER FLOW）。</summary>
         FurnaceOverflow,
-        /// <summary>解除した（葉力切れを含む）。Value = 稼働秒数。</summary>
+        /// <summary>解除した。Value = 稼働秒数。</summary>
         FurnaceRelease,
         /// <summary>故障した。Value = (int)FurnaceFailure。</summary>
         FurnaceFailureOccurred,
-        /// <summary>葉力チャンスの受付開始。</summary>
-        LeafChanceOpen,
-        /// <summary>葉力チャンスで獲得した。Value = 獲得量。</summary>
-        LeafChanceHit,
-        /// <summary>葉力チャンスを逃した。</summary>
-        LeafChanceMiss,
+        /// <summary>【Q-15】予熱が決まった（最初の Tick）。Value = 炉の予算（秒）。</summary>
+        PreheatDecided,
+        /// <summary>【Q-15】安全ラインを超えて予熱し、熱いままスタートした。Value = 熱さ（OVER FLOW の秒数相当）。</summary>
+        HotStart,
+        /// <summary>【Q-15】ぴったり始動（起動ラグなし）。</summary>
+        PerfectIgnition,
         /// <summary>耐久ダメージ。OtherIndex = (int)DamageCause、Value = ダメージ量。</summary>
         DurabilityDamaged,
         /// <summary>危険区間での重大事故。Value = 区間の危険度。</summary>

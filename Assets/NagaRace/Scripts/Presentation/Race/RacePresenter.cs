@@ -164,10 +164,8 @@ namespace NagaRace.Presentation.Race
             _furnaceHud = _hud.gameObject.AddComponent<FurnaceHud>();
             _furnaceHud.Build(_hud.SafeRoot, _font);
             _furnaceHud.FurnacePressed += PressFurnace;
-            _furnaceHud.ChargePressed += PressCharge;
             _input = gameObject.AddComponent<RaceInputController>();
             _input.FurnacePressed += PressFurnace;
-            _input.ChargePressed += PressCharge;
             _hud.PanelClicked += ConfirmPanel;
             _hud.SpeedPressed += CycleSpeed;
             if (_gameRace != null) _hud.ShowGameControls(_playbackSpeed);
@@ -232,13 +230,6 @@ namespace NagaRace.Presentation.Race
             if (me.IsFinished) return;
             bool running = me.IsFurnaceActive || me.FurnacePhase == FurnacePhase.Ignition;
             _simulator.SubmitInput(_playerIndex, running ? RaceInputType.FurnaceRelease : RaceInputType.FurnaceActivate);
-        }
-
-        /// <summary>葉力チャンスのタップ。</summary>
-        public void PressCharge()
-        {
-            if (_simulator == null || _simulator.IsFinished) return;
-            _simulator.SubmitInput(_playerIndex, RaceInputType.Charge);
         }
 
         private void Start()
@@ -477,7 +468,7 @@ namespace NagaRace.Presentation.Race
         private void UpdateHud()
         {
             var player = _simulator.Racers[_playerIndex];
-            _furnaceHud.Refresh(player, _simulator.CanActivateFurnace(_playerIndex), _balance.LeafPower.FurnaceMinimum, _balance.LeafPower.ChanceWindowSeconds);
+            _furnaceHud.Refresh(player, _simulator.CanActivateFurnace(_playerIndex), _simulator.IsPerfectIgnitionTick(_simulator.Tick + 1));
             for (int i = 0; i < _views.Count; i++)
             {
                 _views[i].SetFurnacePhase(_simulator.Racers[i].FurnacePhase);
@@ -565,11 +556,8 @@ namespace NagaRace.Presentation.Race
                         _vfx.Splash(position, 30);
                         if (isPlayer) _hud.ShowNotice(FailureLabel((FurnaceFailure)(int)e.Value), new Color(1f, 0.35f, 0.3f));
                         break;
-                    case RaceEventType.LeafChanceHit:
-                        if (isPlayer) _hud.ShowNotice($"葉力 +{e.Value:0}", new Color(0.6f, 1f, 0.6f));
-                        break;
-                    case RaceEventType.LeafChanceMiss:
-                        if (isPlayer) _hud.ShowNotice("チャンスを逃した", new Color(0.8f, 0.8f, 0.8f));
+                    case RaceEventType.HotStart:
+                        if (isPlayer) _hud.ShowNotice("熱いままスタート！", new Color(1f, 0.55f, 0.3f));
                         break;
                     case RaceEventType.SkillUsed:
                         var skill = (ObstructionSkill)(int)e.Value;

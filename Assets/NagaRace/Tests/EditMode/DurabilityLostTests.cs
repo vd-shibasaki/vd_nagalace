@@ -11,20 +11,27 @@ namespace NagaRace.Tests.EditMode
     {
         private const int Player = 0;
 
-        /// <summary>自キャラが炉を「中盤以降に始動し、SafeDuration を overrun 秒超えて引っ張る」レースを走らせる。</summary>
+        /// <summary>自キャラが炉を「中盤以降に1回だけ始動し、予算を使い切ってからさらに overrun 秒引っ張る」レースを走らせる（【Q-15】）。</summary>
         private static RaceResult RunReckless(string courseId, RaceEntrant player, ulong seed, double overrun = 3.0)
         {
             var entrants = TestData.UniformEntrants();
             entrants[Player] = player;
             var sim = new RaceSimulator(TestData.Course(courseId), entrants, RaceConditions.Default, TestData.Balance, seed);
             var me = sim.Racers[Player];
+            bool activated = false;
             while (!sim.IsFinished)
             {
                 if (!me.IsOut)
                 {
-                    if (me.IsChanceOpen && me.ChanceRemainingSeconds <= 0.6) sim.SubmitInput(Player, RaceInputType.Charge);
-                    if (me.Progress >= 0.3 && sim.CanActivateFurnace(Player)) sim.SubmitInput(Player, RaceInputType.FurnaceActivate);
-                    else if (me.IsFurnaceActive && me.FurnaceActiveSeconds >= me.SafeDurationSeconds + overrun) sim.SubmitInput(Player, RaceInputType.FurnaceRelease);
+                    if (!activated && me.Progress >= 0.3 && sim.CanActivateFurnace(Player))
+                    {
+                        sim.SubmitInput(Player, RaceInputType.FurnaceActivate);
+                        activated = true;
+                    }
+                    else if (me.IsFurnaceActive && me.OverrunSeconds >= overrun)
+                    {
+                        sim.SubmitInput(Player, RaceInputType.FurnaceRelease);
+                    }
                 }
 
                 sim.Step();

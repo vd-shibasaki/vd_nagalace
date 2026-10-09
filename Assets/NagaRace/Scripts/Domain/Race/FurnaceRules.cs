@@ -5,16 +5,16 @@ using NagaRace.Domain.Common;
 
 namespace NagaRace.Domain.Race
 {
-    /// <summary>葉脈炉の状態（04 §8.1）。</summary>
+    /// <summary>葉脈炉の状態（04 §8.1・§8.6）。</summary>
     public enum FurnacePhase
     {
-        /// <summary>待機中。葉力が足りれば始動できる。</summary>
+        /// <summary>待機中。クールダウン外なら始動できる。</summary>
         Ready,
         /// <summary>始動入力後の立ち上がり（起動ラグ）。</summary>
         Ignition,
-        /// <summary>稼働中・安全圏。</summary>
+        /// <summary>稼働中・予算の範囲内。</summary>
         ActiveSafe,
-        /// <summary>稼働中・SafeDuration 超過（UI 表示は「OVER FLOW」）。</summary>
+        /// <summary>稼働中・予算を使い切った後（UI 表示は「OVER FLOW」）。</summary>
         ActiveRisk,
         /// <summary>解除後の冷却中。</summary>
         Cooldown,
@@ -33,7 +33,7 @@ namespace NagaRace.Domain.Race
     }
 
     /// <summary>
-    /// 炉能力と状態から、秒数・倍率・故障率を求める（04 §8.2〜8.4）。状態は持たない。
+    /// 炉能力と状態から、秒数・倍率・故障率を求める（04 §8.2〜8.6）。状態は持たない。
     /// </summary>
     public sealed class FurnaceRules
     {
@@ -47,43 +47,90 @@ namespace NagaRace.Domain.Race
         public FurnaceRules(BalanceConfig balance)
         {
             _f = balance.Furnace;
-            MinimumLeafPower = balance.LeafPower.FurnaceMinimum;
         }
 
-        public double MinimumLeafPower { get; }
-        public double DrainPerSecond => _f.DrainPerSecond;
         public double AccelMultiplier => _f.AccelMultiplier;
         public double ContactSlowdownMultiplier => _f.ContactSlowdownMultiplier;
+        public double PoorZoneStumbleMultiplier => _f.PoorZoneStumbleMultiplier;
 
-        public double SafeDuration(RaceEntrant e) => MathUtil.LerpByStat(_f.SafeDurationSecondsByCritical, e.Furnace.CriticalDuration);
         public double IgnitionLag(RaceEntrant e) => MathUtil.LerpByStat(_f.IgnitionLagSecondsByStartup, e.Furnace.Startup);
-        public double IgnitionCost(RaceEntrant e) => MathUtil.LerpByStat(_f.IgnitionCostByStartup, e.Furnace.Startup);
         public double Cooldown(RaceEntrant e) => MathUtil.LerpByStat(_f.CooldownSecondsByCooling, e.Furnace.Cooling);
         public double Fragility(RaceEntrant e) => MathUtil.LerpByStat(_f.FragilityByFurnaceDurability, e.Furnace.Durability);
         public double OutputBoost(RaceEntrant e) => MathUtil.LerpByStat(_f.OutputBoostRange, e.Furnace.Output);
 
-        /// <summary>
-        /// 稼働時間に応じたブースト倍率（04 §8.3）。始動時 rampStart → SafeDuration で rampAtSafeEnd → RiskZone 中も rampMax へ近づく。
-        /// </summary>
-        public double Ramp(double activeSeconds, double safeDuration)
+        // ---------------- 予算と予熱（04 §8.6） ----------------
+
+        /// <summary>予算の土台（秒）= 炉能力「臨界」× 調子の倍率。予熱の結果を掛ける前の値。</summary>
+        public double BaseBudget(RaceEntrant e)
         {
-            if (activeSeconds <= safeDuration)
+            double baseSeconds = MathUtil.LerpByStat(_f.BudgetSecondsByCritical, e.Furnace.CriticalDuration);
+            return baseSeconds * Lookup(_f.BudgetConditionMultiplier, e.Condition.ToString(), 1.0);
+        }
+
+        /// <summary>予熱ゲージ上の安全ライン（0〜1）。炉耐久・調子が良いほど高い。</summary>
+        public double SafeLine(RaceEntrant e)
+        {
+            var p = _f.Preheat;
+            double line = MathUtil.LerpByStat(p.SafeLineByFurnaceDurability, e.Furnace.Durability)
+                + Lookup(p.SafeLineConditionShift, e.Condition.ToString(), 0.0);
+            return Math.Max(0.05, Math.Min(0.95, line));
+        }
+
+        /// <summary>予熱で止めた位置から、予算の倍率と「熱いまま」の大きさを求める。stop が null なら押さなかった。</summary>
+        public (double multiplier, double hotStartOverrunSeconds) Preheat(double? stop, double safeLine)
+        {
+            var p = _f.Preheat;
+            if (stop == null) return (p.NoInputMultiplier, 0);
+
+            double s = MathUtil.Clamp01(stop.Value);
+            if (s <= safeLine)
             {
-                return MathUtil.Lerp(_f.RampStart, _f.RampAtSafeEnd, activeSeconds / safeDuration);
+                // ラインから NearWindow 以上手前なら FarMultiplier、ライン直前に向けて 1.0 まで上がる
+                double t = p.NearWindow > 0 ? MathUtil.Clamp01((s - (safeLine - p.NearWindow)) / p.NearWindow) : 1.0;
+                return (MathUtil.Lerp(p.FarMultiplier, 1.0, t), 0);
             }
 
-            double overrun = activeSeconds - safeDuration;
-            double t = 1.0 - Math.Exp(-overrun / Math.Max(0.01, _f.RiskRampTimeConstantSeconds));
-            return _f.RampAtSafeEnd + (_f.RampMax - _f.RampAtSafeEnd) * t;
+            double over = MathUtil.Clamp01((s - safeLine) / Math.Max(0.01, 1.0 - safeLine));
+            return (MathUtil.Lerp(p.OverMultiplierRange[0], p.OverMultiplierRange[1], over), over * p.HotStartMaxOverrunSeconds);
         }
 
-        /// <summary>速度倍率（1 + ブースト）。</summary>
-        public double SpeedMultiplier(RaceEntrant e, double activeSeconds, double safeDuration)
+        // ---------------- 稼働中 ----------------
+
+        /// <summary>
+        /// 稼働時間に応じたブースト倍率（04 §8.3【Q-36】）。始動からの秒数で rampStart → rampAtFull、
+        /// RiskZone に入ってからは rampMax へ近づく。
+        /// </summary>
+        public double Ramp(double activeSeconds, double riskSeconds)
         {
-            return 1.0 + OutputBoost(e) * Ramp(activeSeconds, safeDuration);
+            double t = _f.RampFullSeconds > 0 ? Math.Min(1.0, activeSeconds / _f.RampFullSeconds) : 1.0;
+            double value = MathUtil.Lerp(_f.RampStart, _f.RampAtFull, t);
+            if (riskSeconds <= 0) return value;
+
+            double k = 1.0 - Math.Exp(-riskSeconds / Math.Max(0.01, _f.RiskRampTimeConstantSeconds));
+            return value + (Math.Max(value, _f.RampMax) - value) * k;
         }
 
-        /// <summary>RiskZone 中の1秒あたり故障率。耐久が低く疲労が高いほど上がる（10 B-04）。</summary>
+        /// <summary>勝負所の区分ごとのブースト倍率。</summary>
+        public double ZoneMultiplier(FurnaceZone zone) => Lookup(_f.ZoneBoostMultiplier, zone.ToString(), 1.0);
+
+        /// <summary>速度倍率（1 + ブースト × 伸び × 勝負所 × 炉冷まし）。</summary>
+        public double SpeedMultiplier(RaceEntrant e, double activeSeconds, double riskSeconds, FurnaceZone zone, double coolMultiplier)
+        {
+            return 1.0 + OutputBoost(e) * Ramp(activeSeconds, riskSeconds) * ZoneMultiplier(zone) * coolMultiplier;
+        }
+
+        /// <summary>この Tick の始動がぴったり始動か。炉ボタンの脈の頂点（周期の倍数）から ± 判定幅以内。</summary>
+        public bool IsPerfectIgnition(int tick, double deltaTime)
+        {
+            if (_f.PulsePeriodSeconds <= 0 || _f.PerfectIgnitionWindowSeconds <= 0) return false;
+            double phase = tick * deltaTime % _f.PulsePeriodSeconds;
+            double fromPeak = Math.Min(phase, _f.PulsePeriodSeconds - phase);
+            return fromPeak <= _f.PerfectIgnitionWindowSeconds + 1e-9;
+        }
+
+        /// <summary>
+        /// 1秒あたり故障率。overrunSeconds は予算0以降の累積秒＋「熱いまま」の分。耐久が低く疲労が高いほど上がる（10 B-04）。
+        /// </summary>
         public double HazardPerSecond(RaceEntrant e, double overrunSeconds)
         {
             if (overrunSeconds <= 0) return 0;
@@ -103,7 +150,7 @@ namespace NagaRace.Domain.Race
             for (int i = 0; i < Severities.Length; i++)
             {
                 string key = Severities[i].ToString();
-                weights[i] = MathUtil.Lerp(Lookup(w.Short, key), Lookup(w.Long, key), t);
+                weights[i] = MathUtil.Lerp(Lookup(w.Short, key, 0), Lookup(w.Long, key, 0), t);
                 total += weights[i];
             }
 
@@ -122,11 +169,11 @@ namespace NagaRace.Domain.Race
         public double BlowSlowdown => _f.BlowSlowdown;
         public double BlowStunSeconds => _f.BlowStunSeconds;
         public double NpcFinalStretchProgress => _f.NpcFinalStretchProgress;
-        public double NpcFullGaugeLeafPower => _f.NpcFullGaugeLeafPower;
+        public double NpcPreheatNoise => _f.NpcPreheatNoise;
 
-        private static double Lookup(Dictionary<string, double> table, string key)
+        private static double Lookup(Dictionary<string, double> table, string key, double fallback)
         {
-            return table != null && table.TryGetValue(key, out double v) ? v : 0;
+            return table != null && table.TryGetValue(key, out double v) ? v : fallback;
         }
     }
 }
