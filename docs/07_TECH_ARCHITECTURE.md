@@ -96,18 +96,62 @@ GeneFactor
 GraftingResolver
 ```
 
+【Q-6〜Q-36】追加の候補（2026-10-09）:
+
+```text
+// レース（04）
+RacerState            // Tick ごとの状態（04 §16）
+RaceConditions        // weather / waterLevel / roughnessMod（04 §2.1）
+FlowProfile           // 【Q-17】流れの地図（流心・岸・渦）
+Obstacle              // 【Q-17】岩・よどみ・脇の速い筋
+FurnaceZone           // 【Q-15】Prime / Normal / Poor
+FurnaceBudget         // 【Q-15】炉の予算・overrunSeconds・riskZoneSeconds
+Preheat               // 【Q-15】予熱の止め位置 → 予算・熱いまま
+// 個体・寿命・語り手
+Lifespan              // 【v1.2】フェーズ日数・寿命の縮み
+Narrator              // 【v1.2/Q-6】語り手（担当は個体ごと）
+Potential             // 【Q-22】伸びしろ
+// 接ぎ木・系譜
+Pedigree              // 【Q-21】4代の系譜（A側・B側）
+InheritanceTheory     // 【Q-21】配合理論の種類
+TheoryResolver        // 【Q-21】配合理論の成立判定
+FamousTree            // 【Q-19】名木
+WildLeafEncounter     // 【Q-19】野生の葉っぱとの出会い
+Seedling              // 【Q-23】苗（現役1体＋苗1つ）
+// 週の予定
+WeekPlan              // 【Q-27】4日分の予定と止まる条件
+WeatherForecast       // 【Q-27】予報（世界Seed＋日付）
+WeekendRiver          // 【Q-27/Q-36】直前4日の雨 → waterLevel
+WeeklyEvent           // 【Q-28】出来事
+// お金・格付け
+Wallet                // 【Q-34】コイシ
+PrizeGrade            // 【Q-33】獲得賞金による格付け
+```
+
 ## 6. Application
 
 UseCase:
-- StartNewGame
-- ExecuteTraining
-- EnterRace
+- StartNewGame（【v1.2】プレイヤー名 → 語り手 → 始まりの親木 → 芽吹きの1体 → 名前）
+- ExecuteTraining（【Q-27】週の予定の1日分の実行として PlanWeek / ExecuteWeekDay から呼ぶ）
+- 【Q-27】PlanWeek（予報・週末の川の見込みを出し、4日分の予定を組む）
+- 【Q-27】ExecuteWeekDay（1日進める。予報の外れ・怪我・出来事・寿命や伸びしろの段階変化で止まる）
+- 【Q-27】ReplanWeek（止まったところから組み替える）
+- 【Q-28】ResolveWeeklyEvent（出来事の選択肢を解決し、個体の記録に残す）
+- EnterRace（AI作戦・おまかせ炉の設定を含む）
+- 【Q-15】SetPreheat（スタート前の予熱の止め位置）
 - StartRace
 - ActivateFurnace
 - StopFurnace
-- ResolveRace
+- 【Q-31】PullOut（引き上げ・棄権）
+- ResolveRace（賞金をコイシと獲得賞金へ。寿命の縮みは RaceAftermath）
+- 【v1.2】ChooseWitheredOrRetire（紅葉期の最終日の「引退する / まだ走らせる」）
 - RetireCharacter
-- ExecuteGrafting
+- ExecuteGrafting（【Q-19】相手は自分の親木・始まりの親木・名木）
+- 【Q-19/Q-34】RentFamousTree（名木の借り賃をコイシで払う）
+- 【Q-19/Q-23】AdoptWildLeaf（野生の葉っぱを迎える。コイシ）
+- 【Q-23】PlantSeedling（苗を植える。担当の語り手もここで決める）
+- 【Q-23】PromoteSeedling（現役が終わったとき苗を現役にする）
+- 【Q-34】SpendKoishi（親木園の手入れ・ホームの飾り・育成の道具）
 - SaveGame
 - LoadGame
 
@@ -118,7 +162,10 @@ Race:
 - RacerView
 - RaceCamera
 - RaceHud
-- FurnaceHud
+- FurnaceHud（【Q-15】予算＝葉脈の光のゲージ・勝負所の表示）
+- PreheatView（【Q-15】スタート前の予熱ゲージ）
+- PullOutButton（【Q-31】長押し1秒の引き上げ）
+- NarratorCommentView（語り手・実況のひとこと）
 - VfxController
 - AudioController
 
@@ -131,10 +178,16 @@ Domain RaceEventをViewへ変換する。
 - TraitDefinition
 - TrainingDefinition
 - CourseDefinition
-- TournamentDefinition
+- TournamentDefinition（【Q-33】格・賞金を含む）
 - BalanceConfig
+- 【v1.2】NarratorDefinition / StarterTreeDefinition（08 §2.1・§2.2）
+- 【Q-19】FamousTreeDefinition（名木）
+- 【Q-25】LeafLineDefinition（葉統・合流先）/ HiddenPairDefinition（隠し配合）
+- 【Q-28】WeeklyEventDefinition（出来事の文面と選択肢）
+- 【Q-34】ShopItemDefinition（育成の道具・飾り・手入れ）
 
 可変状態をScriptableObjectへ保存しない。
+※ M1〜M7 はいずれも JSON で持つ（§10.1）。上の名前は定義データの種類を指す。
 
 ## 9. セーブ
 
@@ -152,9 +205,14 @@ MVP:
 - 接ぎ木後
 - 引退後
 - 設定変更後
+- 【Q-27】週の予定の1日実行後・予定を組んだ／組み替えた後
+- 【Q-28】出来事の選択後
+- 【Q-23】苗を植えた後・苗が現役になった後
+- 【Q-34】コイシを使った後
 
 レース途中の強制終了:
 MVPではレース開始時点を保存し、再開時は再レースまたはSeed復元。
+【Q-36】再レースは行わない。再開時は、同じ Seed＋記録済みの入力（予熱・炉・引き上げ等。入力は都度保存する）でレースを最後まで再シミュレーションして結果を確定する（やり直し不可）。ロストや寿命の縮みをやり直しで避けられないようにするため（Q-7・Q-30）。
 
 ## 10. 乱数
 
@@ -202,11 +260,13 @@ Action Map候補:
 - Click
 
 ### Race
-- ChargeTap
-- ChargeSwipe
+- PreheatStop（【Q-15】スタート前に1回押して予熱を止める）
 - FurnaceActivate
 - FurnaceRelease
-- Skill
+- PullOutHold（【Q-31】長押し1秒で引き上げ）
+- Skill（手動のスキル入力は M9 以降に検討。04 §15）
+
+【Q-15】旧 ChargeTap / ChargeSwipe（葉力チャンス）は葉力の廃止に伴い削除した。
 
 スマホTouchとGamepadを同じActionへ束ねる。
 

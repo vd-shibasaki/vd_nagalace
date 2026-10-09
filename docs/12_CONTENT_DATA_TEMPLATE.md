@@ -1,13 +1,17 @@
 # 12. コンテンツ追加テンプレート
 
+> **id の書き方** 既存の JSON データ（種類・ならし・因子）は snake_case（例: `maple` / `sun` / `rapid_master`）。v1.2 以降に追加する定義（語り手・始まりの親木・名木・大会・出来事・特性・葉統・大祖）は 08 に合わせて `種類-名前` のハイフン区切り（例: `narrator-careful` / `tour-mebuki-cup` / `trait-last-flow` / `line-kouen`）。葉統を指すキー名は、実装（CharacterState.LineageId）に合わせてどの定義でも `lineageId` とする。
+> キー名は 08 のデータモデルに合わせる。
+
 ## Character Species
 
 ```yaml
 id: maple
-name: モミジ
+displayName: モミジ
 archetype: speed
-visual: character/maple/default
-base:
+visualAddress: character/maple/default
+lineageId: line-kouen         # 始祖の葉統（下の「葉統」）。子の葉統は A似・B似の側を継ぐ
+baseRanges:
   flowSpeed: [55, 75]
   acceleration: [65, 85]
   buoyancy: [35, 55]
@@ -17,79 +21,141 @@ base:
 furnace:
   output: [70, 90]
   criticalDuration: [35, 60]
-traits:
-  weighted:
-    - rapid_lover
-    - late_boost
+affinityBias: {}               # 02 §5.2
+growthBias: {}
+personalityWeights:            # 性格（1つ・AI傾向。02 §5.1）
+  Gambler: 2
+  Standard: 1
+traitWeights:                  # 特性（0〜数個・能力補正。02 §5.1）
+  trait-rapid-lover: 2
+  trait-last-stretch: 1
 ```
+
+種類の一覧（MVP）:
+
+| id | 種類 | 備考 |
+|---|---|---|
+| maple | モミジ | 始まりの親木（葉脈炉）。Q-14 |
+| ginkgo | イチョウ | 始まりの親木（丈夫）。Q-14 |
+| lotus | ハス | 始まりの親木（激流）。Q-14 |
+| sakura | サクラ | |
+| acorn | ドングリ | |
+| bad_leaf | 悪葉っぱ | |
+| sasa | ササ | 【Q-25】新しい種類（笹舟の葉統）。見た目は既存種類の色違いで代用してよい（06 §14） |
+| pine | 松葉 | 【Q-25】新しい種類（松風の葉統。まつおうじ葉しょう）。同上 |
 
 ## Training
 
 ```yaml
-id: sun_training
+id: sun
 name: 日向ならし
 fatigue: 8
-durabilityRisk: 1
-growth:
-  flowSpeed: 1.0
-  furnaceOutput: 0.6
-weather:
-  sunny: 1.3
-  rainy: 0.5
-bodyAccumulation:
+risk: 1
+growth:                        # キーは 05 §2.1 の内部パラメータ
+  stats.flowSpeed: 1.0
+  furnace.output: 0.6
+weather:                       # 【Q-29】05 §2.0 の ○・△ を倍率で持つ
+  Sunny: 1.3
+  Cloudy: 1.0
+  Rain: 0.5
+  HeavyRain: 0.3
+  Wind: 1.0
+season:                        # 【Q-29】季節の味付け（軽め）
+  Summer: 1.15
+waterLevelBonus: {}            # 【Q-29】石間抜けのみ（例: { Low: 1.3, Normal: 1.0, High: 0.8 }）
+rainRestBonus: null            # 【Q-29】休養のみ。雨・大雨の日の回復倍率
+body:                          # 体質の累積値（05 §4）
   dryness: 10
 ```
 
 ## Tournament
 
+【Q-33・Q-35】格は獲得賞金で決まる（02 §2.2）。大一番は年に1回、決まった週に開かれる（02 §2.1）。
+
 ```yaml
-id: village_mountain_cup
-name: Village Mountain City Cup
-courseId: stream_002
-grade: 2
-distance: 1200
+id: tour-mebuki-cup
+name: 芽吹きの杯
+week: Spring2                  # 02 §2.1 の週（春1＝Spring1 … 冬3＝Winter3）
+grade: G1                      # Debut / Local / Graded / G1 / MostHigherRiver（08 の格のキー）
+courseId: stream_mebuki
+distance: 1600
 danger: 1
-entryRules: []
-rewards: {}
+targetDurationSeconds: [60, 80]  # 04 §1。最高峰のみ 90〜110 を許容
+entry:
+  minEarnedPrize: 8000         # 獲得賞金の下限（02 §2.2）
+  orWinsByGrade: { Graded: 1 } # または格ごとの勝利数
+  phases: [Young, Growing]     # 若葉三冠の年齢条件（紅葉の杯は [Growing]）
+  oncePerLife: true            # 一生に一度（若葉三冠）
+prize:
+  first: 5000                  # コイシ
+  placeRates: [0.4, 0.25]      # 2着・3着は1着の 40% / 25%
+riverNote: 小回り。カーブが多く流心が外へ寄る   # 04 §5.2 の流れの地図の方針
 ```
+
+- 水量はデータに持たない。大会当日を含まない直前4日（前週の最終日を含む）の雨で決まる（05 §12。Q-36）
+- 地方・新葉戦は毎週いくつか開かれる。`week` の代わりに `weeks: [...]` を持ってよい
 
 ## Trait
 
+特性（02 §5.1）と枯葉専用の特性（02 §6.2）を同じ形で持つ。
+
 ```yaml
-id: rapid_lover
+id: trait-rapid-lover
 name: 激流好き
+category: Normal               # Normal / Withered（枯葉専用。Q-8）
 description: 激流区間で流速が上がるが、穏やかな区間では少し落ち着かない。
 effects: []
+inheritable: true              # 枯葉専用は false（継承せず、後天因子にも入れない）
+```
+
+```yaml
+id: trait-last-flow
+name: 最後のひと流れ
+category: Withered
+description: 最終区間で速度アップ。
+effects: []
+inheritable: false
+drawWeights:                   # 【Q-8】誕生時の抽選の重み（系統・性格）
+  byPersonality: { Cautious: 1, Gambler: 1 }
+  bySpecies: {}
 ```
 
 ## Narrator【v1.2】
 
 ```yaml
 id: narrator-careful
-name: （未定）
+displayName: （未定）
 style: 慎重な世話焼き
-training:
-  multiplier: 0.9          # 調教の伸び（不得意）
-  rest_recovery: 1.3       # 休養の回復（得意）
+creature: frog                 # 【Q-12】カワセミ＝kingfisher / カエル＝frog / カワウソ＝otter
+trainingMultiplier:            # ならし id ごとの調教の伸び
+  rapid: 0.9                   # 不得意
+  rest: 1.3                    # 休養の回復（得意）
 fatigueMultiplier: 1.0
-lifespanLossMultiplier: 0.7  # 寿命が縮みにくい（得意）
-visual: narrator/careful/default
-comments: comments/careful   # 段階ごとの文面。段階の対応は全語り手共通
+lifespanLossMultiplier: 0.7    # 寿命が縮みにくい（得意）
+furnaceGrowthMultiplier: 1.0   # 炉の職人は 1.0 超
+visualAddress: narrator/careful/default
+commentSetId: comments/careful # 段階ごとの文面。段階の対応は全語り手共通
 ```
 
 ## Starter Tree【v1.2】
 
 ```yaml
 id: starter-tree-sturdy
-name: （未定）
+displayName: （未定）
 speciesId: ginkgo
+lineageId: line-ginsen         # 葉統 id（下の「葉統」の銀扇）
 description: 丈夫な系統
-base:
+baseRanges:
   toughness: [50, 70]
 affinityBias: {}
+furnaceBias: {}
 growthTypeWeights:
   Lasting: 2
   Normal: 1
+pedigree:                      # 【Q-36】系譜（大祖を含む）を持つ。系譜表の一番上は大祖
+  sideA: [daiso-kitanomaiha]
+  sideB: []
+symbolFactorId: sturdy         # 【Q-36】系統を象徴する先天因子を1つ。後天因子は持たない
 ```
 
 ## Withered（枯葉化）【v1.2】
@@ -104,18 +170,118 @@ witheredTransform:
   furnaceOutput: +8
   criticalDuration: -6
   maxDurabilityMultiplier: 0.5
+witheredDaily:                 # 【Q-9】枯葉期の毎日の「乾き」（02 §6.1）
+  gainChance: 0.4              # 流速か加速 +1
+  lossChance: 0.5              # 浮力・頑丈・安定のどれか −1
+  maxDurabilityPerDay: -1
+judgementPerWitheredRace: 1    # 【Q-9】枯葉期のレース1回ごと
+judgementPerWitheredRaceCap: 5
 witheredDays:
   Early: [8, 12]
   Normal: [12, 16]
   Late: [12, 20]
   Lasting: [16, 24]
 lifespanLoss:
-  overflow: [1, 3]
+  overflowDaysPerSecond: 1     # 【Q-36】RiskZone 合計1秒ごとに1日（端数切り上げ）
+  overflowMaxDays: 3           # 1レースの上限
   majorInjury: 4
   highFatigue: 1
   autumnMinDays: 4
   minRemainingDays: 4
 ```
+
+## Event（出来事）【Q-28】
+
+```yaml
+id: ev-gambler-rapid
+kind: Personality              # Personality（葉っぱの個性）/ Nature（自然）/ Encounter（川辺の出会い）
+title: 勝手に激流を見に行った
+conditions:                    # 性格・体質・成長フェーズ・季節・担当の語り手
+  personality: [Gambler]
+  seasons: []
+  phases: [Growing, Peak]
+oncePerGeneration: true        # 続きもの・季節ものは false
+text: comments/events/gambler-rapid
+choices:
+  - id: scold
+    result: { condition: -1, body: { rapidExperience: 3 } }
+  - id: go-together
+    result: { stats.flowSpeed: 2, affinity.rapid: 3 }
+    lifespanWarning: false     # 寿命を縮める選択肢は true。選ぶ前に語り手が必ず伝える
+```
+
+- 結果は小さく（能力 ±1〜3 等）。**出来事で Lost は起きない**（05 §12.1）
+- 量の目安: 個性 12・自然 8・出会い 8 の計28本程度
+
+## Inheritance Theory（配合理論の設定）【Q-21】
+
+```yaml
+resonance:                     # 葉脈の共鳴
+  factorRateBonus: 20          # 継承率 +20ポイント（加算・上限90%。05 §8）
+overResonance:                 # 濃すぎる共鳴
+  minCount: 7
+  maxDurabilityMultiplier: 0.9
+  lateLifeDaysMultiplier: 0.8  # 紅葉期・枯葉期の日数
+variedFlow:                    # 多彩な流れ
+  minLinesInGreatGrandparents: 7
+  lateLifeDaysMultiplier: 1.15
+confluence:                    # 流れの合流
+  resonanceEffectMultiplier: 1.5
+  overResonancePenaltyMultiplier: 0.5
+famousMemory:                  # 名葉の記憶
+  potentialPerFamousLeaf: 2
+  potentialCapPerStat: 10
+potentialSlowdown:             # 伸びしろに近いほど鈍る（05 §11.4）
+  - { remainingBelow: 10, multiplier: 0.5 }
+  - { remainingBelow: 5, multiplier: 0.25 }
+```
+
+## Famous Tree（名木）【Q-19】
+
+```yaml
+id: famous-tree-kaedenoumigami
+displayName: カエデノウミガミ
+speciesId: maple
+lineageId: line-kouen
+pedigree: { sideA: [], sideB: [] }
+factorIds: [high_output_vein]
+wonTournamentIds: []
+rentKoishi: 800                # 【Q-34】借り賃
+unlockCondition: { type: Initial }   # Initial / WinTournament / EnterTournament / WinGrade
+narratorHints: { constitution: B, temper: A, record: A, stamina: A, consistency: A }  # 語り手のひとことの材料。数値では見せない
+```
+
+- 元ネタ（下の表の社内用の列）はデータに持たせない（Q-25）
+
+## Wild Encounter（野生の葉っぱ）【Q-19】
+
+```yaml
+season: Spring
+count: [2, 3]                  # 季節ごとに出会う数
+pedigreeSources: [famous-tree-*]  # 解放前の名木を含む
+strengthBand: byRiverGrade     # 出会った川（大会の格）に応じた強さ帯
+priceKoishi: [300, 5000]
+```
+
+## Annual Schedule（年間日程）【Q-35】
+
+```yaml
+weeks:
+  Spring1: [tour-village-cup, local-*, debut-*]
+  Spring2: [tour-mebuki-cup, local-*, debut-*]
+  # … 02 §2.1 の表のとおり。冬1 が MOST HIGHER RIVER
+```
+
+## Shop Item（コイシの使い道）【Q-34】
+
+```yaml
+id: item-warm-moss
+category: TrainingTool         # TrainingTool / HomeDecoration / GardenCare
+priceKoishi: 300
+effect: { restRecoveryMultiplier: 1.1 }  # 能力・伸びしろ・寿命を直接上げる効果は置かない（10 H-09）
+```
+
+- 親木園の手入れ（GardenCare）の効果は、苗の見た目・居心地（演出）と親木を残せる数に限る。能力には効かない（05 §11.5）
 
 数値はすべて暫定。
 
@@ -140,7 +306,7 @@ lifespanLoss:
 | 黒葉 | くろは | 悪葉っぱ | 妨害・奇襲・炉の爆発力 | 紅炎 / 笹舟 | ちょっと悪そうでかわいい家系 |
 | 松風 | まつかぜ | 松葉 | 全体に高い・寿命が長め | 銀扇 / 水鏡 | まつおうじ葉しょうの家系。名木は葉しょうのみ |
 
-- 始まりの親木の葉統: 葉脈炉＝紅炎 / 丈夫＝銀扇 / 激流＝水鏡（Q-14 の御三家）
+- 始まりの親木の葉統: 葉脈炉＝紅炎 / 丈夫＝銀扇 / 激流＝水鏡（Q-14 の御三家）。【Q-36】始まりの親木は系譜（大祖）と、系統を象徴する先天因子1つ（暫定: 紅炎＝高速葉脈 `high_output_vein` / 銀扇＝強靭 `sturdy` / 水鏡＝急流巧者 `rapid_master`）を持つ
 - 多彩な流れ（曾祖父母8本で7種類以上）は、8種類しかないのでとても難しい。野生の葉っぱで珍しい葉統を入れることが鍵になる
 - ササ・松葉は新しい種類。MVP では見た目を既存種類の色違いで代用してよい（06 §14）
 
@@ -164,10 +330,14 @@ lifespanLoss:
 | カワノヤマシ | ミスタープロスペクター | 流速・加速 | シマノハスオウ（父）・カエデノウミガミ（祖父） |
 | ハノワ | ヘイロー | 加速・短距離適性（早熟寄り） | スイレンワンデー（父）・ハナビラハヤテ（母方） |
 | ムハイノコケ | ネアルコ | 安定・浮力 | キタノマイハ（祖父）・マツリクロハ（母方） |
-| アバレナス | ナスルーラ | 流速が上がるが、**判断がぶれる**（気が荒い） | ハナビラハヤテ（祖父）・マツリクロハ（父方）・始まりの親木（紅炎） |
+| アラナミノハ | ナスルーラ | 流速が上がるが、**判断がぶれる**（気が荒い） | ハナビラハヤテ（祖父）・マツリクロハ（父方）・始まりの親木（紅炎） |
 | マツオウ | （オリジナル） | 全能力が少し・寿命やや長め（誕生時） | まつおうじ葉しょう（祖父）・ササノカゲキオウ（母方） |
 
 → 名木どうし・始まりの親木との接ぎ木で自然に共鳴が起き、同じ大祖を重ねすぎると濃すぎる共鳴になる。スイレンワンデーは「強いが濃くなりやすい」祖の代表。
+
+- 【Q-36】始まりの親木は系譜（大祖）を持つ（05 §6.1）。始まりの親木の系譜表では、一番上に大祖が並ぶ。上表の「始まりの親木（水鏡 / 銀扇 / 紅炎）」はその系譜に出てくる大祖
+- 【Q-36】大祖「アバレナス」は「アラナミノハ」に改名した（Q-26: 元の名前の音を残さない）
+- 大祖の id は `daiso-` ＋ 読み（例: `daiso-kitanomaiha`）。葉統の id は `line-` ＋ 読み（例: 紅炎＝`line-kouen`、銀扇＝`line-ginsen`、水鏡＝`line-mikagami`）
 
 ### 名木（12本）
 評価（A〜C）は名木を選ぶときの目安。数値ではなく語り手のひとことで伝える（例:「実績は申し分ないけど、気が荒い子が出やすいよ」）。
@@ -201,7 +371,7 @@ lifespanLoss:
 
 | 名前（仮） | 組 | 効果（暫定） |
 |---|---|---|
-| 紅葉狩り | カエデノウミガミ ＋ ハナビラハヤテ | 炉出力の伸びしろ +5。葉脈が紅白になる |
+| 紅葉狩り | カエデノウミガミ ＋ ハナビラハヤテ | 炉出力 +3（【Q-36】伸びしろは主能力6つだけのため変更）。葉脈が紅白になる |
 | 火と水 | コガネザイク ＋ フカキナガレ | 炉の予算の土台 +0.3秒 |
 | どんぶらこ | ドングリボウシ ＋ キンノササブネ | 激流適性 +10 |
 | 月夜の笹舟 | ササノカゲキオウ ＋ シマノハスオウ | 判断の伸びしろ +5 |
