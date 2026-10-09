@@ -225,6 +225,8 @@ raceHistory[]
 settings
 ```
 
+【Q-34】`user.koishi`（所持金）と `user.totalKoishiEarned`（累計）を持つ。個体は `earnedPrize`（獲得賞金。格付けに使う）を持つ。`inventory` に育成の道具、`home` に飾り・親木園の手入れの段階を持つ。
+
 【Q-23】`activeCharacterId`（現役。最大1体）と `seedlingCharacterId`（苗。最大1体、なければ null）を持つ。苗は `status: Seedling` とし、育成・出走の対象外。
 
 【v1.2】`user` に `playerName`・`narratorId` を持つ（【Q-13】`playerAppearanceId` は持たない。プレイヤーは姿を出さない）。【Q-6】`user.narratorId` は「次に迎えるときの既定の語り手」（最後に選んだ語り手）。補正・コメントには個体の `narratorId` を使う。`parentTrees[]` の各要素に `origin`（`Starter` / `Character`）を持つ。
