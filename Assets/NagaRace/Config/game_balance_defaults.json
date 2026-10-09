@@ -30,8 +30,8 @@
       "D": 30
     },
     "flowRateRange": [
-      0.93,
-      1.07
+      0.945,
+      1.055
     ],
     "accelRateRange": [
       1.5,
@@ -99,8 +99,6 @@
     "speedPenaltyAtMax": 0.05
   },
   "lane": {
-    "centerFlowBonus": 0.0,
-    "edgeFlowPenalty": 0.0,
     "racerWidthMeters": 1.2,
     "blockDistanceMeters": 1.5,
     "lateralSpeedPerSecond": 0.8,
@@ -109,8 +107,69 @@
     "lateralSpeedMulByAgility": [
       0.8,
       1.2
+    ]
+  },
+  "flow": {
+    "_comment": "【Q-17】川の横断面: 流心・岸・渦・岩と位置取り AI（04 §5.2）。値は暫定。",
+    "sideLaneWidthMeters": 1.0,
+    "sideLaneBoost": 0.1,
+    "sideLaneLeadMeters": 4.0,
+    "eddyLengthPerWidth": 2.5,
+    "eddySlow": 0.3,
+    "eddyLateralSpeedMultiplier": 0.5,
+    "rockWidthScaleByWaterLevel": {
+      "Low": 1.3,
+      "Normal": 1.0,
+      "High": 0.7
+    },
+    "rockSnagScaleByWaterLevel": {
+      "Low": 1.3,
+      "Normal": 1.0,
+      "High": 0.7
+    },
+    "rockSlowdownByStability": [
+      0.35,
+      0.15
     ],
-    "returnToHomeLaneDelaySeconds": 2.0
+    "rockDamage": 2,
+    "rockSnagChanceBySkill": [
+      0.3,
+      0.08
+    ],
+    "rockSnagSeconds": [
+      1.0,
+      3.0
+    ],
+    "rockSnagSpeedFactor": 0.05,
+    "coreRoughnessAdd": 0.15,
+    "bankRoughnessRelief": 0.1,
+    "whirlpoolSlow": 0.3,
+    "whirlpoolRoughnessAdd": 0.4,
+    "whirlpoolReliefByBuoyancy": [
+      0.1,
+      0.7
+    ],
+    "wakeMinGapMeters": 2.0,
+    "wakeMaxGapMeters": 10.0,
+    "wakeWidthRatio": 1.0,
+    "wakeBoost": 0.06,
+    "planIntervalSeconds": 0.5,
+    "candidateCount": 11,
+    "lookAheadMetersByJudgement": [
+      15,
+      60
+    ],
+    "noiseByJudgement": [
+      0.1,
+      0.01
+    ],
+    "rockPenalty": 0.25,
+    "eddyPenalty": 0.1,
+    "whirlpoolPenalty": 0.25,
+    "coreRoughPenalty": 0.25,
+    "congestionPenalty": 0.03,
+    "congestionLookMeters": 25,
+    "moveCost": 0.01
   },
   "conditions": {
     "waterLevelFlowModifier": {
@@ -198,8 +257,8 @@
       "hotStartMaxOverrunSeconds": 0.5
     },
     "zoneBoostMultiplier": {
-      "Prime": 1.25,
-      "Normal": 1.0,
+      "Prime": 1.4,
+      "Normal": 0.85,
       "Poor": 0.6
     },
     "poorZoneStumbleMultiplier": 1.5,

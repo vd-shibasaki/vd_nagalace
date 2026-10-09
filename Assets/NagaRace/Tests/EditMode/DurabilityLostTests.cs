@@ -46,7 +46,9 @@ namespace NagaRace.Tests.EditMode
                 .WithCondition(durability, 100, fatigue);
         }
 
+        // 1万レースを回す安全確認。流れの地図（Q-17）でレース1回の計算が増えたため、制限時間を延ばす
         [Test]
+        [Timeout(600000)]
         public void C01_安全なコースと十分な耐久では炉を酷使しても突然Lostしない()
         {
             // test_straight は危険度2のコース（ハードガード: 危険度2以下かつ耐久40以上）

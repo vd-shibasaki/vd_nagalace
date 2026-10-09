@@ -87,18 +87,23 @@ namespace NagaRace.Tests.EditMode
         [Test]
         public void A04_勝者タイムが目標時間に収まる()
         {
-            var range = TestData.Balance.Race.TargetDurationSeconds;
             foreach (var courseId in TestData.CourseIds)
             {
+                // 川ごとに目標時間があればそれを使う（最高峰は 90〜110秒: 04 §1）
+                var range = TestData.Course(courseId).TargetDurationSeconds ?? TestData.Balance.Race.TargetDurationSeconds;
                 int inRange = 0;
+                double min = double.MaxValue;
+                double max = 0;
                 for (ulong seed = 1; seed <= StatSeeds; seed++)
                 {
                     var entrants = NpcFactory.Generate(new NpcSpec(TestData.Species), seed * 7919UL, 8);
                     double time = TestData.Run(courseId, entrants, seed).Winner.FinishTimeSeconds;
                     if (time >= range[0] && time <= range[1]) inRange++;
+                    min = System.Math.Min(min, time);
+                    max = System.Math.Max(max, time);
                 }
 
-                TestContext.WriteLine($"{courseId}: 目標時間内 {(double)inRange / StatSeeds:P0}");
+                TestContext.WriteLine($"{courseId}: 目標時間内 {(double)inRange / StatSeeds:P0}（勝ちタイム {min:0.0}〜{max:0.0}秒）");
                 Assert.GreaterOrEqual((double)inRange / StatSeeds, 0.95, courseId);
             }
         }
@@ -128,7 +133,8 @@ namespace NagaRace.Tests.EditMode
                     var entrants = NpcFactory.Generate(new NpcSpec(TestData.Species, statOffset: -30), seed, 8);
                     var result = TestData.Run(courseId, entrants, seed);
                     Assert.IsFalse(result.TimedOut, $"{courseId} seed {seed}");
-                    Assert.IsTrue(result.Placings.All(p => p.Finished), $"{courseId} seed {seed}");
+                    // 10 A-06: 終了状態は「全員ゴール or リタイア」。流れの荒れでリタイアする葉っぱは出てよい
+                    Assert.IsTrue(result.Placings.All(p => p.Finished || p.Retired), $"{courseId} seed {seed}");
                 }
             }
         }

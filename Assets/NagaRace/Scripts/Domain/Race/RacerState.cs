@@ -32,8 +32,33 @@ namespace NagaRace.Domain.Race
         /// <summary>横位置 -1〜+1（0 = 川の中央）。</summary>
         public double Lateral { get; internal set; }
         public double TargetLateral { get; internal set; }
-        /// <summary>枠番で決まる自分のレーン。詰まりを避けた後はここへ戻る。</summary>
-        public double HomeLateral { get; internal set; }
+
+        // ---- 流れの地図（04 §5.2【Q-17】） ----
+
+        /// <summary>岩に引っかかって止まっている残り秒数。</summary>
+        public double SnagRemaining { get; internal set; }
+        /// <summary>岩の裏のよどみにいる。</summary>
+        public bool InEddy { get; internal set; }
+        /// <summary>渦の中にいる。</summary>
+        public bool InWhirlpool { get; internal set; }
+        /// <summary>流心に乗っている（流心への近さが 0.5 以上）。</summary>
+        public bool InCore { get; internal set; }
+        /// <summary>流心に乗っていた合計秒数（10 A-08）。</summary>
+        public double CoreSeconds { get; internal set; }
+        /// <summary>前の葉っぱの引き波に乗っている。</summary>
+        public bool InWake { get; internal set; }
+        public int RockHits { get; internal set; }
+        public int RockSnags { get; internal set; }
+        internal Rock LastRockHit { get; set; }
+        internal int NextLanePlanTick { get; set; }
+        /// <summary>テスト用: 位置取り AI を止める（10 A-07 の比較対象）。</summary>
+        internal bool LanePlanningDisabled { get; set; }
+        internal double FlowMultiplierSum { get; set; }
+        internal double FlowSampleSeconds { get; set; }
+
+        /// <summary>このレースで乗っていた流れの平均の速さ（流速の倍率。10 A-08）。</summary>
+        public double AverageFlowMultiplier => FlowSampleSeconds > 0 ? FlowMultiplierSum / FlowSampleSeconds : 1.0;
+        internal int LastCoreEventTick { get; set; } = int.MinValue / 2;
 
         public double CurrentSpeed { get; internal set; }
         public double TargetSpeed { get; internal set; }

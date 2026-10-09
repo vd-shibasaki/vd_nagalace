@@ -250,11 +250,18 @@ MonoBehaviour:
     - {fileID: 4900000, guid: f641a1f4b3b130f43bd2498a60712be5, type: 3}
     - {fileID: 4900000, guid: 55a27221bf33c484b9a6da97ed0489cc, type: 3}
     - {fileID: 4900000, guid: 5d678f75601f0d543ad335aa6b6f91e4, type: 3}
+    - {fileID: 4900000, guid: a1b2c3d4e5f60718293a4b5c6d7e8f01, type: 3}
+    - {fileID: 4900000, guid: b2c3d4e5f60718293a4b5c6d7e8f0a12, type: 3}
+    - {fileID: 4900000, guid: c3d4e5f60718293a4b5c6d7e8f0a1b23, type: 3}
+    - {fileID: 4900000, guid: d4e5f60718293a4b5c6d7e8f0a1b2c34, type: 3}
+    - {fileID: 4900000, guid: e5f60718293a4b5c6d7e8f0a1b2c3d45, type: 3}
+    - {fileID: 4900000, guid: f60718293a4b5c6d7e8f0a1b2c3d4e56, type: 3}
   _font: {fileID: 12800000, guid: 35377ce6807da64479fa99e679ec4c20, type: 3}
   _groundMaterial: {fileID: 2100000, guid: 8b650d1cf50fbe84db6d86ebc49aa83a, type: 2}
   _waterMaterial: {fileID: 2100000, guid: 8cfa484dfde6ebb428beceb311a38b9e, type: 2}
   _racerMaterial: {fileID: 2100000, guid: 6765774eb9055d24db55cadf982813c6, type: 2}
   _markerMaterial: {fileID: 2100000, guid: c745551d94fe7894681a92fb158a0f69, type: 2}
+  _skyMaterial: {fileID: 2100000, guid: 5d2b7e1f9a3c4b6e8f0a1c2d3e4f5a6b, type: 2}
 --- !u!4 &1456696694
 Transform:
   m_ObjectHideFlags: 0

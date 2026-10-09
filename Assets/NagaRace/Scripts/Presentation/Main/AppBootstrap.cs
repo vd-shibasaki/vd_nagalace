@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NagaRace.Presentation.App;
+using NagaRace.Presentation.Environment;
 using NagaRace.Presentation.Race;
 using UnityEngine;
 
@@ -16,6 +17,8 @@ namespace NagaRace.Presentation.Main
         [SerializeField] private Material _waterMaterial;
         [SerializeField] private Material _racerMaterial;
         [SerializeField] private Material _markerMaterial;
+        /// <summary>空（スカイボックス）。06 §12。</summary>
+        [SerializeField] private Material _skyMaterial;
 
         public MainUi Ui { get; private set; }
         public HomeStage Stage { get; private set; }
@@ -40,7 +43,7 @@ namespace NagaRace.Presentation.Main
                 new ParentTreeScreen(Ui));
 
             Stage = new GameObject("HomeStage").AddComponent<HomeStage>();
-            Stage.Build(_groundMaterial, _waterMaterial, _racerMaterial, _markerMaterial);
+            Stage.Build(_groundMaterial, _waterMaterial, _racerMaterial, _markerMaterial, _skyMaterial);
 
             if (services.LastOutcome != null && services.Session != null)
             {
@@ -64,38 +67,28 @@ namespace NagaRace.Presentation.Main
     /// </summary>
     public sealed class HomeStage : MonoBehaviour
     {
-        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private readonly List<RacerView> _leaves = new List<RacerView>();
         private readonly List<(float angle, float speed, float radius)> _paths = new List<(float, float, float)>();
         private Material _racer;
         private Material _marker;
         private string _signature;
 
-        public void Build(Material ground, Material water, Material racer, Material marker)
+        public void Build(Material ground, Material water, Material racer, Material marker, Material sky)
         {
             _racer = racer;
             _marker = marker;
-            var plane = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            Destroy(plane.GetComponent<Collider>());
-            plane.transform.SetParent(transform, false);
-            plane.transform.localScale = new Vector3(8, 1, 8);
-            plane.GetComponent<Renderer>().sharedMaterial = ground;
-            SetColor(plane, new Color(0.42f, 0.66f, 0.36f));
-
-            var pond = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(pond.GetComponent<Collider>());
-            pond.transform.SetParent(transform, false);
-            pond.transform.localPosition = new Vector3(4, 0.02f, 4);
-            pond.transform.localScale = new Vector3(18, 0.02f, 12);
-            pond.GetComponent<Renderer>().sharedMaterial = water;
-            SetColor(pond, new Color(0.3f, 0.6f, 0.88f));
+            // 川辺の小さな拠点: 池・砂利の岸・草地・木々・葦・花（06 §12。レースの川と同じ部品で作る）
+            HomeScenery.Build(transform, new Vector3(4, 0, 4), ground, water);
 
             var camera = Camera.main;
             if (camera != null)
             {
-                camera.transform.position = new Vector3(4, 9, -9);
-                camera.transform.LookAt(new Vector3(4, 0, 4));
+                camera.transform.position = new Vector3(4, 7.5f, -8.5f);
+                camera.transform.LookAt(new Vector3(4, 0.4f, 3.5f));
+                camera.fieldOfView = 50f;
             }
+
+            SceneAtmosphere.Apply(camera, sky, fogStart: 45f, fogEnd: 260f);
         }
 
         private void Update()
@@ -140,13 +133,6 @@ namespace NagaRace.Presentation.Main
                 var forward = new Vector3(-Mathf.Sin(angle), 0, Mathf.Cos(angle)) * (i % 2 == 0 ? 1f : -1f);
                 _leaves[i].SetPose(position, forward);
             }
-        }
-
-        private static void SetColor(GameObject go, Color color)
-        {
-            var block = new MaterialPropertyBlock();
-            block.SetColor(BaseColorId, color);
-            go.GetComponent<Renderer>().SetPropertyBlock(block);
         }
     }
 }

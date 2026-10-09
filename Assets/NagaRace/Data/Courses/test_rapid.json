@@ -1,14 +1,14 @@
 {
-  "_comment": "【Q-15】furnaceZone: 勝負所（Prime）・悪所（Poor）。M1 テストコース: 激流・狭所・渦・滝。浮力・安定・適性の差が出やすい。",
+  "_comment": "【Q-17】flow（スタート区間は流れを均一に近くする）: 流心（core の始点→終点）・岸・岩・渦。【Q-15】furnaceZone: 勝負所（Prime）・悪所（Poor）。M1 テストコース: 激流・狭所・渦・滝。浮力・安定・適性の差が出やすい。",
   "id": "test_rapid",
   "name": "激流の谷",
   "segments": [
-    { "id": "entry", "length": 400, "baseFlowSpeed": 26, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "next": ["torrent"] },
-    { "id": "torrent", "length": 500, "baseFlowSpeed": 34, "waterDepth": 0.7, "roughness": 0.6, "danger": 3, "width": 10, "tags": ["rapid"], "furnaceZone": "Prime", "next": ["gorge"] },
-    { "id": "gorge", "length": 300, "baseFlowSpeed": 24, "waterDepth": 0.5, "roughness": 0.3, "danger": 2, "width": 6, "tags": ["narrow", "collision_heavy"], "furnaceZone": "Poor", "next": ["whirl", "bypass"] },
-    { "id": "whirl", "length": 350, "baseFlowSpeed": 28, "waterDepth": 0.8, "roughness": 0.7, "danger": 3, "width": 9, "tags": ["whirlpool"], "furnaceZone": "Poor", "next": ["falls"] },
-    { "id": "bypass", "length": 400, "baseFlowSpeed": 27, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 10, "tags": ["calm"], "next": ["falls"] },
-    { "id": "falls", "length": 150, "baseFlowSpeed": 38, "waterDepth": 0.6, "roughness": 0.8, "danger": 3, "width": 8, "tags": ["waterfall"], "next": ["pool"] },
-    { "id": "pool", "length": 450, "baseFlowSpeed": 25, "waterDepth": 0.5, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "furnaceZone": "Prime", "next": [] }
+    { "id": "entry", "length": 400, "baseFlowSpeed": 26, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "flow": { "core": [0.3, -0.2], "coreWidth": 0.9, "coreBoost": 0.02, "bankWidth": 0.3, "bankSlow": 0.0, "rocks": [{ "lateral": 0.5, "width": 1.5, "at": 280, "length": 3 }] }, "next": ["torrent"] },
+    { "id": "torrent", "length": 500, "baseFlowSpeed": 34, "waterDepth": 0.7, "roughness": 0.6, "danger": 3, "width": 10, "tags": ["rapid"], "furnaceZone": "Prime", "flow": { "core": [-0.2, 0.4], "coreWidth": 0.6, "coreBoost": 0.12, "bankWidth": 0.3, "bankSlow": 0.15, "rocks": [{ "lateral": 0.1, "width": 1.8, "at": 150, "length": 3 }, { "lateral": -0.5, "width": 1.5, "at": 380, "length": 3 }] }, "next": ["gorge"] },
+    { "id": "gorge", "length": 300, "baseFlowSpeed": 24, "waterDepth": 0.5, "roughness": 0.3, "danger": 2, "width": 6, "tags": ["narrow", "collision_heavy"], "furnaceZone": "Poor", "flow": { "core": [0, 0], "coreWidth": 0.6, "coreBoost": 0.05, "bankWidth": 0.3, "bankSlow": 0.15, "rocks": [{ "lateral": -0.3, "width": 1.2, "at": 140, "length": 3 }] }, "next": ["whirl", "bypass"] },
+    { "id": "whirl", "length": 350, "baseFlowSpeed": 28, "waterDepth": 0.8, "roughness": 0.7, "danger": 3, "width": 9, "tags": ["whirlpool"], "furnaceZone": "Poor", "flow": { "core": [0.3, -0.3], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15, "whirlpools": [{ "lateral": -0.4, "radius": 0.3, "from": 0.2, "to": 0.5, "strength": 0.7 }, { "lateral": 0.5, "radius": 0.25, "from": 0.6, "to": 0.85, "strength": 0.6 }] }, "next": ["falls"] },
+    { "id": "bypass", "length": 400, "baseFlowSpeed": 27, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 10, "tags": ["calm"], "flow": { "core": [-0.3, 0.3], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15, "rocks": [{ "lateral": 0.3, "width": 1.5, "at": 200, "length": 3 }] }, "next": ["falls"] },
+    { "id": "falls", "length": 150, "baseFlowSpeed": 38, "waterDepth": 0.6, "roughness": 0.8, "danger": 3, "width": 8, "tags": ["waterfall"], "flow": { "core": [0, 0], "coreWidth": 0.6, "coreBoost": 0.15, "bankWidth": 0.3, "bankSlow": 0.15 }, "next": ["pool"] },
+    { "id": "pool", "length": 450, "baseFlowSpeed": 25, "waterDepth": 0.5, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "furnaceZone": "Prime", "flow": { "core": [0.2, -0.2], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15 }, "next": [] }
   ]
 }

@@ -49,7 +49,9 @@ namespace NagaRace.Infrastructure.Data
                     s.Value<double?>("width") ?? 12.0,
                     ParseTags(s["tags"] as JArray, segmentId),
                     next,
-                    ParseZone(s.Value<string>("furnaceZone"), segmentId)));
+                    ParseZone(s.Value<string>("furnaceZone"), segmentId),
+                    ParseFlow(s["flow"] as JObject),
+                    s.Value<string>("name")));
             }
 
             double[] target = null;
@@ -58,7 +60,57 @@ namespace NagaRace.Infrastructure.Data
                 target = new[] { targetArray[0].Value<double>(), targetArray[1].Value<double>() };
             }
 
-            return RaceCourse.Build(id, name, segments, target);
+            // 【Q-39】実在の川をおおまかに手で描いた中心線（見た目だけに使う）
+            var path = new List<CoursePathPoint>();
+            foreach (var p in root["path"] as JArray ?? new JArray())
+            {
+                if (p is JArray xz && xz.Count == 2) path.Add(new CoursePathPoint(xz[0].Value<double>(), xz[1].Value<double>()));
+            }
+
+            return RaceCourse.Build(id, name, segments, target, path);
+        }
+
+        /// <summary>【Q-17】流れの地図。省略時は平らな流れ。</summary>
+        private static FlowProfile ParseFlow(JObject flow)
+        {
+            if (flow == null) return FlowProfile.Flat;
+            double coreStart = 0, coreEnd = 0;
+            if (flow["core"] is JArray core && core.Count == 2)
+            {
+                coreStart = core[0].Value<double>();
+                coreEnd = core[1].Value<double>();
+            }
+
+            var whirlpools = new List<Whirlpool>();
+            foreach (var w in flow["whirlpools"] as JArray ?? new JArray())
+            {
+                whirlpools.Add(new Whirlpool(
+                    w.Value<double>("lateral"),
+                    w.Value<double?>("radius") ?? 0.3,
+                    w.Value<double?>("from") ?? 0.0,
+                    w.Value<double?>("to") ?? 1.0,
+                    w.Value<double?>("strength") ?? 0.5));
+            }
+
+            var rocks = new List<Rock>();
+            foreach (var r in flow["rocks"] as JArray ?? new JArray())
+            {
+                rocks.Add(new Rock(
+                    r.Value<double>("lateral"),
+                    r.Value<double?>("width") ?? 1.5,
+                    r.Value<double>("at"),
+                    r.Value<double?>("length") ?? 3.0));
+            }
+
+            return new FlowProfile(
+                coreStart,
+                coreEnd,
+                flow.Value<double?>("coreWidth") ?? 0.45,
+                flow.Value<double?>("coreBoost") ?? 0.08,
+                flow.Value<double?>("bankWidth") ?? 0.3,
+                flow.Value<double?>("bankSlow") ?? 0.15,
+                whirlpools,
+                rocks);
         }
 
         private static FurnaceZone ParseZone(string value, string segmentId)

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NagaRace.Application.Game;
 using NagaRace.Application.Race;
 using NagaRace.Presentation.App;
+using NagaRace.Presentation.Environment;
 using NagaRace.Domain.Balance;
 using NagaRace.Domain.Characters;
 using NagaRace.Domain.Race;
@@ -47,6 +48,10 @@ namespace NagaRace.Presentation.Race
         [SerializeField] private Material _racerMaterial;
         [SerializeField] private Material _markerMaterial;
         [SerializeField] private Material _splashMaterial;
+        /// <summary>空（スカイボックス）。06 §12。</summary>
+        [SerializeField] private Material _skyMaterial;
+        /// <summary>航跡・葉脈炉の光の輪（加算合成）。</summary>
+        [SerializeField] private Material _glowMaterial;
         [SerializeField] private RaceCourseGeometry.Settings _geometrySettings = new RaceCourseGeometry.Settings();
         [SerializeField] private bool _showDebugPanel = true;
         [SerializeField] private bool _autoFurnace;
@@ -310,19 +315,22 @@ namespace NagaRace.Presentation.Race
             _cameraController.Mode = RaceCameraMode.PlayerFollow;
             _hud.HideResult();
 
-            BuildCourse(course);
+            BuildCourse(course, conditions);
             BuildRacers();
             UpdateHud();
             _cameraController.Snap(_currentPositions[_playerIndex], _currentForwards[_playerIndex]);
         }
 
-        private void BuildCourse(RaceCourse course)
+        private void BuildCourse(RaceCourse course, RaceConditions conditions)
         {
             foreach (var view in _whirlViews.Values) Destroy(view);
             _whirlViews.Clear();
             if (_riverRoot != null) Destroy(_riverRoot.gameObject);
             _geometry = new RaceCourseGeometry(course, _geometrySettings);
-            _riverRoot = RiverBuilder.Build(_geometry, _waterMaterial, _bankMaterial, _lineMaterial);
+            // 川・地形・草木・岩・遠景（06 §12〜13）。水面は流れの地図をそのまま見せる（04 §5.2）
+            var flow = new FlowField(_balance, conditions);
+            _riverRoot = RiverEnvironmentBuilder.Build(_geometry, flow, _waterMaterial, _bankMaterial, _lineMaterial);
+            SceneAtmosphere.Apply(_camera, _skyMaterial);
 
             // ミニマップはコースごとに描き直す
             foreach (Transform child in _hud.MinimapRoot)
@@ -357,7 +365,7 @@ namespace NagaRace.Presentation.Race
             {
                 var racer = _simulator.Racers[i];
                 _views.Add(RacerView.Create($"Racer {i} {racer.Entrant.Name}", RacerColors[i % RacerColors.Length],
-                    racer.Entrant.IsPlayer, _racerMaterial, _markerMaterial, i));
+                    racer.Entrant.IsPlayer, _racerMaterial, _markerMaterial, i, _glowMaterial));
             }
 
             Capture(_previousPositions, _previousForwards);
@@ -469,6 +477,7 @@ namespace NagaRace.Presentation.Race
         {
             var player = _simulator.Racers[_playerIndex];
             _furnaceHud.Refresh(player, _simulator.CanActivateFurnace(_playerIndex), _simulator.IsPerfectIgnitionTick(_simulator.Tick + 1));
+            _cameraController.Boost = player.IsFurnaceActive && !player.IsFinished ? (player.FurnacePhase == FurnacePhase.ActiveRisk ? 1.2f : 1f) : 0f;
             for (int i = 0; i < _views.Count; i++)
             {
                 _views[i].SetFurnacePhase(_simulator.Racers[i].FurnacePhase);
@@ -521,6 +530,33 @@ namespace NagaRace.Presentation.Race
                 {
                     case RaceEventType.GoodFlow:
                         if (isPlayer) _hud.ShowNotice("流れに乗った！", new Color(0.6f, 1f, 0.7f));
+                        break;
+                    // 【Q-17】川の横断面の出来事
+                    case RaceEventType.FlowCoreEntered:
+                        if (isPlayer) _hud.ShowNotice("流心に乗った！", new Color(0.65f, 0.95f, 1f));
+                        break;
+                    case RaceEventType.RockHit:
+                        _vfx.Splash(position, 22);
+                        if (isPlayer)
+                        {
+                            _hud.ShowNotice("岩にぶつかった！", new Color(1f, 0.7f, 0.45f));
+                            _cameraController.Punch(0.35f);
+                        }
+
+                        break;
+                    case RaceEventType.RockSnag:
+                        _vfx.Splash(position, 30);
+                        if (isPlayer) _hud.ShowNotice("岩に引っかかった！", new Color(1f, 0.5f, 0.35f));
+                        break;
+                    case RaceEventType.EddyTrapped:
+                        if (isPlayer) _hud.ShowNotice("よどみにつかまった…", new Color(0.75f, 0.85f, 0.95f));
+                        break;
+                    case RaceEventType.WhirlpoolCaught:
+                        _vfx.Splash(position, 12);
+                        if (isPlayer) _hud.ShowNotice("渦に巻かれた！", new Color(0.8f, 0.7f, 1f));
+                        break;
+                    case RaceEventType.PerfectIgnition:
+                        if (isPlayer) _cameraController.Punch(0.4f);
                         break;
                     case RaceEventType.Stumble:
                         _vfx.Splash(position, 18);

@@ -4,6 +4,19 @@ using System.Linq;
 
 namespace NagaRace.Domain.Race
 {
+    /// <summary>【Q-39】川の中心線の点（見た目だけに使う。m）。</summary>
+    public readonly struct CoursePathPoint
+    {
+        public CoursePathPoint(double x, double z)
+        {
+            X = x;
+            Z = z;
+        }
+
+        public double X { get; }
+        public double Z { get; }
+    }
+
     /// <summary>
     /// Flow Graph で表したコース（04 §2）。<see cref="Build"/> で検証と進捗計算を行う。
     ///
@@ -30,7 +43,8 @@ namespace NagaRace.Domain.Race
             FlowSegment goal,
             double distance,
             bool[] isArticulationNode,
-            double[] targetDurationSeconds)
+            double[] targetDurationSeconds,
+            IReadOnlyList<CoursePathPoint> path)
         {
             Id = id;
             Name = name;
@@ -41,6 +55,7 @@ namespace NagaRace.Domain.Race
             Distance = distance;
             _isArticulationNode = isArticulationNode;
             TargetDurationSeconds = targetDurationSeconds;
+            Path = path ?? Array.Empty<CoursePathPoint>();
         }
 
         public string Id { get; }
@@ -55,6 +70,12 @@ namespace NagaRace.Domain.Race
         /// <summary>大会側で指定がなければ null（バランス設定の既定値を使う）。</summary>
         public double[] TargetDurationSeconds { get; }
 
+        /// <summary>
+        /// 【Q-39】実在の川をおおまかに手で描いた中心線（m）。見た目の川の形にだけ使い、レースの計算には使わない。
+        /// 空なら従来の S 字の蛇行で表示する（04 §2）。
+        /// </summary>
+        public IReadOnlyList<CoursePathPoint> Path { get; }
+
         public int NodeCount => _isArticulationNode.Length;
 
         public FlowSegment GetSegment(string id)
@@ -68,7 +89,7 @@ namespace NagaRace.Domain.Race
             return _isArticulationNode[node];
         }
 
-        public static RaceCourse Build(string id, string name, IReadOnlyList<FlowSegment> segments, double[] targetDurationSeconds = null)
+        public static RaceCourse Build(string id, string name, IReadOnlyList<FlowSegment> segments, double[] targetDurationSeconds = null, IReadOnlyList<CoursePathPoint> path = null)
         {
             var errors = new List<string>();
             if (segments == null || segments.Count == 0)
@@ -277,7 +298,7 @@ namespace NagaRace.Domain.Race
                 segment.ProgressEnd = progress[segment.EndNode];
             }
 
-            return new RaceCourse(id, name, segments, byId, startSegment, goalSegment, distance, isArticulation, targetDurationSeconds);
+            return new RaceCourse(id, name, segments, byId, startSegment, goalSegment, distance, isArticulation, targetDurationSeconds, path);
         }
 
         private static bool SameNextSet(FlowSegment a, FlowSegment b)

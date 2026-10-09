@@ -63,7 +63,8 @@ namespace NagaRace.Domain.Race
                     Rank = i + 1,
                 };
                 racer.TargetLateral = racer.Lateral;
-                racer.HomeLateral = racer.Lateral;
+                // 位置取りの見直しは出走者ごとにずらす（全員が同じ Tick に動かない）
+                racer.NextLanePlanTick = 1 + i * Math.Max(1, (int)Math.Round(balance.Flow.PlanIntervalSeconds * balance.Race.TickRate)) / count;
                 racer.StaticSpeedFactor = _speed.StaticFactor(racer.Entrant);
                 InitializeFurnace(racer);
                 racer.IsObstructor = IsObstructorSpecies(racer.Entrant);
@@ -185,13 +186,22 @@ namespace NagaRace.Domain.Race
             UpdateObstructionTimers(racer, tick, dt);
             RunObstructionAi(racer, tick);
             if (racer.IsOut) return;
+            UpdateFlowState(racer, tick, dt);
+            if (racer.IsOut) return;
             racer.TargetSpeed = _speed.TargetSpeed(racer) * FurnaceSpeedMultiplier(racer);
+            // 引き波: 前の葉っぱのすぐ後ろ（同じ筋）につくと少し速い。前に出た葉っぱが一方的に有利にならないようにする（04 §5.2）
+            racer.InWake = InWake(racer);
+            if (racer.InWake) racer.TargetSpeed *= 1.0 + _balance.Flow.WakeBoost;
             if (racer.MudRemaining > 0) racer.TargetSpeed *= 1.0 - _balance.Obstruction.Mud.SpeedPenalty;
 
             // 姿勢崩れ。乱数は毎Tick必ず1回引く（状況で消費数を変えず再現性を保つ）
             double stumbleRoll = racer.MovementRandom.NextDouble();
             var whirl = WhirlAt(racer);
             double extraRoughness = whirl != null ? _balance.Obstruction.Whirl.RoughnessAdd : 0;
+            // 流れの地図: 流心は荒れ、岸は穏やか。渦の中も荒れる（04 §5.2）
+            extraRoughness += Flow.RoughnessAdd(racer.Segment, racer.Offset, racer.Lateral);
+            var pool = racer.Segment.Flow.WhirlpoolAt(racer.Lateral, racer.Offset / racer.Segment.Length);
+            if (pool != null) extraRoughness += _balance.Flow.WhirlpoolRoughnessAdd * pool.Strength;
             double stumbleHazard = _speed.StumbleHazardPerSecond(racer.Entrant, racer.Segment, extraRoughness);
             // 悪所で炉を回すと姿勢を崩しやすい（04 §8.6）
             if (racer.IsFurnaceActive && racer.Segment.FurnaceZone == FurnaceZone.Poor) stumbleHazard *= _furnace.PoorZoneStumbleMultiplier;
@@ -211,11 +221,11 @@ namespace NagaRace.Domain.Race
             {
                 racer.IsBlocked = false;
                 racer.BlockedSeconds = 0;
-                if (racer.SinceLaneChangeSeconds >= lane.ReturnToHomeLaneDelaySeconds
-                    && Math.Abs(racer.TargetLateral - racer.HomeLateral) > 0.01
-                    && Math.Abs(racer.Lateral - racer.TargetLateral) < 0.05)
+                // 位置取り AI は一定間隔で前方の流れを読み直す（04 §5.2【Q-17】。旧: 枠のレーンへ戻る）
+                if (!racer.LanePlanningDisabled && tick >= racer.NextLanePlanTick && Math.Abs(racer.Lateral - racer.TargetLateral) < 0.05)
                 {
-                    TryReturnToHomeLane(racer, tick);
+                    racer.NextLanePlanTick = tick + Math.Max(1, (int)Math.Round(_balance.Flow.PlanIntervalSeconds * TickRate));
+                    PlanLane(racer, tick);
                 }
 
                 return;
@@ -261,6 +271,9 @@ namespace NagaRace.Domain.Race
 
             double agility = (entrant.Stats.Acceleration + entrant.Stats.Stability) / 2.0;
             double lateralSpeed = lane.LateralSpeedPerSecond * MathUtil.Lerp(lane.LateralSpeedMulByAgility[0], lane.LateralSpeedMulByAgility[1], agility / 100.0);
+            // よどみの中は反流で横に戻されにくい。引っかかり中はほとんど動けない
+            if (racer.InEddy) lateralSpeed *= _balance.Flow.EddyLateralSpeedMultiplier;
+            if (racer.SnagRemaining > 0) lateralSpeed *= 0.3;
             racer.Lateral = MathUtil.MoveTowards(racer.Lateral, racer.TargetLateral, lateralSpeed * dt);
 
             double move = racer.CurrentSpeed * dt;
@@ -289,6 +302,7 @@ namespace NagaRace.Domain.Race
 
             racer.Progress = racer.Segment.ProgressAt(racer.Offset);
             racer.StunRemaining = Math.Max(0, racer.StunRemaining - dt);
+            racer.SnagRemaining = Math.Max(0, racer.SnagRemaining - dt);
             racer.SinceLaneChangeSeconds += dt;
         }
 
@@ -394,18 +408,6 @@ namespace NagaRace.Domain.Race
                 if (TrySetLateral(racer, racer.Lateral + towardCenter * k * step, tick)) return;
                 if (TrySetLateral(racer, racer.Lateral - towardCenter * k * step, tick)) return;
             }
-        }
-
-        private void TryReturnToHomeLane(RacerState racer, int tick)
-        {
-            double step = LaneStep(racer.Segment);
-            if (step <= 0) return;
-
-            double diff = racer.HomeLateral - racer.TargetLateral;
-            double target = Math.Abs(diff) <= step
-                ? racer.HomeLateral
-                : racer.TargetLateral + Math.Sign(diff) * step;
-            TrySetLateral(racer, target, tick);
         }
 
         private bool TrySetLateral(RacerState racer, double candidate, int tick)

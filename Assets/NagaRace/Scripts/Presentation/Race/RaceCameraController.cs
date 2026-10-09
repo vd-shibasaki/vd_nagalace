@@ -20,17 +20,24 @@ namespace NagaRace.Presentation.Race
     public sealed class RaceCameraController : MonoBehaviour
     {
         [SerializeField] private Camera _camera;
-        [SerializeField] private float _followDistance = 15f;
-        [SerializeField] private float _followHeight = 8f;
-        [SerializeField] private float _lookAhead = 10f;
+        [SerializeField] private float _followDistance = 12.5f;
+        [SerializeField] private float _followHeight = 6.2f;
+        [SerializeField] private float _lookAhead = 12f;
         [SerializeField] private float _smoothing = 4f;
+        /// <summary>葉脈炉で加速している間に広げる視野角（度）。スピード感を出す。</summary>
+        [SerializeField] private float _boostFovAdd = 9f;
 
         private Vector3 _velocity;
+        private float _baseFov = -1f;
+        private float _boostSmoothed;
         private float _punchRemaining;
         private float _punchDuration;
 
         public RaceCameraMode Mode { get; set; } = RaceCameraMode.PlayerFollow;
         public Camera Camera => _camera;
+
+        /// <summary>自キャラの加速の強さ（0: なし、1: 葉脈炉、1.2: OVER FLOW）。視野角に反映する。</summary>
+        public float Boost { get; set; }
 
         /// <summary>葉脈炉始動時の短いカメラ寄り（03 §7）。</summary>
         public void Punch(float duration)
@@ -75,6 +82,10 @@ namespace NagaRace.Presentation.Race
                     break;
             }
 
+            if (_baseFov < 0f) _baseFov = _camera.fieldOfView;
+            _boostSmoothed = Mathf.Lerp(_boostSmoothed, Mode == RaceCameraMode.PlayerFollow ? Boost : 0f, 1f - Mathf.Exp(-3f * deltaTime));
+            _camera.fieldOfView = _baseFov + _boostFovAdd * _boostSmoothed;
+
             float smoothTime = 1f / Mathf.Max(0.01f, _smoothing);
             _camera.transform.position = Vector3.SmoothDamp(_camera.transform.position, position, ref _velocity, smoothTime, Mathf.Infinity, deltaTime);
             var targetRotation = Quaternion.LookRotation(lookAt - _camera.transform.position, Vector3.up);
@@ -92,17 +103,19 @@ namespace NagaRace.Presentation.Race
 
         private void ComputeWide(Vector3 player, Vector3 forward, IReadOnlyList<Vector3> pack, out Vector3 position, out Vector3 lookAt)
         {
+            // 隊列が長く伸びても自キャラを見失わないよう、自キャラの周りの集団だけを入れる（H-01）
             var bounds = new Bounds(player, Vector3.one);
             foreach (var p in pack)
             {
-                bounds.Encapsulate(p);
+                if ((p - player).sqrMagnitude <= 60f * 60f) bounds.Encapsulate(p);
             }
 
             var flatForward = new Vector3(forward.x, 0f, forward.z).normalized;
             float spread = Mathf.Max(bounds.size.x, bounds.size.z);
             float distance = Mathf.Clamp(spread * 0.6f + 14f, 20f, 60f);
-            lookAt = bounds.center;
-            position = bounds.center - flatForward * distance * 0.85f + Vector3.up * distance * 0.55f;
+            // 注視点は自キャラ寄りにする（カメラの追従が遅れても自キャラが画面から外れないように）
+            lookAt = Vector3.Lerp(bounds.center, player, 0.45f);
+            position = lookAt - flatForward * distance * 0.85f + Vector3.up * distance * 0.55f;
         }
     }
 }

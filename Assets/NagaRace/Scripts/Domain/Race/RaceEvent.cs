@@ -34,6 +34,16 @@ namespace NagaRace.Domain.Race
         HotStart,
         /// <summary>【Q-15】ぴったり始動（起動ラグなし）。</summary>
         PerfectIgnition,
+        /// <summary>【Q-17】流心に乗った。</summary>
+        FlowCoreEntered,
+        /// <summary>【Q-17】岩に当たった。Value = 減速の割合。</summary>
+        RockHit,
+        /// <summary>【Q-17】岩に引っかかった。Value = 止まる秒数。</summary>
+        RockSnag,
+        /// <summary>【Q-17】岩の裏のよどみにつかまった。</summary>
+        EddyTrapped,
+        /// <summary>【Q-17】渦に巻かれた。</summary>
+        WhirlpoolCaught,
         /// <summary>耐久ダメージ。OtherIndex = (int)DamageCause、Value = ダメージ量。</summary>
         DurabilityDamaged,
         /// <summary>危険区間での重大事故。Value = 区間の危険度。</summary>

@@ -1,0 +1,14 @@
+{
+  "_comment": "【Q-37/39】東京競馬場をもじった川。形は多摩川（府中〜二子玉川）をおおまかに手で描いた。左回りの大きな流れと、とても長い最終直線。2,000m（若葉ダービー・Moon Mountain Masters）。",
+  "id": "otomiyako",
+  "name": "大都川",
+  "path": [[0, 0], [2.0, -0.3], [4.0, -0.2], [5.5, -1.0], [7.0, -1.5], [8.5, -1.4], [10.0, -2.4], [11.5, -3.4], [13.0, -4.0]],
+  "segments": [
+    {"id": "start", "length": 300, "baseFlowSpeed": 26, "waterDepth": 0.45, "roughness": 0.1, "danger": 1, "width": 13, "tags": ["calm"], "flow": {"core": [0.0, 0.1], "coreWidth": 0.9, "coreBoost": 0.02, "bankWidth": 0.3, "bankSlow": 0.0}, "next": ["bend1"]},
+    {"id": "bend1", "name": "大きな左カーブ", "length": 450, "baseFlowSpeed": 26, "waterDepth": 0.45, "roughness": 0.1, "danger": 1, "width": 13, "tags": ["calm"], "flow": {"core": [0.3, 0.6], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15}, "next": ["back"]},
+    {"id": "back", "name": "向こう正面", "length": 400, "baseFlowSpeed": 25, "waterDepth": 0.45, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "flow": {"core": [0.5, -0.2], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15, "rocks": [{"lateral": 0.2, "width": 1.6, "at": 120, "length": 3}, {"lateral": -0.4, "width": 1.4, "at": 280, "length": 3}]}, "next": ["bend2"]},
+    {"id": "bend2", "length": 300, "baseFlowSpeed": 26, "waterDepth": 0.45, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "flow": {"core": [-0.2, 0.5], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15}, "next": ["slope"]},
+    {"id": "slope", "name": "ゆるい落ち込み", "length": 100, "baseFlowSpeed": 31, "waterDepth": 0.5, "roughness": 0.35, "danger": 2, "width": 11, "tags": ["rapid"], "furnaceZone": "Prime", "flow": {"core": [0.4, 0.1], "coreWidth": 0.6, "coreBoost": 0.1, "bankWidth": 0.3, "bankSlow": 0.15}, "next": ["final"]},
+    {"id": "final", "name": "長い最終直線", "length": 450, "baseFlowSpeed": 25, "waterDepth": 0.45, "roughness": 0.1, "danger": 1, "width": 14, "tags": ["calm"], "furnaceZone": "Prime", "flow": {"core": [0.1, -0.2], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15}, "next": []}
+  ]
+}

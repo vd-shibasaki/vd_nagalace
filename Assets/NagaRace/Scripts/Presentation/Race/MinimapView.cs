@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using NagaRace.Domain.Race;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -83,7 +84,7 @@ namespace NagaRace.Presentation.Race
             {
                 const int samples = 12;
                 var previous = ToMap(_geometry.Point(segment, 0, 0f));
-                var color = RiverBuilder.WaterColor(segment);
+                var color = WaterColor(segment);
                 color.a = 0.95f;
                 for (int i = 1; i <= samples; i++)
                 {
@@ -107,6 +108,15 @@ namespace NagaRace.Presentation.Race
             return new Vector2(
                 Padding + u * (size.x - Padding * 2f),
                 Padding + (1f - v) * (size.y - Padding * 2f));
+        }
+    
+        public static Color WaterColor(FlowSegment segment)
+        {
+            if (segment.HasTag(SegmentTags.Waterfall)) return new Color(0.82f, 0.92f, 1f);
+            if (segment.HasTag(SegmentTags.Whirlpool)) return new Color(0.38f, 0.36f, 0.70f);
+            if (segment.HasTag(SegmentTags.Rapid)) return new Color(0.50f, 0.80f, 0.97f);
+            if (segment.HasTag(SegmentTags.Narrow) || segment.HasTag(SegmentTags.Shortcut)) return new Color(0.35f, 0.58f, 0.62f);
+            return new Color(0.26f, 0.55f, 0.85f);
         }
     }
 }

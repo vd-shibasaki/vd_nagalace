@@ -1,0 +1,16 @@
+{
+  "_comment": "【Q-37/39】京都競馬場（淀）をもじった川。形は宇治川〜三川合流をおおまかに手で描いた。淀の坂（上ってから急流で下る）と、中州の分かれ道、三川合流の渦。2,400m（紅葉の杯）。",
+  "id": "kotogawa",
+  "name": "古都川",
+  "path": [[0, 0], [-1.5, 0.3], [-3.0, 0.1], [-4.5, -0.4], [-5.5, -0.3], [-6.5, -0.8], [-7.3, -1.6], [-8.0, -2.6]],
+  "segments": [
+    {"id": "start", "length": 300, "baseFlowSpeed": 27, "waterDepth": 0.45, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "flow": {"core": [0.0, 0.1], "coreWidth": 0.9, "coreBoost": 0.02, "bankWidth": 0.3, "bankSlow": 0.0}, "next": ["back"]},
+    {"id": "back", "name": "長い向こう正面", "length": 600, "baseFlowSpeed": 28, "waterDepth": 0.45, "roughness": 0.1, "danger": 1, "width": 13, "tags": ["calm"], "flow": {"core": [0.3, -0.3], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15, "rocks": [{"lateral": -0.3, "width": 1.6, "at": 380, "length": 3}]}, "next": ["climb"]},
+    {"id": "climb", "name": "淀の坂（上り）", "length": 250, "baseFlowSpeed": 22, "waterDepth": 0.7, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "flow": {"core": [0.0, 0.0], "coreWidth": 0.6, "coreBoost": 0.05, "bankWidth": 0.3, "bankSlow": 0.15}, "next": ["descent"]},
+    {"id": "descent", "name": "淀の坂（下り）", "length": 200, "baseFlowSpeed": 32, "waterDepth": 0.55, "roughness": 0.4, "danger": 2, "width": 11, "tags": ["rapid"], "furnaceZone": "Prime", "flow": {"core": [-0.2, 0.2], "coreWidth": 0.6, "coreBoost": 0.12, "bankWidth": 0.3, "bankSlow": 0.15}, "next": ["main", "side"]},
+    {"id": "main", "name": "本流", "length": 350, "baseFlowSpeed": 27, "waterDepth": 0.45, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "flow": {"core": [-0.2, 0.2], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15}, "next": ["confluence"]},
+    {"id": "side", "name": "中州の脇", "length": 300, "baseFlowSpeed": 23, "waterDepth": 0.3, "roughness": 0.45, "danger": 3, "width": 6, "tags": ["shortcut", "narrow"], "furnaceZone": "Poor", "flow": {"core": [0.0, 0.0], "coreWidth": 0.6, "coreBoost": 0.05, "bankWidth": 0.3, "bankSlow": 0.15, "rocks": [{"lateral": 0.3, "width": 1.0, "at": 140, "length": 3}]}, "next": ["confluence"]},
+    {"id": "confluence", "name": "三川合流", "length": 300, "baseFlowSpeed": 24, "waterDepth": 0.6, "roughness": 0.3, "danger": 2, "width": 16, "tags": ["whirlpool"], "flow": {"core": [0.2, -0.1], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15, "whirlpools": [{"lateral": -0.55, "radius": 0.3, "from": 0.15, "to": 0.5, "strength": 0.6}, {"lateral": 0.6, "radius": 0.25, "from": 0.55, "to": 0.85, "strength": 0.5}]}, "next": ["final"]},
+    {"id": "final", "name": "平らな最終直線", "length": 400, "baseFlowSpeed": 27, "waterDepth": 0.45, "roughness": 0.1, "danger": 1, "width": 14, "tags": ["calm"], "furnaceZone": "Prime", "flow": {"core": [-0.1, 0.2], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15}, "next": []}
+  ]
+}

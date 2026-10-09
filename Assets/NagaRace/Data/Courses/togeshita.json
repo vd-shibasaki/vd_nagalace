@@ -1,0 +1,15 @@
+{
+  "_comment": "【Q-37/39】中山競馬場をもじった川。形は江戸川（市川〜松戸）をおおまかに手で描いた。右回りの小回りと、ゴール前の急な落ち込み。1,600m（芽吹きの杯。Mountain Shape Championship は短い距離で使う）。",
+  "id": "togeshita",
+  "name": "峠下川",
+  "path": [[0, 0], [0.3, -1.0], [0.8, -2.0], [0.5, -3.0], [-0.2, -3.8], [0.0, -4.8], [0.6, -5.5]],
+  "segments": [
+    {"id": "start", "length": 250, "baseFlowSpeed": 26, "waterDepth": 0.45, "roughness": 0.1, "danger": 1, "width": 11, "tags": ["calm"], "flow": {"core": [0.0, 0.1], "coreWidth": 0.9, "coreBoost": 0.02, "bankWidth": 0.3, "bankSlow": 0.0}, "next": ["bend1"]},
+    {"id": "bend1", "name": "右の急カーブ", "length": 200, "baseFlowSpeed": 25, "waterDepth": 0.45, "roughness": 0.35, "danger": 1, "width": 9, "tags": ["narrow"], "furnaceZone": "Poor", "flow": {"core": [-0.6, -0.4], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15, "rocks": [{"lateral": 0.3, "width": 1.5, "at": 90, "length": 3}]}, "next": ["short"]},
+    {"id": "short", "length": 300, "baseFlowSpeed": 26, "waterDepth": 0.45, "roughness": 0.1, "danger": 1, "width": 11, "tags": ["calm"], "flow": {"core": [-0.3, 0.3], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15}, "next": ["bend2"]},
+    {"id": "bend2", "name": "小回りの岩場", "length": 220, "baseFlowSpeed": 24, "waterDepth": 0.45, "roughness": 0.4, "danger": 2, "width": 8, "tags": ["narrow"], "furnaceZone": "Poor", "flow": {"core": [-0.5, -0.2], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15, "rocks": [{"lateral": 0.4, "width": 1.2, "at": 150, "length": 3}]}, "next": ["bend3"]},
+    {"id": "bend3", "length": 220, "baseFlowSpeed": 24, "waterDepth": 0.45, "roughness": 0.35, "danger": 1, "width": 8, "tags": ["narrow"], "furnaceZone": "Poor", "flow": {"core": [-0.2, -0.6], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15, "whirlpools": [{"lateral": 0.5, "radius": 0.25, "from": 0.4, "to": 0.7, "strength": 0.4}]}, "next": ["final"]},
+    {"id": "final", "name": "短い最終直線", "length": 330, "baseFlowSpeed": 26, "waterDepth": 0.45, "roughness": 0.1, "danger": 1, "width": 11, "tags": ["calm"], "furnaceZone": "Prime", "flow": {"core": [-0.3, 0.2], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15}, "next": ["drop"]},
+    {"id": "drop", "name": "ゴール前の急な落ち込み", "length": 80, "baseFlowSpeed": 33, "waterDepth": 0.55, "roughness": 0.5, "danger": 2, "width": 10, "tags": ["rapid"], "furnaceZone": "Prime", "flow": {"core": [0.1, 0.0], "coreWidth": 0.6, "coreBoost": 0.12, "bankWidth": 0.3, "bankSlow": 0.15}, "next": []}
+  ]
+}

@@ -211,6 +211,21 @@ namespace NagaRace.Application.Race
                 case RaceEventType.GoodFlow:
                     if (!isPlayer) return null;
                     return Line(t, Pick($"{name}、いい流れをつかんだ！", $"{name}、流れに乗ってぐんぐん進む！"), CommentaryPriority.Low, true, Key("flow", e.EntrantIndex));
+                // 【Q-17】川の横断面
+                case RaceEventType.FlowCoreEntered:
+                    if (!isPlayer && !IsNotable(e.EntrantIndex)) return null;
+                    return Line(t, Pick($"{name}、流心に乗った！", $"{name}、速い筋をつかんだ！"), CommentaryPriority.Low, isPlayer, Key("core", e.EntrantIndex));
+                case RaceEventType.RockHit:
+                    if (!isPlayer && !IsNotable(e.EntrantIndex)) return null;
+                    return Line(t, Pick($"{name}、岩にぶつかった！", $"ああっと、{name}が岩に当たる！"), isPlayer ? CommentaryPriority.Normal : CommentaryPriority.Low, isPlayer, Key("rock", e.EntrantIndex));
+                case RaceEventType.RockSnag:
+                    return Line(t, Pick($"{name}、岩に引っかかった！ 動けない！", $"{name}が岩に引っかかってしまった！"), isPlayer ? CommentaryPriority.High : CommentaryPriority.Normal, isPlayer, Key("snag", e.EntrantIndex));
+                case RaceEventType.EddyTrapped:
+                    if (!isPlayer && !IsNotable(e.EntrantIndex)) return null;
+                    return Line(t, Pick($"{name}、岩陰のよどみにつかまった！", $"{name}、よどみで足が止まる！"), CommentaryPriority.Low, isPlayer, Key("eddy", e.EntrantIndex));
+                case RaceEventType.WhirlpoolCaught:
+                    if (!isPlayer && !IsNotable(e.EntrantIndex)) return null;
+                    return Line(t, Pick($"{name}、渦に巻かれた！", $"{name}がくるくる回されている！"), isPlayer ? CommentaryPriority.Normal : CommentaryPriority.Low, isPlayer, Key("whirl", e.EntrantIndex));
                 case RaceEventType.FurnaceStart:
                     if (isPlayer) return Line(t, Pick($"{name}、葉脈炉 始動！ 一気に加速！", $"出た！ {name}の葉脈炉！"), CommentaryPriority.High, true);
                     if (!IsNotable(e.EntrantIndex)) return null;
@@ -384,6 +399,7 @@ namespace NagaRace.Application.Race
         /// <summary>Segment の表示名（タグから決める）。</summary>
         public static string SectionName(FlowSegment segment)
         {
+            if (segment.DisplayName != null) return segment.DisplayName;
             if (segment.HasTag(SegmentTags.Waterfall)) return "滝";
             if (segment.HasTag(SegmentTags.Whirlpool)) return "渦";
             if (segment.HasTag(SegmentTags.Shortcut)) return "近道";

@@ -1,12 +1,12 @@
 {
-  "_comment": "【Q-15】furnaceZone: 勝負所（Prime）・悪所（Poor）。M1 テストコース: 分岐あり。近道は短いが狭く荒れていて危険度が高い。",
+  "_comment": "【Q-17】flow（スタート区間は流れを均一に近くする）: 流心（core の始点→終点）・岸・岩・渦。【Q-15】furnaceZone: 勝負所（Prime）・悪所（Poor）。M1 テストコース: 分岐あり。近道は短いが狭く荒れていて危険度が高い。",
   "id": "test_branch",
   "name": "分かれ道の小川",
   "segments": [
-    { "id": "start", "length": 500, "baseFlowSpeed": 26, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "next": ["main", "shortcut"] },
-    { "id": "main", "length": 400, "baseFlowSpeed": 25, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "next": ["rapid"] },
-    { "id": "shortcut", "length": 300, "baseFlowSpeed": 22, "waterDepth": 0.3, "roughness": 0.5, "danger": 3, "width": 5, "tags": ["shortcut", "narrow"], "furnaceZone": "Poor", "next": ["rapid"] },
-    { "id": "rapid", "length": 400, "baseFlowSpeed": 30, "waterDepth": 0.5, "roughness": 0.3, "danger": 2, "width": 10, "tags": ["rapid"], "furnaceZone": "Prime", "next": ["final"] },
-    { "id": "final", "length": 500, "baseFlowSpeed": 25, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "furnaceZone": "Prime", "next": [] }
+    { "id": "start", "length": 500, "baseFlowSpeed": 26, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "flow": { "core": [-0.4, 0.35], "coreWidth": 0.9, "coreBoost": 0.02, "bankWidth": 0.3, "bankSlow": 0.0, "rocks": [{ "lateral": 0.4, "width": 1.5, "at": 300, "length": 3 }] }, "next": ["main", "shortcut"] },
+    { "id": "main", "length": 400, "baseFlowSpeed": 25, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "flow": { "core": [0.35, -0.3], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15, "rocks": [{ "lateral": -0.2, "width": 2.0, "at": 150, "length": 3 }] }, "next": ["rapid"] },
+    { "id": "shortcut", "length": 300, "baseFlowSpeed": 22, "waterDepth": 0.3, "roughness": 0.5, "danger": 3, "width": 5, "tags": ["shortcut", "narrow"], "furnaceZone": "Poor", "flow": { "core": [0, 0], "coreWidth": 0.6, "coreBoost": 0.05, "bankWidth": 0.3, "bankSlow": 0.15, "rocks": [{ "lateral": 0.3, "width": 1.0, "at": 120, "length": 3 }] }, "next": ["rapid"] },
+    { "id": "rapid", "length": 400, "baseFlowSpeed": 30, "waterDepth": 0.5, "roughness": 0.3, "danger": 2, "width": 10, "tags": ["rapid"], "furnaceZone": "Prime", "flow": { "core": [-0.3, 0.4], "coreWidth": 0.6, "coreBoost": 0.1, "bankWidth": 0.3, "bankSlow": 0.15, "rocks": [{ "lateral": 0.0, "width": 1.8, "at": 80, "length": 3 }, { "lateral": -0.5, "width": 1.5, "at": 260, "length": 3 }], "whirlpools": [{ "lateral": 0.6, "radius": 0.25, "from": 0.5, "to": 0.7, "strength": 0.6 }] }, "next": ["final"] },
+    { "id": "final", "length": 500, "baseFlowSpeed": 25, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "furnaceZone": "Prime", "flow": { "core": [0.4, -0.1], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15 }, "next": [] }
   ]
 }

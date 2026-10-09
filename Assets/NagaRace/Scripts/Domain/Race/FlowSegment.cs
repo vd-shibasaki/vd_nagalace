@@ -44,7 +44,9 @@ namespace NagaRace.Domain.Race
             double width,
             SegmentTags tags,
             IReadOnlyList<string> nextSegmentIds,
-            FurnaceZone furnaceZone = FurnaceZone.Normal)
+            FurnaceZone furnaceZone = FurnaceZone.Normal,
+            FlowProfile flow = null,
+            string displayName = null)
         {
             if (string.IsNullOrEmpty(id)) throw new ArgumentException("Segment id が空です。");
             if (length <= 0) throw new ArgumentException($"Segment {id}: length は正の値にしてください。");
@@ -61,11 +63,21 @@ namespace NagaRace.Domain.Race
             Tags = tags;
             NextSegmentIds = nextSegmentIds ?? Array.Empty<string>();
             FurnaceZone = furnaceZone;
+            Flow = flow ?? FlowProfile.Flat;
+            DisplayName = string.IsNullOrEmpty(displayName) ? null : displayName;
+            foreach (var rock in Flow.Rocks)
+            {
+                if (rock.Offset < 0 || rock.End > length) throw new ArgumentException($"Segment {id}: 岩が区間の外にあります。");
+            }
         }
 
         public string Id { get; }
         /// <summary>【Q-15】葉脈炉の効き方の区分。</summary>
         public FurnaceZone FurnaceZone { get; }
+        /// <summary>【Q-17】川の横断面の流れの地図。</summary>
+        public FlowProfile Flow { get; }
+        /// <summary>【Q-37】区間の見どころの名前（例: 淀の坂・碁石瀬）。実況と通知に使う。無ければ null。</summary>
+        public string DisplayName { get; }
         public double Length { get; }
         public double BaseFlowSpeed { get; }
         /// <summary>0〜1。</summary>

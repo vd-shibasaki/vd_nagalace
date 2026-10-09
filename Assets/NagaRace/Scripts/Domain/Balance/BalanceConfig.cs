@@ -17,6 +17,8 @@ namespace NagaRace.Domain.Balance
         public ConditionBalance Condition { get; set; } = new ConditionBalance();
         public FatigueBalance Fatigue { get; set; } = new FatigueBalance();
         public LaneBalance Lane { get; set; } = new LaneBalance();
+        /// <summary>【Q-17】川の横断面（流れの地図・岩・位置取り。04 §5.2）。</summary>
+        public FlowBalance Flow { get; set; } = new FlowBalance();
         public RaceConditionsBalance Conditions { get; set; } = new RaceConditionsBalance();
         public Dictionary<string, PersonalityBalance> Personality { get; set; } = new Dictionary<string, PersonalityBalance>();
         public Dictionary<string, AiStyleBalance> AiStyle { get; set; } = new Dictionary<string, AiStyleBalance>();
@@ -104,15 +106,75 @@ namespace NagaRace.Domain.Balance
 
     public sealed class LaneBalance
     {
-        public double CenterFlowBonus { get; set; }
-        public double EdgeFlowPenalty { get; set; }
         public double RacerWidthMeters { get; set; }
         public double BlockDistanceMeters { get; set; }
         public double LateralSpeedPerSecond { get; set; }
         public double[] LateralSpeedMulByAgility { get; set; }
         public double ContactSpeedDiffThreshold { get; set; }
-        public double ReturnToHomeLaneDelaySeconds { get; set; }
         public double ClearLookAheadMeters { get; set; }
+    }
+
+    /// <summary>【Q-17】流れの地図・岩・位置取り AI（04 §5.2）。</summary>
+    public sealed class FlowBalance
+    {
+        // ---- 岩 ----
+        /// <summary>岩の脇の速い筋の幅（m）と上乗せ。</summary>
+        public double SideLaneWidthMeters { get; set; }
+        public double SideLaneBoost { get; set; }
+        /// <summary>岩の手前のこの距離から、脇の速い筋が始まる（m）。</summary>
+        public double SideLaneLeadMeters { get; set; }
+        /// <summary>岩の裏のよどみの長さ（岩の幅に対する倍率）と、流速の減り。</summary>
+        public double EddyLengthPerWidth { get; set; }
+        public double EddySlow { get; set; }
+        /// <summary>よどみの中での横移動の速さの倍率（反流で横に戻されにくい）。</summary>
+        public double EddyLateralSpeedMultiplier { get; set; }
+        /// <summary>水量ごとの岩の幅の倍率（水が少ないと岩が出る）。</summary>
+        public Dictionary<string, double> RockWidthScaleByWaterLevel { get; set; } = new Dictionary<string, double>();
+        /// <summary>水量ごとの引っかかりやすさの倍率。</summary>
+        public Dictionary<string, double> RockSnagScaleByWaterLevel { get; set; } = new Dictionary<string, double>();
+        /// <summary>岩に当たったときの減速（安定 0〜100 で補間）。</summary>
+        public double[] RockSlowdownByStability { get; set; }
+        public double RockDamage { get; set; }
+        /// <summary>岩に当たったときに引っかかる確率（判断と浮力の平均 0〜100 で補間）。</summary>
+        public double[] RockSnagChanceBySkill { get; set; }
+        /// <summary>引っかかって止まる秒数の範囲と、その間の速度倍率。</summary>
+        public double[] RockSnagSeconds { get; set; }
+        public double RockSnagSpeedFactor { get; set; }
+
+        // ---- 流心・岸・渦 ----
+        /// <summary>流心で足される荒れ（姿勢崩れ）と、岸で減る荒れ。</summary>
+        public double CoreRoughnessAdd { get; set; }
+        public double BankRoughnessRelief { get; set; }
+        /// <summary>渦の中での流速の減り（強さ1のとき）と、浮力による抜けやすさ（0〜1）。</summary>
+        public double WhirlpoolSlow { get; set; }
+        /// <summary>渦の中で足される荒れ（強さ1のとき）。</summary>
+        public double WhirlpoolRoughnessAdd { get; set; }
+        public double[] WhirlpoolReliefByBuoyancy { get; set; }
+
+        // ---- 引き波（後ろにつくと少し速い。追い抜きの機会） ----
+        public double WakeMinGapMeters { get; set; }
+        public double WakeMaxGapMeters { get; set; }
+        /// <summary>引き波の幅（出走者の幅に対する倍率）。</summary>
+        public double WakeWidthRatio { get; set; }
+        public double WakeBoost { get; set; }
+
+        // ---- 位置取り AI ----
+        public double PlanIntervalSeconds { get; set; }
+        public int CandidateCount { get; set; }
+        /// <summary>先を見る距離（m）。判断 0〜100 で補間。泥はね中は半分。</summary>
+        public double[] LookAheadMetersByJudgement { get; set; }
+        /// <summary>評価のぶれ。判断が高いほど小さい。</summary>
+        public double[] NoiseByJudgement { get; set; }
+        public double RockPenalty { get; set; }
+        public double EddyPenalty { get; set; }
+        public double WhirlpoolPenalty { get; set; }
+        /// <summary>流心の荒れへの警戒（安定・浮力が低いほど効く）。</summary>
+        public double CoreRoughPenalty { get; set; }
+        /// <summary>前方の混雑1体あたりの減点。</summary>
+        public double CongestionPenalty { get; set; }
+        public double CongestionLookMeters { get; set; }
+        /// <summary>横に移る距離あたりの減点。</summary>
+        public double MoveCost { get; set; }
     }
 
     public sealed class RaceConditionsBalance

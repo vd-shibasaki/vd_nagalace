@@ -1,10 +1,10 @@
 {
-  "_comment": "【Q-15】furnaceZone: 勝負所（Prime）・悪所（Poor）。M1 テストコース: 直線基調。見せ場は中盤の激流。",
+  "_comment": "【Q-17】flow（スタート区間は流れを均一に近くする）: 流心（core の始点→終点）・岸・岩・渦。【Q-15】furnaceZone: 勝負所（Prime）・悪所（Poor）。M1 テストコース: 直線基調。見せ場は中盤の激流。",
   "id": "test_straight",
   "name": "まっすぐ小川",
   "segments": [
-    { "id": "s1", "length": 400, "baseFlowSpeed": 26, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "next": ["s2"] },
-    { "id": "s2", "length": 300, "baseFlowSpeed": 32, "waterDepth": 0.5, "roughness": 0.4, "danger": 2, "width": 10, "tags": ["rapid"], "furnaceZone": "Prime", "next": ["s3"] },
-    { "id": "s3", "length": 600, "baseFlowSpeed": 24, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "furnaceZone": "Prime", "next": [] }
+    { "id": "s1", "length": 450, "baseFlowSpeed": 26, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "flow": { "core": [0.3, -0.3], "coreWidth": 0.9, "coreBoost": 0.02, "bankWidth": 0.3, "bankSlow": 0.0, "rocks": [{ "lateral": -0.5, "width": 1.5, "at": 250, "length": 3 }] }, "next": ["s2"] },
+    { "id": "s2", "length": 300, "baseFlowSpeed": 32, "waterDepth": 0.5, "roughness": 0.4, "danger": 2, "width": 10, "tags": ["rapid"], "furnaceZone": "Prime", "flow": { "core": [-0.3, 0.3], "coreWidth": 0.6, "coreBoost": 0.1, "bankWidth": 0.3, "bankSlow": 0.15, "rocks": [{ "lateral": 0.0, "width": 1.8, "at": 150, "length": 3 }] }, "next": ["s3"] },
+    { "id": "s3", "length": 600, "baseFlowSpeed": 24, "waterDepth": 0.4, "roughness": 0.1, "danger": 1, "width": 12, "tags": ["calm"], "furnaceZone": "Prime", "flow": { "core": [0.2, 0.0], "coreWidth": 0.6, "coreBoost": 0.08, "bankWidth": 0.3, "bankSlow": 0.15 }, "next": [] }
   ]
 }

@@ -163,6 +163,7 @@ namespace NagaRace.Tests.EditMode
             TestContext.WriteLine($"使わない {none:0.00} / 勝負所で使う {prime:0.00} / すぐ使う {immediate:0.00} / 最終区間だけ {finalOnly:0.00} / 分けて使う {split:0.00}");
 
             Assert.GreaterOrEqual(none - prime, 1.0, "炉を使っても着順が変わらない");
+            // 10 B-05。引き波（Q-17）と勝負所の倍率の調整で 0.75〜1.1 になった
             Assert.GreaterOrEqual(immediate - prime, 0.5, "すぐ使うのと勝負所で使うのとで差が小さい（すぐ使うが最適になっている）");
             // TODO(Q-17): 配分の差（10 B-05 の3つ目）は、横位置と詰まりの仕組み（04 §5.2 流れの地図）で大きく変わる。
             // 2026-10-09 時点では「最終区間だけ」が強く差が 0.5 を超えるため、テスト出力への警告に留める。Q-17 の実装後にバランスを調整し、Assert に戻す。

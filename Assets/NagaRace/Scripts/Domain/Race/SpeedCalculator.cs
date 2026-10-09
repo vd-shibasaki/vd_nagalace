@@ -23,9 +23,13 @@ namespace NagaRace.Domain.Race
             _waterLevelModifier = Lookup(balance.Conditions.WaterLevelFlowModifier, conditions.WaterLevel.ToString(), 1.0);
             _roughnessAdd = conditions.WaterLevel == WaterLevel.High ? balance.Conditions.HighWaterRoughnessAdd : 0.0;
             _distanceAffinity = DistanceAffinityOf(course.Distance, balance.Affinity.DistanceBands);
+            Flow = new FlowField(balance, conditions);
         }
 
         public AffinityType DistanceAffinity => _distanceAffinity;
+
+        /// <summary>【Q-17】流れの地図の計算。</summary>
+        public FlowField Flow { get; }
 
         /// <summary>天候補正込みの Segment 危険度（1〜4）。</summary>
         public int EffectiveDanger(FlowSegment segment)
@@ -57,12 +61,20 @@ namespace NagaRace.Domain.Race
         public double TargetSpeed(RacerState racer)
         {
             var segment = racer.Segment;
+            double t = racer.Offset / segment.Length;
             double speed = ExpectedSpeed(racer.Entrant, racer.StaticSpeedFactor, segment)
-                * LaneModifier(racer.Lateral)
+                * Flow.Multiplier(segment, racer.Offset, racer.Lateral)
+                * Flow.WhirlpoolSpeedFactor(segment.Flow.WhirlpoolAt(racer.Lateral, t), racer.Entrant.Stats.Buoyancy)
                 * racer.SegmentJitter;
             if (racer.StunRemaining > 0)
             {
                 speed *= _balance.Stats.StunSpeedFactor;
+            }
+
+            // 岩に引っかかっている間はほとんど進まない（04 §5.2）
+            if (racer.SnagRemaining > 0)
+            {
+                speed *= _balance.Flow.RockSnagSpeedFactor;
             }
 
             return speed;
@@ -80,12 +92,6 @@ namespace NagaRace.Domain.Race
         public double AccelRate(RaceEntrant entrant)
         {
             return MathUtil.LerpByStat(_balance.Stats.AccelRateRange, entrant.Stats.Acceleration);
-        }
-
-        public double LaneModifier(double lateral)
-        {
-            var lane = _balance.Lane;
-            return 1.0 + lane.CenterFlowBonus - (lane.CenterFlowBonus + lane.EdgeFlowPenalty) * Math.Abs(lateral);
         }
 
         private double FatigueModifier(int fatigue)
