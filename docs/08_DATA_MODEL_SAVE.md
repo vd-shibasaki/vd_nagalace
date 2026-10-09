@@ -75,7 +75,10 @@
   "witheredChosen": false,
   "originTreeId": "starter-tree-rapid",
   "narratorId": "narrator-bold",
-  "witheredTraitId": "trait-last-flow"
+  "witheredTraitId": "trait-last-flow",
+  "potential": { "flowSpeed": 88, "acceleration": 74, "buoyancy": 70, "stability": 81, "toughness": 66, "judgment": 79 },
+  "pedigree": { "sireSideIds": [], "damSideIds": [] },
+  "inheritanceTheories": ["Resonance", "VariedFlow"]
 }
 ```
 
@@ -83,6 +86,9 @@
 - `lifespanLossDays`: これまでに縮んだ寿命の合計日数。枯葉→紅葉の順に削った結果のフェーズ日数は、`growthPhaseDays` と `lifespanLossDays` から毎回計算する（保存は元の日数と合計だけ）
 - `witheredChosen`: 紅葉期の最終日に「まだ走らせる」を選んだか。false のまま紅葉期を終えた個体は引退扱い
 - `originTreeId`: 芽吹きで生まれた場合の始まりの親木。接ぎ木で生まれた場合は null（`parentTreeIds` を使う）
+- 【Q-22】`potential`: 主能力ごとの伸びしろ（上限）。誕生時に決まり変わらない。画面には出さない（05 §11.4）
+- 【Q-21】`pedigree`: 4代前までの祖先 id（A側・B側、各15本。葉っぱ id または名木 id）。親木から計算できるが、親木が消えても系譜を表示できるよう誕生時にコピーして持つ
+- 【Q-21】`inheritanceTheories`: 誕生時に成立した配合理論（05 §11.3）。アルバム・系譜・配合の手帳に使う
 - 【Q-8】`witheredTraitId`: 枯葉専用の特性。誕生時に決まり、枯葉になるまで画面に出さない（02 §6.2）
 - 【Q-6】`narratorId`: この個体の担当の語り手。迎えた時点で決まり、以後変わらない（02 §15）
 - `status` に `Fallen`（寿命で散った）を追加。後天因子の扱いは `Retired` と同じ
@@ -219,6 +225,8 @@ raceHistory[]
 settings
 ```
 
+【Q-23】`activeCharacterId`（現役。最大1体）と `seedlingCharacterId`（苗。最大1体、なければ null）を持つ。苗は `status: Seedling` とし、育成・出走の対象外。
+
 【v1.2】`user` に `playerName`・`narratorId` を持つ（【Q-13】`playerAppearanceId` は持たない。プレイヤーは姿を出さない）。【Q-6】`user.narratorId` は「次に迎えるときの既定の語り手」（最後に選んだ語り手）。補正・コメントには個体の `narratorId` を使う。`parentTrees[]` の各要素に `origin`（`Starter` / `Character`）を持つ。
 
 ## 8. Migration
@@ -239,6 +247,8 @@ V1 -> V2。
 - 始まりの親木: 未登録なら既定の1本を登録する
 - 【Q-6】個体の `narratorId`: `user.narratorId` を入れる
 - 【Q-8】個体の `witheredTraitId`: 個体の Seed で抽選して入れる
+- 【Q-22】個体の `potential`: 現在の能力 ＋ 系統の基準から決めた余裕（既存の個体が急に伸びなくならないよう、現在値 +15 を下限にする）
+- 【Q-21】個体の `pedigree`: 親木の記録からたどれる範囲で埋め、たどれない祖先は空にする
 
 ## 9. マスターデータ
 
