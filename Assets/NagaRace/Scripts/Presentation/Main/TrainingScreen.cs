@@ -107,7 +107,7 @@ namespace NagaRace.Presentation.Main
             var session = Services.Session;
             var weather = session.TodayConditions(Services.Balance).Weather;
             int daysToRace = Services.RaceDay.NextRaceDay(session) - session.Day;
-            _status.text = $"<b>{c.Name}</b>　{GrowthProfile.Label(c.PhaseOn(session.Day))}期　疲労 <b>{c.Fatigue}</b>　耐久 {c.Durability}/{c.MaxDurability}　" +
+            _status.text = $"<b>{c.Name}</b>　{GrowthProfile.Label(c.PhaseOn(session.Day))}期　疲れ <b>{ResultScreen.FatigueLabel(c.Fatigue)}</b>　様子 {EntryScreen.WoundLabel(c.Durability, c.MaxDurability)}　" +
                 $"今日の天気 <b>{WeatherForecast.WeatherLabel(weather)}</b>　{(daysToRace == 0 ? "<color=#e0761a>今日はレースの日</color>" : $"レースまで {daysToRace}日")}";
 
             var catalog = Services.Trainings.Load();
@@ -191,8 +191,8 @@ namespace NagaRace.Presentation.Main
             }
 
             text.AppendLine();
-            text.AppendLine(def.Fatigue >= 0 ? $"疲労　+{def.Fatigue}" : $"疲労　<color=#2f9e4f>{def.Fatigue}</color>");
-            if (def.DurabilityRecovery > 0) text.AppendLine($"耐久　<color=#2f9e4f>+{def.DurabilityRecovery}</color>");
+            text.AppendLine($"疲れ　{FatigueCost(def.Fatigue)}");
+            if (def.DurabilityRecovery > 0) text.AppendLine("傷み　<color=#2f9e4f>少し治る</color>");
             text.AppendLine($"ケガの危険　{(def.Risk <= 0 ? "なし" : new string('▲', def.Risk))}　{RiskLabel(preview.Risk)}");
             if (preview.WeatherMultiplier > 1.05) text.AppendLine("<color=#e0761a>今日の天気に合っている（効果アップ）</color>");
             else if (preview.WeatherMultiplier < 0.95) text.AppendLine("<color=#8a9891>今日の天気には向いていない</color>");
@@ -255,8 +255,8 @@ namespace NagaRace.Presentation.Main
             }
 
             text.AppendLine();
-            text.AppendLine($"疲労 {result.FatigueBefore} → <b>{result.FatigueAfter}</b>　耐久 {result.DurabilityBefore} → <b>{result.DurabilityAfter}</b>");
-            if (result.Injury > 0) text.AppendLine($"<color=#d9442b>ケガをした（耐久 -{result.Injury}）</color>");
+            text.AppendLine($"疲れ {ResultScreen.FatigueLabel(result.FatigueBefore)} → <b>{ResultScreen.FatigueLabel(result.FatigueAfter)}</b>　様子 {EntryScreen.WoundLabel(result.DurabilityBefore, c.MaxDurability)} → <b>{EntryScreen.WoundLabel(result.DurabilityAfter, c.MaxDurability)}</b>");
+            if (result.Injury > 0) text.AppendLine("<color=#d9442b>ケガをした（傷みが進んだ）</color>");
             if (result.ConditionAfter != result.ConditionBefore) text.AppendLine($"調子 {HomeScreen.ConditionLabel(result.ConditionBefore)} → {HomeScreen.ConditionLabel(result.ConditionAfter)}");
             foreach (var id in result.NewBodyTraits)
             {
@@ -311,6 +311,15 @@ namespace NagaRace.Presentation.Main
                 case RiskLevel.Extreme: return "<color=#d9442b>極危険</color>";
                 default: return "<color=#2f9e4f>安全</color>";
             }
+        }
+
+        /// <summary>ならしの疲れやすさ（Q-22: 数値は出さない）。</summary>
+        private static string FatigueCost(int fatigue)
+        {
+            if (fatigue <= 0) return "<color=#2f9e4f>回復する</color>";
+            if (fatigue < 8) return "少し";
+            if (fatigue < 15) return "ふつう";
+            return "<color=#e07a1f>たくさん</color>";
         }
     }
 }

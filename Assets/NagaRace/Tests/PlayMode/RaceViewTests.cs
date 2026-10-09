@@ -236,7 +236,7 @@ namespace NagaRace.Tests.PlayMode
 
                 presenter.PlaybackSpeed = 8f;
                 while (!presenter.Simulator.IsFinished) yield return null;
-                for (int i = 0; i < 45; i++) yield return null;
+                for (int i = 0; i < 90; i++) yield return null;
                 Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_4_result.png"));
             }
         }

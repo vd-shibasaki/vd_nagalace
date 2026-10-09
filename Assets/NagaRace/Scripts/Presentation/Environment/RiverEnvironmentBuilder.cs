@@ -378,7 +378,11 @@ namespace NagaRace.Presentation.Environment
                         {
                             var p = geometry.Point(segment, offset, side * (half + 0.2f + (float)random.NextDouble() * 1.2f));
                             float y = Ground(p.x, p.z, out float d);
-                            if (d >= 0.05f && d < 2.5f) NatureProps.Reeds(Chunk(p.z), new Vector3(p.x, y, p.z), 0.9f + (float)random.NextDouble() * 0.5f, random);
+                            if (d >= 0.05f && d < 2.5f)
+                            {
+                                if (random.NextDouble() < 0.35) RiversideProps.Cattails(Chunk(p.z), new Vector3(p.x, y, p.z), 0.9f + (float)random.NextDouble() * 0.4f, random);
+                                else NatureProps.Reeds(Chunk(p.z), new Vector3(p.x, y, p.z), 0.9f + (float)random.NextDouble() * 0.5f, random);
+                            }
                         }
                     }
                 }
@@ -403,7 +407,10 @@ namespace NagaRace.Presentation.Environment
                 var ground = new Vector3(x, y - 0.05f, z);
                 if (d > 9f && roll < density * 0.16)
                 {
-                    if (d > 30f && random.NextDouble() < 0.45) NatureProps.PineTree(Chunk(z), ground, 0.9f + (float)random.NextDouble() * 0.7f, random);
+                    double kind = random.NextDouble();
+                    if (d > 30f && kind < 0.45) NatureProps.PineTree(Chunk(z), ground, 0.9f + (float)random.NextDouble() * 0.7f, random);
+                    // 川に近い所は桜を混ぜる（art_reference の里の川）
+                    else if (d < 40f && kind < 0.32) RiversideProps.CherryTree(Chunk(z), ground, 0.85f + (float)random.NextDouble() * 0.5f, random);
                     else NatureProps.RoundTree(Chunk(z), ground, 0.8f + (float)random.NextDouble() * 0.6f, random);
                 }
                 else if (roll < 0.06 + density * 0.05)
@@ -416,9 +423,100 @@ namespace NagaRace.Presentation.Environment
                 }
             }
 
+            BuildLandmarks(geometry, random, Chunk, Ground);
+
             foreach (var pair in chunks)
             {
                 pair.Value.ToGameObject($"Nature {pair.Key}", parent, material);
+            }
+        }
+
+        private delegate float GroundQuery(float x, float z, out float distance);
+
+        /// <summary>
+        /// 見せ場の小物: スタートとゴールの鳥居・灯籠・のぼり・柵、本流をまたぐ太鼓橋、穏やかな岸の蓮の葉（art_reference のコース資料）。
+        /// </summary>
+        private static void BuildLandmarks(RaceCourseGeometry geometry, System.Random random, System.Func<float, MeshBuilder> chunk, GroundQuery ground)
+        {
+            var course = geometry.Course;
+            Color[] cloths = { new Color(0.88f, 0.24f, 0.18f), new Color(0.98f, 0.95f, 0.88f), new Color(0.3f, 0.62f, 0.38f), new Color(0.95f, 0.62f, 0.2f) };
+
+            Vector3 Bank(FlowSegment segment, double offset, float side, float extra, out float distance)
+            {
+                offset = System.Math.Max(0, System.Math.Min(segment.Length, offset));
+                float half = geometry.WidthAt(segment, offset) / 2f;
+                var p = geometry.Point(segment, offset, side * (half + extra));
+                float y = ground(p.x, p.z, out distance);
+                return new Vector3(p.x, y, p.z);
+            }
+
+            void Stretch(FlowSegment segment, double from, double to, bool withTorii, float toriiSide)
+            {
+                if (segment.Length < 20) return;
+                from = System.Math.Max(0, from);
+                to = System.Math.Min(segment.Length, to);
+                int k = 0;
+                for (double offset = from; offset < to; offset += 9.0, k++)
+                {
+                    foreach (float side in new[] { -1f, 1f })
+                    {
+                        var p = Bank(segment, offset, side, 3.4f, out float d);
+                        if (d < 2f) continue;
+                        var facing = geometry.Right(segment.ProgressAt(offset)) * -side;
+                        RiversideProps.Banner(chunk(p.z), p, facing, cloths[(k + (side > 0 ? 1 : 0)) % cloths.Length]);
+                        var f0 = Bank(segment, offset, side, 2.1f, out float d0);
+                        var f1 = Bank(segment, System.Math.Min(to, offset + 8.6), side, 2.1f, out float d1);
+                        if (d0 > 1f && d1 > 1f) RiversideProps.Fence(chunk(f0.z), f0, f1);
+                    }
+                }
+
+                if (!withTorii) return;
+                double at = (from + to) / 2;
+                var torii = Bank(segment, at, toriiSide, 8f, out float td);
+                if (td < 4f) return;
+                var along = geometry.Tangent(segment.ProgressAt(at));
+                RiversideProps.Torii(chunk(torii.z), torii, along, 5.2f, 5.6f);
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    var lantern = torii + along.normalized * 5.2f * s;
+                    lantern.y = ground(lantern.x, lantern.z, out _);
+                    RiversideProps.Lantern(chunk(lantern.z), lantern, random);
+                }
+            }
+
+            // スタート・ゴール付近のにぎわい
+            Stretch(course.StartSegment, 4, 80, true, -1f);
+            Stretch(course.GoalSegment, course.GoalSegment.Length - 120, course.GoalSegment.Length - 4, true, 1f);
+
+            // 本流（分岐の外）をまたぐ太鼓橋を2本まで
+            int bridges = 0;
+            var segments = course.Segments;
+            for (int i = segments.Count / 3; i < segments.Count && bridges < 2; i += System.Math.Max(1, segments.Count / 3))
+            {
+                var segment = segments[i];
+                if (segment.Length < 60 || segment == course.StartSegment || segment == course.GoalSegment) continue;
+                if (!course.IsArticulationNode(segment.StartNode) || !course.IsArticulationNode(segment.EndNode)) continue;
+                if (segment.HasTag(SegmentTags.Waterfall)) continue;
+                double at = segment.Length * 0.5;
+                var a = Bank(segment, at, -1f, 4.5f, out float da);
+                var c = Bank(segment, at, 1f, 4.5f, out float dc);
+                if (da < 1f || dc < 1f) continue;
+                RiversideProps.ArchBridge(chunk((a.z + c.z) / 2f), a, c, 6.8f, 3.2f);
+                bridges++;
+            }
+
+            // 穏やかな岸の蓮の葉
+            foreach (var segment in segments)
+            {
+                if (segment.HasTag(SegmentTags.Rapid) || segment.HasTag(SegmentTags.Waterfall) || segment.HasTag(SegmentTags.Whirlpool)) continue;
+                for (double offset = 6; offset < segment.Length; offset += 11.0)
+                {
+                    if (random.NextDouble() > 0.4) continue;
+                    float side = random.NextDouble() < 0.5 ? -1f : 1f;
+                    float half = geometry.WidthAt(segment, offset) / 2f;
+                    var p = geometry.Point(segment, offset, side * (half - 0.8f - (float)random.NextDouble() * 0.8f));
+                    RiversideProps.LilyPads(chunk(p.z), p, random);
+                }
             }
         }
 
@@ -456,7 +554,10 @@ namespace NagaRace.Presentation.Environment
 
             var b = new MeshBuilder();
             AddGate(b, geometry, course.StartSegment, 0.0, new Color(0.30f, 0.62f, 0.85f));
-            AddGate(b, geometry, course.GoalSegment, course.GoalSegment.Length, new Color(0.95f, 0.55f, 0.22f));
+            // ゴールは市松模様の GOAL の門（art_reference のゴールゲート）
+            var goal = course.GoalSegment;
+            double goalProgress = goal.ProgressAt(goal.Length);
+            RiversideProps.GoalArch(b, geometry.Point(goal, goal.Length, 0f) + Vector3.down * 0.3f, geometry.Right(goalProgress), geometry.WidthAt(goal, goal.Length) + 3.2f);
             b.ToGameObject("Gates", parent, terrain);
         }
 

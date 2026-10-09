@@ -11,6 +11,8 @@ namespace NagaRace.Presentation.Race
         WidePack,
         /// <summary>自キャラのゴール後。ゴール付近を見下ろす。</summary>
         Finish,
+        /// <summary>リザルト。自キャラの斜め前から寄って、画面の左側にキャラを映す（art_reference のリザルト画面）。</summary>
+        Result,
     }
 
     /// <summary>
@@ -76,6 +78,15 @@ namespace NagaRace.Presentation.Race
                 case RaceCameraMode.WidePack:
                     ComputeWide(playerPosition, playerForward, packPositions, out position, out lookAt);
                     break;
+                case RaceCameraMode.Result:
+                {
+                    var flat = new Vector3(playerForward.x, 0f, playerForward.z).normalized;
+                    var side = Vector3.Cross(Vector3.up, flat);
+                    // キャラの正面やや右から見る。注視点をキャラの右にずらして、キャラが画面の左に来るようにする
+                    position = playerPosition + flat * 5.2f + side * 1.6f + Vector3.up * 1.9f;
+                    lookAt = playerPosition + Vector3.up * 0.9f + side * 2.3f;
+                    break;
+                }
                 case RaceCameraMode.Finish:
                     position = goalPosition + Vector3.up * 14f - playerForward * 6f + Vector3.Cross(Vector3.up, playerForward) * 10f;
                     lookAt = Vector3.Lerp(goalPosition, playerPosition, 0.5f);

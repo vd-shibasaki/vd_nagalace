@@ -1,0 +1,79 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e6a8c0e2f4b64d5e9a1c3e5f7b9d1a23, type: 3}
+  m_Name: CharacterVisuals
+  m_EditorClassIdentifier: 
+  _looks:
+  - _key: akane
+    _speciesId: maple
+    _displayName: "アカネ"
+    _face: {fileID: 2800000, guid: ff8b0b082f6dd962bcde0baf14b2e101, type: 3}
+    _icon: {fileID: 21300000, guid: c832e21b96f9016954f36a7967616863, type: 3}
+    _skin: {r: 0.980, g: 0.839, b: 0.675, a: 1}
+    _leaf: {r: 0.898, g: 0.325, b: 0.239, a: 1}
+    _shape: 0
+  - _key: ichousuke
+    _speciesId: ginkgo
+    _displayName: "イチョウ助"
+    _face: {fileID: 2800000, guid: 9559177ad98f8350f2085e1d14b64aa8, type: 3}
+    _icon: {fileID: 21300000, guid: e6acbc457714250c32b273c24a3b870a, type: 3}
+    _skin: {r: 0.988, g: 0.871, b: 0.431, a: 1}
+    _leaf: {r: 0.914, g: 0.710, b: 0.184, a: 1}
+    _shape: 1
+  - _key: hasumaru
+    _speciesId: lotus
+    _displayName: "ハスまる"
+    _face: {fileID: 2800000, guid: b143bbee234073dc7e3858432777c7ac, type: 3}
+    _icon: {fileID: 21300000, guid: fdd6ccb64c64a2d090ce7ef98f32fa6f, type: 3}
+    _skin: {r: 0.847, g: 0.925, b: 0.753, a: 1}
+    _leaf: {r: 0.298, g: 0.686, b: 0.416, a: 1}
+    _shape: 2
+  - _key: sakurai
+    _speciesId: sakura
+    _displayName: "サクライ"
+    _face: {fileID: 2800000, guid: 1ab039979ae0b802115c0bd782c404b5, type: 3}
+    _icon: {fileID: 21300000, guid: 559197d4e03831e98a353364297125a0, type: 3}
+    _skin: {r: 0.980, g: 0.800, b: 0.839, a: 1}
+    _leaf: {r: 0.925, g: 0.561, b: 0.690, a: 1}
+    _shape: 3
+  - _key: donguri
+    _speciesId: acorn
+    _displayName: "ドングリ"
+    _face: {fileID: 2800000, guid: e590fbf0484d1ef98d99dec17ee081f6, type: 3}
+    _icon: {fileID: 21300000, guid: 711576b4160ca7f6e737a0685c2a82ae, type: 3}
+    _skin: {r: 0.949, g: 0.816, b: 0.596, a: 1}
+    _leaf: {r: 0.604, g: 0.420, b: 0.247, a: 1}
+    _shape: 4
+  - _key: warumomiji
+    _speciesId: bad_leaf
+    _displayName: "ワルモミジ"
+    _face: {fileID: 2800000, guid: 92b5fe898b50d0b35bfbfb6b50fbbf69, type: 3}
+    _icon: {fileID: 21300000, guid: 8885b912c52db55f7c449e84b4ebd50c, type: 3}
+    _skin: {r: 0.871, g: 0.408, b: 0.408, a: 1}
+    _leaf: {r: 0.627, g: 0.118, b: 0.141, a: 1}
+    _shape: 5
+  - _key: kurogashi
+    _speciesId: bad_leaf
+    _displayName: "クロガシ"
+    _face: {fileID: 2800000, guid: 71116b8c5c867ef759a2478cd5e5ea50, type: 3}
+    _icon: {fileID: 21300000, guid: ba6c0b77d84f508bede27bb157bfc742, type: 3}
+    _skin: {r: 0.463, g: 0.298, b: 0.549, a: 1}
+    _leaf: {r: 0.361, g: 0.204, b: 0.478, a: 1}
+    _shape: 5
+  - _key: matsuouji_hashou
+    _speciesId: boss
+    _displayName: "まつおうじ葉しょう"
+    _face: {fileID: 2800000, guid: 81caee9afc34f3ba14db8cf404edc1c9, type: 3}
+    _icon: {fileID: 21300000, guid: 68a1984b0743665082904704e3f2920d, type: 3}
+    _skin: {r: 0.706, g: 0.439, b: 0.706, a: 1}
+    _leaf: {r: 0.424, g: 0.180, b: 0.424, a: 1}
+    _shape: 5

@@ -89,6 +89,33 @@ namespace NagaRace.Presentation.Environment
             }
         }
 
+        /// <summary>四角形（4点は周回順）。outward の向きが表になるよう、必要なら向きを反転する。</summary>
+        public void AddQuad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 outward, Color color)
+        {
+            if (Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), outward) < 0f)
+            {
+                (p1, p3) = (p3, p1);
+            }
+
+            AddFlatTriangle(p0, p1, p2, color);
+            AddFlatTriangle(p0, p2, p3, color);
+        }
+
+        /// <summary>直方体（板・柱・梁）。size は回転前の幅・高さ・奥行き。topColor は上面の色。</summary>
+        public void AddBox(Vector3 center, Vector3 size, Quaternion rotation, Color color, Color? topColor = null)
+        {
+            var x = rotation * Vector3.right * (size.x / 2f);
+            var y = rotation * Vector3.up * (size.y / 2f);
+            var z = rotation * Vector3.forward * (size.z / 2f);
+            var top = topColor ?? color;
+            AddQuad(center + y - x - z, center + y - x + z, center + y + x + z, center + y + x - z, y, top);
+            AddQuad(center - y - x - z, center - y + x - z, center - y + x + z, center - y - x + z, -y, color * 0.8f);
+            AddQuad(center + x - y - z, center + x + y - z, center + x + y + z, center + x - y + z, x, color);
+            AddQuad(center - x - y - z, center - x - y + z, center - x + y + z, center - x + y - z, -x, color);
+            AddQuad(center + z - x - y, center + z + x - y, center + z + x + y, center + z - x + y, z, color);
+            AddQuad(center - z - x - y, center - z - x + y, center - z + x + y, center - z + x - y, -z, color);
+        }
+
         /// <summary>円柱（幹・杭）。下端の中心 bottom から上へ。</summary>
         public void AddCylinder(Vector3 bottom, float radiusBottom, float radiusTop, float height, int sides, Color color)
         {

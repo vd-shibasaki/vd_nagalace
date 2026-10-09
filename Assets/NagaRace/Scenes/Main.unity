@@ -262,6 +262,9 @@ MonoBehaviour:
   _racerMaterial: {fileID: 2100000, guid: 6765774eb9055d24db55cadf982813c6, type: 2}
   _markerMaterial: {fileID: 2100000, guid: c745551d94fe7894681a92fb158a0f69, type: 2}
   _skyMaterial: {fileID: 2100000, guid: 5d2b7e1f9a3c4b6e8f0a1c2d3e4f5a6b, type: 2}
+  _leafMaterial: {fileID: 2100000, guid: a8c0e2f4b6d84f7a9c1e3a5b7d9f1c36, type: 2}
+  _faceMaterial: {fileID: 2100000, guid: d5f7b9c1e3a24b4d8f6c8e0a2b4d6f81, type: 2}
+  _characters: {fileID: 11400000, guid: f7b9d1e3a5c74e6f8b2d4f6a8c0e2b45, type: 2}
 --- !u!4 &1456696694
 Transform:
   m_ObjectHideFlags: 0

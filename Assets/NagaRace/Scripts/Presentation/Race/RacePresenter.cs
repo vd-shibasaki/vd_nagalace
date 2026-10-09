@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NagaRace.Application.Game;
 using NagaRace.Application.Race;
 using NagaRace.Presentation.App;
+using NagaRace.Presentation.Characters;
 using NagaRace.Presentation.Environment;
 using NagaRace.Domain.Balance;
 using NagaRace.Domain.Characters;
@@ -52,6 +53,12 @@ namespace NagaRace.Presentation.Race
         [SerializeField] private Material _skyMaterial;
         /// <summary>航跡・葉脈炉の光の輪（加算合成）。</summary>
         [SerializeField] private Material _glowMaterial;
+        /// <summary>葉っぱの冠・舟（頂点カラー）。</summary>
+        [SerializeField] private Material _leafMaterial;
+        /// <summary>顔（表情テクスチャ）。</summary>
+        [SerializeField] private Material _faceMaterial;
+        /// <summary>種族ごとの見た目（顔・アイコン・色）。</summary>
+        [SerializeField] private CharacterVisualCatalog _characters;
         [SerializeField] private RaceCourseGeometry.Settings _geometrySettings = new RaceCourseGeometry.Settings();
         [SerializeField] private bool _showDebugPanel = true;
         [SerializeField] private bool _autoFurnace;
@@ -70,6 +77,7 @@ namespace NagaRace.Presentation.Race
         private RaceCourseGeometry _geometry;
         private Transform _riverRoot;
         private readonly List<RacerView> _views = new List<RacerView>();
+        private RacerExpressionTracker _expressions;
         private Vector3[] _previousPositions;
         private Vector3[] _currentPositions;
         private Vector3[] _interpolated;
@@ -341,11 +349,46 @@ namespace NagaRace.Presentation.Race
             var colors = new List<Color>();
             for (int i = 0; i < _balance.Race.EntrantCount; i++)
             {
-                colors.Add(RacerColors[i % RacerColors.Length]);
+                colors.Add(RacerColor(i));
             }
 
             string playerName = _simulator != null ? _simulator.Racers[_playerIndex].Entrant.Name : null;
-            _hud.SetMinimap(new MinimapView(_hud.MinimapRoot, _geometry, colors, _playerIndex, _font, playerName));
+            var icons = new List<Sprite>();
+            for (int i = 0; i < _balance.Race.EntrantCount; i++) icons.Add(LookOf(i)?.Icon);
+            _hud.SetMinimap(new MinimapView(_hud.MinimapRoot, _geometry, colors, _playerIndex, _font, playerName, icons));
+        }
+
+        /// <summary>勝負所・悪所に入ったときの吹き出し（どこで葉脈炉を使うかの手がかり。04 §8.6）。</summary>
+        private void ShowZoneHint(FlowSegment segment)
+        {
+            var me = _simulator.Racers[_playerIndex];
+            if (segment.FurnaceZone == FurnaceZone.Prime)
+            {
+                if (me.FurnacePhase == FurnacePhase.Ready && me.BudgetRemainingSeconds > 0.5) _hud.ShowHint("ここで加速だ！");
+                else if (me.IsFurnaceActive) _hud.ShowHint("いい流れ！");
+            }
+            else if (segment.FurnaceZone == FurnaceZone.Poor && me.IsFurnaceActive)
+            {
+                _hud.ShowHint("ここは効きが悪い…");
+            }
+        }
+
+        /// <summary>出走者の見た目（種族と個体 id で決まる）。カタログがなければ null。</summary>
+        public CharacterLook LookOf(int index)
+        {
+            if (_characters == null || _simulator == null || index < 0 || index >= _simulator.Racers.Count) return null;
+            var entrant = _simulator.Racers[index].Entrant;
+            return _characters.Find(entrant.SpeciesId, entrant.Id);
+        }
+
+        /// <summary>UI（順位表・ミニマップ）で使う出走者の色。見た目があれば葉っぱの色。</summary>
+        private Color RacerColor(int index)
+        {
+            if (index >= 0 && index < _views.Count) return _views[index].Color;
+            var look = LookOf(index);
+            if (look == null) return RacerColors[index % RacerColors.Length];
+            var entrant = _simulator.Racers[index].Entrant;
+            return CharacterRig.LeafColorOf(look.Leaf, entrant.Appearance, entrant.MutationId);
         }
 
         private void BuildRacers()
@@ -362,12 +405,17 @@ namespace NagaRace.Presentation.Race
             _interpolated = new Vector3[count];
             _previousForwards = new Vector3[count];
             _currentForwards = new Vector3[count];
+            var materials = new CharacterMaterials(_racerMaterial, _leafMaterial, _faceMaterial);
             for (int i = 0; i < count; i++)
             {
                 var racer = _simulator.Racers[i];
-                _views.Add(RacerView.Create($"Racer {i} {racer.Entrant.Name}", RacerColors[i % RacerColors.Length],
-                    racer.Entrant.IsPlayer, _racerMaterial, _markerMaterial, i, _glowMaterial));
+                var view = RacerView.Create($"Racer {i} {racer.Entrant.Name}", LookOf(i), RacerColors[i % RacerColors.Length],
+                    racer.Entrant.IsPlayer, materials, _markerMaterial, i, _glowMaterial, racer.Entrant.Appearance, racer.Entrant.MutationId);
+                if (view.Rig != null) view.Rig.SetCamera(_camera);
+                _views.Add(view);
             }
+
+            _expressions = new RacerExpressionTracker(count);
 
             Capture(_previousPositions, _previousForwards);
             Capture(_currentPositions, _currentForwards);
@@ -479,10 +527,12 @@ namespace NagaRace.Presentation.Race
             var player = _simulator.Racers[_playerIndex];
             _furnaceHud.Refresh(player, _simulator.CanActivateFurnace(_playerIndex), _simulator.IsPerfectIgnitionTick(_simulator.Tick + 1));
             _cameraController.Boost = player.IsFurnaceActive && !player.IsFinished ? (player.FurnacePhase == FurnacePhase.ActiveRisk ? 1.2f : 1f) : 0f;
+            _expressions?.Tick(Time.deltaTime * Mathf.Max(1f, _playbackSpeed));
             for (int i = 0; i < _views.Count; i++)
             {
                 _views[i].SetFurnacePhase(_simulator.Racers[i].FurnacePhase);
                 _views[i].SetOut(_simulator.Racers[i].IsRetired);
+                if (_expressions != null) _views[i].SetExpression(_expressions.Evaluate(_simulator.Racers[i], _simulator.ElapsedSeconds));
             }
 
             double distance = _simulator.Course.Distance;
@@ -501,10 +551,17 @@ namespace NagaRace.Presentation.Race
                 else if (r.IsFinished) status = FormatTime(r.FinishTimeSeconds);
                 else if (rank == 1) status = SectionLabel(r.Segment);
                 else status = $"+{(leader.Progress - r.Progress) * distance:0}m";
-                _rows.Add(new RankingRow { Name = r.Entrant.Name, Status = status, Color = RacerColors[r.Index % RacerColors.Length], IsPlayer = r.Entrant.IsPlayer });
+                _rows.Add(new RankingRow
+                {
+                    Name = r.Entrant.Name, Status = status, Color = RacerColor(r.Index), IsPlayer = r.Entrant.IsPlayer,
+                    Icon = LookOf(r.Index)?.Icon, IsOut = r.IsRetired || r.IsLost,
+                });
             }
 
             _hud.UpdateRanking(_rows);
+            var playerLook = LookOf(_playerIndex);
+            _hud.UpdateWound((float)(player.CurrentDurability / System.Math.Max(1, player.Entrant.MaxDurability)),
+                playerLook?.Face, playerLook != null ? playerLook.Skin : Color.white);
             _hud.Minimap?.UpdateDots(_interpolated, _simulator.Racers);
         }
 
@@ -525,6 +582,7 @@ namespace NagaRace.Presentation.Race
             for (; _processedEvents < events.Count; _processedEvents++)
             {
                 var e = events[_processedEvents];
+                _expressions?.OnEvent(e);
                 bool isPlayer = e.EntrantIndex == _playerIndex;
                 Vector3 position = e.EntrantIndex >= 0 ? _currentPositions[e.EntrantIndex] : Vector3.zero;
                 switch (e.Type)
@@ -571,6 +629,7 @@ namespace NagaRace.Presentation.Race
                         var segment = _simulator.Course.GetSegment(e.SegmentId);
                         if (segment.HasTag(SegmentTags.Waterfall) || segment.HasTag(SegmentTags.Rapid)) _vfx.Splash(position, 8);
                         if (isPlayer && e.Tick > 0 && IsShowPiece(segment)) _hud.ShowNotice($"{SectionLabel(segment)}！", Color.white);
+                        if (isPlayer && e.Tick > 0) ShowZoneHint(segment);
                         break;
                     case RaceEventType.BranchChoice:
                         if (isPlayer) _hud.ShowNotice($"→ {SectionLabel(_simulator.Course.GetSegment(e.SegmentId))}へ", new Color(0.8f, 0.9f, 1f));
@@ -584,7 +643,12 @@ namespace NagaRace.Presentation.Race
 
                         break;
                     case RaceEventType.FurnaceOverflow:
-                        if (isPlayer) _hud.ShowNotice("OVER FLOW!!", new Color(1f, 0.25f, 0.2f));
+                        if (isPlayer)
+                        {
+                            _hud.ShowNotice("OVER FLOW!!", new Color(1f, 0.25f, 0.2f));
+                            _hud.ShowHint("止めどきだ！");
+                        }
+
                         break;
                     case RaceEventType.FurnaceRelease:
                         if (isPlayer) _hud.ShowNotice($"解除（{e.Value:0.0}秒）", new Color(0.9f, 0.95f, 1f));
@@ -621,24 +685,38 @@ namespace NagaRace.Presentation.Race
             _resultShown = true;
             var result = _simulator.BuildResult();
             string subtitle = _gameRace != null ? $"{_gameRace.Tournament.Name}　{_simulator.Course.Name}" : $"{_simulator.Course.Name}  Seed {_seed}";
-            var lines = new List<string> { "<size=40><b>RESULT</b></size>", subtitle, "" };
+            var rows = new List<ResultRow>();
+            string playerTime = string.Empty;
+            int playerRank = 0;
             foreach (var placing in result.Placings)
             {
                 var entrant = _simulator.Racers[placing.EntrantIndex].Entrant;
-                string line = $"{placing.Rank}.  {entrant.Name}  {placing.FormatTime()}";
-                lines.Add(entrant.IsPlayer ? $"<color=#e0761a><b>{line}</b></color>" : line);
+                rows.Add(new ResultRow
+                {
+                    Rank = placing.Rank, Name = entrant.Name, Time = placing.FormatTime(), Icon = LookOf(placing.EntrantIndex)?.Icon,
+                    Color = RacerColor(placing.EntrantIndex), IsPlayer = entrant.IsPlayer,
+                });
+                if (entrant.IsPlayer)
+                {
+                    playerTime = placing.FormatTime();
+                    playerRank = placing.Rank;
+                }
             }
 
+            var buttons = new List<ResultButton>();
             if (_gameRace != null)
             {
-                lines.Add("");
-                lines.Add("<size=26>Space / ボタンでホームへ</size>");
-                _hud.ShowResult(lines, "ホームへ", CompleteGameRace);
+                buttons.Add(new ResultButton { Label = "ホームへ", Color = new Color(1f, 0.6f, 0.15f), OnClick = CompleteGameRace });
             }
             else
             {
-                _hud.ShowResult(lines);
+                buttons.Add(new ResultButton { Label = "もういちど", Color = new Color(0.2f, 0.6f, 0.95f), OnClick = StartRace });
+                buttons.Add(new ResultButton { Label = "次のSeed", Color = new Color(0.2f, 0.6f, 0.95f), OnClick = () => { _seed++; StartRace(); } });
             }
+
+            var me = _simulator.Racers[_playerIndex];
+            _cameraController.Mode = RaceCameraMode.Result;
+            _hud.ShowRaceResult(subtitle, playerRank > 0 ? playerRank : me.Rank, me.Entrant.Name, playerTime, rows, buttons);
         }
 
         /// <summary>レース結果を個体へ反映して保存し、Main シーンへ戻る。</summary>

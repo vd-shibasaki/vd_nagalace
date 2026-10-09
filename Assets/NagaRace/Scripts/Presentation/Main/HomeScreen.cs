@@ -68,7 +68,7 @@ namespace NagaRace.Presentation.Main
             {
                 return new GuidedAction
                 {
-                    Title = $"{c.Name} は疲れています（疲労 {c.Fatigue}）",
+                    Title = $"{c.Name} は疲れています",
                     Description = "疲れていると育成の伸びが落ち、ケガもしやすくなります。今日は休ませましょう。",
                     ButtonLabel = "休養する（1日進む）",
                     Run = () => ui.Get<HomeScreen>().Rest(),
@@ -79,8 +79,8 @@ namespace NagaRace.Presentation.Main
             {
                 return new GuidedAction
                 {
-                    Title = $"耐久が減っています（{c.Durability}/{c.MaxDurability}）",
-                    Description = "耐久が低いままレースに出ると、事故やロストの危険が上がります。休養で回復しましょう。",
+                    Title = $"{c.Name} は傷んでいます",
+                    Description = "傷んだままレースに出ると、事故やロストの危険が上がります。休養で回復しましょう。",
                     ButtonLabel = "休養する（1日進む）",
                     Run = () => ui.Get<HomeScreen>().Rest(),
                 };
@@ -132,6 +132,7 @@ namespace NagaRace.Presentation.Main
         private Text _date;
         private Image _statusCard;
         private Image _statusIcon;
+        private RawImage _statusFace;
         private RectTransform _week;
         private Text _actionTitle;
         private Text _actionDescription;
@@ -167,7 +168,9 @@ namespace NagaRace.Presentation.Main
             var status = UiKit.CardBox("Status", left);
             _statusCard = status.GetComponent<Image>();
             var statusHead = UiKit.HStack("Head", status, 18, 120);
-            _statusIcon = UiKit.LeafIcon(statusHead, null, 118);
+            _statusIcon = UiKit.LeafIcon(statusHead, null, 104);
+            // 調子・疲れ・傷みは数値で出さず、顔の表情で見せる（Q-10, Q-22）
+            _statusFace = UiKit.FacePortrait(statusHead, 78);
             _character = UiKit.Label(statusHead, string.Empty, 29, UiKit.TextColor, TextAnchor.MiddleLeft);
             _characterDetail = UiKit.Label(status, string.Empty, 28);
             var summaryCard = UiKit.CardBox("Summary", left, UiKit.Card, 14);
@@ -226,13 +229,12 @@ namespace NagaRace.Presentation.Main
                 int left = c.Growth.DaysLeftInPhase(c.AgeDays(Services.Session.Day));
                 // キャラごとに UI の色を変える（愛着のため）
                 _statusCard.color = UiKit.SpeciesTint(c.SpeciesId, 0.16f);
-                _statusIcon.color = UiKit.SpeciesColor(c.SpeciesId);
+                UiKit.ApplyCharacterIcon(_statusIcon, c.SpeciesId, c.Id);
+                UiKit.SetFace(_statusFace, c.SpeciesId, c.Id, (int)MoodFace(c));
                 _character.text =
                     $"<size=54><b>{c.Name}</b></size>\n{SpeciesName(c.SpeciesId)} / {c.Generation}世代　{GrowthProfile.Label(phase)}期{(left > 0 ? $"（あと{left}日）" : string.Empty)}";
                 _characterDetail.text =
-                    $"調子 <b>{ConditionLabel(c.Condition)}</b>\n" +
-                    $"疲労 {Bar(c.Fatigue, 100, true)} {c.Fatigue}\n" +
-                    $"耐久 {Bar(c.Durability, c.MaxDurability, false)} {c.Durability}/{c.MaxDurability}\n" +
+                    $"様子 <b>{EntryScreen.WoundLabel(c.Durability, c.MaxDurability)}</b>　疲れ <b>{ResultScreen.FatigueLabel(c.Fatigue)}</b>\n" +
                     $"流速 <b>{UiKit.Rank(c.Stats.FlowSpeed, b)}</b>  加速 <b>{UiKit.Rank(c.Stats.Acceleration, b)}</b>  浮力 <b>{UiKit.Rank(c.Stats.Buoyancy, b)}</b>\n" +
                     $"安定 <b>{UiKit.Rank(c.Stats.Stability, b)}</b>  頑丈 <b>{UiKit.Rank(c.Stats.Toughness, b)}</b>  判断 <b>{UiKit.Rank(c.Stats.Judgement, b)}</b>";
             }
@@ -249,6 +251,17 @@ namespace NagaRace.Presentation.Main
             Tutorial.ShowOnce(Ui, "home");
         }
 
+        /// <summary>
+        /// ホームでの顔（一番気になる様子を表情に出す: 傷みが重い → ボロボロ、疲れ → ぐったり、それ以外は調子）。
+        /// </summary>
+        public static NagaRace.Presentation.Characters.FaceExpression MoodFace(CharacterState c)
+        {
+            double wound = c.Durability / (double)System.Math.Max(1, c.MaxDurability);
+            if (wound < 0.2) return NagaRace.Presentation.Characters.FaceExpression.Battered;
+            if (c.Fatigue >= 55 || wound < 0.4) return NagaRace.Presentation.Characters.FaceExpression.Tired;
+            return EntryScreen.ConditionFace(c.Condition);
+        }
+
         /// <summary>休養（1日進む）。</summary>
         public void Rest()
         {
@@ -257,7 +270,7 @@ namespace NagaRace.Presentation.Main
             var result = Services.Training.Execute(Services.Session, c.Id, "rest");
             Services.SaveNow();
             Services.Log("training_choice", ("training", "rest"), ("character", c.Id), ("fatigueBefore", result.FatigueBefore));
-            Ui.Toast($"{c.Name} はゆっくり休んだ　疲労 {result.FatigueBefore}→{result.FatigueAfter}　耐久 {result.DurabilityBefore}→{result.DurabilityAfter}");
+            Ui.Toast($"{c.Name} はゆっくり休んだ　疲れ {ResultScreen.FatigueLabel(result.FatigueBefore)}→{ResultScreen.FatigueLabel(result.FatigueAfter)}");
             Ui.RefreshHeader();
             OnShow();
         }
@@ -276,7 +289,7 @@ namespace NagaRace.Presentation.Main
                     Services.SaveNow();
                     OnShow();
                 }, isSelected ? UiKit.SpeciesColor(c.SpeciesId) : UiKit.Muted, 230, 72, 28);
-                var icon = UiKit.LeafIcon(tab.transform, c.SpeciesId, 46);
+                var icon = UiKit.LeafIcon(tab.transform, c.SpeciesId, 46, c.Id);
                 icon.GetComponent<LayoutElement>().ignoreLayout = true;
                 icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = new Vector2(0, 0.5f);
                 icon.rectTransform.anchoredPosition = new Vector2(34, 0);

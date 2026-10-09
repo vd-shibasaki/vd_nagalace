@@ -1,37 +1,43 @@
 using System;
+using System.Collections.Generic;
 using NagaRace.Domain.Race;
+using NagaRace.Presentation.App;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace NagaRace.Presentation.Race
 {
     /// <summary>
-    /// 炉の予算ゲージ（葉脈の光）・葉脈炉ボタン（脈）・OVER FLOW 表示（03 §7 下部【Q-15】）。
+    /// 葉脈炉ボタン（左下の丸いボタン。脈打つ）と、炉の予算ゲージ「葉脈の光」（区切り付き）・OVER FLOW 表示（03 §7 下部【Q-15】）。
     /// H-02: 炉の状態は色と短い文字だけで 0.5 秒以内に判別できるようにする。
     /// 演出は画面中央を塞がない（03 §7「葉脈炉起動」）。
     /// </summary>
     public sealed class FurnaceHud : MonoBehaviour
     {
-        private static readonly Color GaugeColor = new Color(0.3f, 0.75f, 0.4f);
-        private static readonly Color ReadyColor = new Color(0.25f, 0.68f, 0.35f);
-        private static readonly Color DisabledColor = new Color(0.62f, 0.67f, 0.65f);
-        private static readonly Color Dark = new Color(0.18f, 0.24f, 0.21f);
-        private static readonly Color IgnitionColor = new Color(1f, 0.85f, 0.25f);
-        private static readonly Color SafeColor = new Color(1f, 0.6f, 0.15f);
-        private static readonly Color RiskColor = new Color(0.95f, 0.15f, 0.12f);
-        private static readonly Color CooldownColor = new Color(0.45f, 0.6f, 0.55f);
-        private static readonly Color BrokenColor = new Color(0.35f, 0.12f, 0.1f);
+        private const int Segments = 5;
+        private static readonly Color ReadyColor = new Color(0.93f, 0.3f, 0.16f);
+        private static readonly Color DisabledColor = new Color(0.55f, 0.58f, 0.6f);
+        private static readonly Color IgnitionColor = new Color(1f, 0.78f, 0.2f);
+        private static readonly Color SafeColor = new Color(1f, 0.58f, 0.12f);
+        private static readonly Color RiskColor = new Color(0.95f, 0.12f, 0.1f);
+        private static readonly Color CooldownColor = new Color(0.36f, 0.55f, 0.66f);
+        private static readonly Color BrokenColor = new Color(0.32f, 0.12f, 0.1f);
+        private static readonly Color Glass = new Color(0.04f, 0.1f, 0.13f, 0.55f);
 
-        private Image _durabilityFill;
-        private Text _durabilityText;
-        private Image _gaugeFill;
-        private Text _gaugeText;
+        private RectTransform _buttonRoot;
+        /// <summary>脈打つ部分（丸と炎）。文字の帯は拡大縮小しない（にじまないように）。</summary>
+        private RectTransform _pulse;
         private Image _buttonImage;
+        private Image _glow;
+        private Image _cooldownFill;
+        private Image _flame;
         private Text _buttonText;
         private Text _countdownText;
         private Text _overflowText;
         private Text _autoBadge;
-        private float _gaugeWidth;
+        private Text _gaugeLabel;
+        private readonly List<Image> _segmentFills = new List<Image>();
+        private float _cooldownMax;
 
         public event Action FurnacePressed;
 
@@ -41,32 +47,72 @@ namespace NagaRace.Presentation.Race
 
         public void Build(Transform safeRoot, Font font)
         {
-            var bottom = new Vector2(0.5f, 0f);
+            var corner = Vector2.zero;
+            var center = new Vector2(0.5f, 0.5f);
 
-            // 炉の予算（葉脈の光）。秒数は出さず、光の量で見せる（03 §7【Q-15】）
-            _gaugeWidth = 520f;
-            var gaugeBack = UiFactory.Panel("LeafGauge", safeRoot, bottom, bottom, new Vector2(-150f, 40f), new Vector2(_gaugeWidth, 30f), new Color(1f, 1f, 1f, 0.9f));
-            gaugeBack.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0.15f, 0.05f, 0.25f);
-            _gaugeFill = UiFactory.Panel("Fill", gaugeBack.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(0f, 30f), GaugeColor);
-            _gaugeText = UiFactory.Label("LeafLabel", gaugeBack.transform, font, 26, TextAnchor.MiddleLeft, new Vector2(0f, 1f), new Vector2(0f, 0f), new Vector2(0f, 4f), new Vector2(300f, 34f), Color.white);
+            // ---- 葉脈炉ボタン ----
+            _buttonRoot = UiFactory.Rect("FurnaceButton", safeRoot, corner, corner, new Vector2(40f, 40f), new Vector2(190f, 190f));
+            _pulse = UiFactory.Rect("Pulse", _buttonRoot, center, center, Vector2.zero, new Vector2(190f, 190f));
+            _glow = Circle("Glow", _pulse, 290f, new Color(1f, 0.6f, 0.2f, 0.5f), UiSprites.SoftCircle);
+            Circle("Frame", _pulse, 190f, new Color(0.45f, 0.14f, 0.06f), UiSprites.Circle);
+            Circle("Rim", _pulse, 186f, new Color(1f, 0.8f, 0.32f), UiSprites.Ring);
+            _buttonImage = Circle("Face", _pulse, 152f, DisabledColor, UiSprites.Circle);
+            _buttonImage.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 1f, 1f), new Color(0.72f, 0.72f, 0.72f));
+            _cooldownFill = Circle("Cooldown", _pulse, 152f, new Color(0f, 0.08f, 0.15f, 0.55f), UiSprites.Circle);
+            _cooldownFill.type = Image.Type.Filled;
+            _cooldownFill.fillMethod = Image.FillMethod.Radial360;
+            _cooldownFill.fillOrigin = (int)Image.Origin360.Top;
+            _cooldownFill.fillClockwise = false;
+            _cooldownFill.fillAmount = 0f;
+            _flame = Circle("Flame", _pulse, 100f, Color.white, UiSprites.Flame);
+            _flame.rectTransform.anchoredPosition = new Vector2(0f, 16f);
+            _flame.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 0.95f, 0.55f), new Color(1f, 0.55f, 0.1f));
 
-            // 耐久（03 §7 下部）
-            var durabilityBack = UiFactory.Panel("Durability", safeRoot, bottom, bottom, new Vector2(-150f, 8f), new Vector2(_gaugeWidth, 14f), new Color(1f, 1f, 1f, 0.9f));
-            _durabilityFill = UiFactory.Panel("Fill", durabilityBack.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(_gaugeWidth, 14f), new Color(0.95f, 0.4f, 0.4f));
-            _durabilityText = UiFactory.Label("DurabilityLabel", durabilityBack.transform, font, 18, TextAnchor.MiddleLeft, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(6f, 0f), new Vector2(200f, 20f), Dark);
+            var ribbon = UiFactory.Panel("Ribbon", _buttonRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 26f), new Vector2(150f, 46f), new Color(0.55f, 0.08f, 0.06f));
+            ribbon.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.8f, 0.32f);
+            _buttonText = UiFactory.Label("Label", ribbon.transform, font, 30, TextAnchor.MiddleCenter, center, center, new Vector2(0f, 1f), new Vector2(150f, 46f), Color.white);
+            UnityEngine.Object.Destroy(_buttonText.GetComponent<Outline>());
 
-            // 葉脈炉ボタン（タップ / クリック）
-            _buttonImage = UiFactory.Panel("FurnaceButton", safeRoot, bottom, bottom, new Vector2(240f, 24f), new Vector2(240f, 110f), DisabledColor);
-            _buttonImage.raycastTarget = true;
-            var button = _buttonImage.gameObject.AddComponent<Button>();
+            var key = Circle("Key", _buttonRoot, 54f, new Color(0.08f, 0.1f, 0.12f, 0.9f), UiSprites.Circle);
+            key.rectTransform.anchoredPosition = new Vector2(-82f, -10f);
+            UiFactory.Label("KeyLabel", key.transform, font, 15, TextAnchor.MiddleCenter, center, center, Vector2.zero, new Vector2(54f, 54f), Color.white).text = "<b>Space</b>";
+
+            _autoBadge = UiFactory.Label("Auto", _buttonRoot, font, 22, TextAnchor.LowerCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(220f, 30f), Color.white);
+
+            var image = _buttonRoot.gameObject.AddComponent<Image>();
+            image.color = Color.clear;
+            image.raycastTarget = true;
+            var button = _buttonRoot.gameObject.AddComponent<Button>();
             button.transition = Selectable.Transition.None;
             button.onClick.AddListener(() => FurnacePressed?.Invoke());
-            _buttonText = UiFactory.Label("Label", _buttonImage.transform, font, 34, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(230f, 100f), Color.white);
-            _autoBadge = UiFactory.Label("Auto", _buttonImage.transform, font, 20, TextAnchor.LowerCenter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(230f, 26f), new Color(1f, 1f, 1f, 0.85f));
 
-            // 臨界カウント（ボタンの上）
-            _countdownText = UiFactory.Label("Countdown", safeRoot, font, 42, TextAnchor.LowerCenter, bottom, bottom, new Vector2(240f, 140f), new Vector2(360f, 60f), Color.white);
-            _overflowText = UiFactory.Label("Overflow", safeRoot, font, 48, TextAnchor.LowerCenter, bottom, bottom, new Vector2(240f, 196f), new Vector2(420f, 60f), RiskColor);
+            // ---- 葉脈の光（炉の予算）。秒数は出さず、光の区切りで見せる（03 §7【Q-15】） ----
+            var gauge = UiFactory.Panel("LeafGauge", safeRoot, corner, corner, new Vector2(246f, 52f), new Vector2(436f, 72f), Glass);
+            _gaugeLabel = UiFactory.Label("LeafLabel", gauge.transform, font, 28, TextAnchor.LowerLeft, new Vector2(0f, 1f), new Vector2(0f, 0f), new Vector2(8f, 4f), new Vector2(320f, 38f), Color.white);
+            var leaf = UiFactory.Rect("LeafIcon", gauge.transform, new Vector2(0f, 0.5f), center, new Vector2(40f, 0f), new Vector2(58f, 58f)).gameObject.AddComponent<Image>();
+            leaf.sprite = UiSprites.Leaf;
+            leaf.color = new Color(0.4f, 0.85f, 0.35f);
+            leaf.raycastTarget = false;
+            leaf.transform.localRotation = Quaternion.Euler(0f, 0f, -35f);
+            for (int i = 0; i < Segments; i++)
+            {
+                float x = 80f + i * 68f;
+                var back = UiFactory.Panel($"Seg{i}", gauge.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(x, 0f), new Vector2(60f, 34f), new Color(1f, 1f, 1f, 0.16f));
+                var fill = UiFactory.Rect("Fill", back.transform, center, center, Vector2.zero, new Vector2(60f, 34f)).gameObject.AddComponent<Image>();
+                fill.sprite = UiSprites.RoundedSmall;
+                fill.type = Image.Type.Filled;
+                fill.fillMethod = Image.FillMethod.Horizontal;
+                fill.raycastTarget = false;
+                fill.color = SegmentColor(i, false);
+                _segmentFills.Add(fill);
+            }
+
+            // 予算の残り・OVER FLOW（ゲージの上）
+            _countdownText = UiFactory.Label("Countdown", safeRoot, font, 42, TextAnchor.LowerLeft, corner, corner, new Vector2(252f, 166f), new Vector2(420f, 60f), Color.white);
+            _overflowText = UiFactory.Label("Overflow", safeRoot, font, 54, TextAnchor.LowerLeft, corner, corner, new Vector2(252f, 214f), new Vector2(460f, 64f), RiskColor);
+            var outline = _overflowText.gameObject.AddComponent<Outline>();
+            outline.effectColor = Color.white;
+            outline.effectDistance = new Vector2(2.5f, -2.5f);
             _overflowText.text = "<b>OVER FLOW</b>";
         }
 
@@ -74,53 +120,104 @@ namespace NagaRace.Presentation.Race
         public void Refresh(RacerState racer, bool canActivate, bool pulsePeak)
         {
             float ratio = racer.FurnaceBudgetSeconds > 0 ? Mathf.Clamp01((float)(racer.BudgetRemainingSeconds / racer.FurnaceBudgetSeconds)) : 0f;
-            _gaugeFill.rectTransform.sizeDelta = new Vector2(_gaugeWidth * ratio, 30f);
-            _gaugeFill.color = racer.IsHotStart ? new Color(0.95f, 0.45f, 0.25f) : GaugeColor;
-            _gaugeText.text = racer.IsHotStart ? "葉脈の光 <b>（熱い）</b>" : "葉脈の光";
-            float durabilityRatio = Mathf.Clamp01((float)(racer.CurrentDurability / racer.Entrant.MaxDurability));
-            _durabilityFill.rectTransform.sizeDelta = new Vector2(_gaugeWidth * durabilityRatio, 14f);
-            _durabilityFill.color = durabilityRatio < 0.2f ? new Color(1f, 0.15f, 0.1f) : (durabilityRatio < 0.4f ? new Color(1f, 0.6f, 0.2f) : new Color(0.95f, 0.45f, 0.45f));
-            _durabilityText.text = $"耐久 {racer.CurrentDurability:0}/{racer.Entrant.MaxDurability}";
-            _autoBadge.text = racer.AutoControl ? "おまかせ中" : string.Empty;
+            for (int i = 0; i < _segmentFills.Count; i++)
+            {
+                _segmentFills[i].fillAmount = Mathf.Clamp01(ratio * Segments - i);
+                _segmentFills[i].color = SegmentColor(i, racer.IsHotStart);
+            }
+
+            _gaugeLabel.text = racer.IsHotStart ? "<b>葉脈の光</b> <size=22>（熱い）</size>" : "<b>葉脈の光</b>";
+            _autoBadge.text = racer.AutoControl ? "<b>おまかせ中</b>" : string.Empty;
 
             bool flash = Mathf.Repeat(Time.unscaledTime * 6f, 1f) < 0.5f;
             _overflowText.gameObject.SetActive(racer.FurnacePhase == FurnacePhase.ActiveRisk && flash);
             _countdownText.text = string.Empty;
 
+            // 脈: 押せるときはゆっくり膨らみ、頂点（ぴったり始動）で強く光る
+            float beat = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * Mathf.PI * 2f);
+            float glow = 0f;
+            float scale = 1f;
+            bool cooling = racer.FurnacePhase == FurnacePhase.Cooldown;
+            if (cooling) _cooldownMax = Mathf.Max(_cooldownMax, (float)racer.FurnaceCooldownRemaining);
+            else _cooldownMax = 0f;
+            _cooldownFill.fillAmount = cooling && _cooldownMax > 0f ? Mathf.Clamp01((float)racer.FurnaceCooldownRemaining / _cooldownMax) : 0f;
+
             switch (racer.FurnacePhase)
             {
                 case FurnacePhase.Ready:
                     if (!canActivate) SetButton("待機", DisabledColor);
-                    else if (racer.BudgetRemainingSeconds <= 0) SetButton("始動\n<size=22>光なし</size>", RiskColor * 0.8f);
-                    else SetButton("葉脈炉\n<b>始動</b>", pulsePeak ? Color.Lerp(ReadyColor, Color.white, 0.45f) : ReadyColor);
+                    else if (racer.BudgetRemainingSeconds <= 0)
+                    {
+                        SetButton("始動 <size=18>光なし</size>", RiskColor * 0.8f);
+                        glow = 0.25f;
+                    }
+                    else
+                    {
+                        SetButton("始動", pulsePeak ? Color.Lerp(ReadyColor, Color.white, 0.4f) : ReadyColor);
+                        glow = pulsePeak ? 1f : 0.25f + 0.35f * beat;
+                        scale = pulsePeak ? 1.08f : 1f + 0.03f * beat;
+                    }
+
                     break;
                 case FurnacePhase.Ignition:
                     SetButton("点火…", IgnitionColor);
+                    glow = 0.8f;
                     break;
                 case FurnacePhase.ActiveSafe:
-                    SetButton("<b>解除</b>", SafeColor);
+                    SetButton("解除", SafeColor);
+                    glow = 0.7f + 0.2f * beat;
                     if (racer.PerfectIgnition && racer.FurnaceActiveSeconds < 0.6)
                     {
                         _countdownText.text = "<b>ぴったり！</b>";
                         _countdownText.color = new Color(1f, 0.95f, 0.5f);
                     }
+
                     break;
                 case FurnacePhase.ActiveRisk:
-                    SetButton("<b>解除！</b>", flash ? RiskColor : RiskColor * 0.7f);
+                    SetButton("解除！", flash ? RiskColor : RiskColor * 0.7f);
+                    glow = flash ? 1f : 0.6f;
+                    scale = flash ? 1.06f : 1f;
                     break;
                 case FurnacePhase.Cooldown:
-                    SetButton($"冷却\n{racer.FurnaceCooldownRemaining:0.0}秒", CooldownColor);
+                    SetButton($"冷却 {racer.FurnaceCooldownRemaining:0.0}", CooldownColor);
                     break;
                 case FurnacePhase.Broken:
                     SetButton("故障", BrokenColor);
                     break;
             }
+
+            var glowColor = racer.FurnacePhase == FurnacePhase.ActiveRisk ? new Color(1f, 0.2f, 0.1f) : new Color(1f, 0.7f, 0.25f);
+            glowColor.a = glow * 0.75f;
+            _glow.color = glowColor;
+            _flame.color = racer.FurnacePhase == FurnacePhase.Cooldown || racer.FurnacePhase == FurnacePhase.Broken || !canActivate && racer.FurnacePhase == FurnacePhase.Ready
+                ? new Color(0.75f, 0.75f, 0.75f, 0.7f)
+                : Color.white;
+            _pulse.localScale = Vector3.one * scale;
         }
 
         private void SetButton(string label, Color color)
         {
             _buttonText.text = label;
             _buttonImage.color = color;
+        }
+
+        /// <summary>区切りの色（左の緑 → 右の水色。熱いスタートはオレンジ）。</summary>
+        private static Color SegmentColor(int index, bool hot)
+        {
+            float t = index / (float)(Segments - 1);
+            return hot
+                ? Color.Lerp(new Color(1f, 0.75f, 0.25f), new Color(1f, 0.4f, 0.2f), t)
+                : Color.Lerp(new Color(0.4f, 0.88f, 0.35f), new Color(0.3f, 0.8f, 0.98f), t);
+        }
+
+        private static Image Circle(string name, Transform parent, float size, Color color, Sprite sprite)
+        {
+            var center = new Vector2(0.5f, 0.5f);
+            var image = UiFactory.Rect(name, parent, center, center, Vector2.zero, new Vector2(size, size)).gameObject.AddComponent<Image>();
+            image.sprite = sprite;
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
         }
     }
 }

@@ -62,6 +62,9 @@ namespace NagaRace.Presentation.App
         /// <summary>UI の文字に使うフォント（Bootstrap が設定する）。</summary>
         public static Font Font { get; set; }
 
+        /// <summary>種族ごとの見た目（顔アイコン）。AppBootstrap が設定する。null なら仮の葉っぱアイコン。</summary>
+        public static NagaRace.Presentation.Characters.CharacterVisualCatalog Characters { get; set; }
+
         public static (Canvas canvas, RectTransform safeRoot) CreateCanvas(string name, int sortingOrder, Transform parent = null)
         {
             var go = new GameObject(name, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -187,6 +190,48 @@ namespace NagaRace.Presentation.App
             return button;
         }
 
+        /// <summary>
+        /// ここ一番の大きな黄色いボタン（レーススタートなど。art_reference のレース前画面）。上から下へ明るい黄→オレンジ、濃い茶色の文字。
+        /// </summary>
+        public static Button StartButton(Transform parent, string label, Action onClick, float width = 440, float height = 100)
+        {
+            var image = Panel($"Button {label}", parent, Color.white);
+            image.raycastTarget = true;
+            image.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 0.93f, 0.4f), new Color(1f, 0.68f, 0.12f));
+            var outline = image.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.62f, 0.32f, 0.05f, 0.9f);
+            outline.effectDistance = new Vector2(2.5f, -2.5f);
+            AddShadow(image.gameObject, 7f, 0.3f);
+            var button = image.gameObject.AddComponent<Button>();
+            if (onClick != null) button.onClick.AddListener(() => onClick());
+            image.gameObject.AddComponent<TapTag>().Kind = TapKind.Decide;
+            var layout = image.gameObject.AddComponent<LayoutElement>();
+            layout.preferredWidth = width;
+            layout.preferredHeight = height;
+            layout.minHeight = height;
+            var text = Text("Text", image.transform, $"<b>{label}</b>", 42, TextAnchor.MiddleCenter, new Color(0.38f, 0.2f, 0.04f));
+            Stretch(text.rectTransform, 8, 4, 8, 4);
+            return button;
+        }
+
+        /// <summary>小さなタグ（角丸の色付き札。コースの特徴など）。</summary>
+        public static Image Tag(Transform parent, string text, Color color, int fontSize = 22)
+        {
+            var image = Panel($"Tag {text}", parent, color);
+            var fitter = image.gameObject.AddComponent<HorizontalLayoutGroup>();
+            fitter.padding = new RectOffset(16, 16, 4, 4);
+            fitter.childControlWidth = true;
+            fitter.childControlHeight = true;
+            image.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var t = Text("Text", image.transform, $"<b>{text}</b>", fontSize, TextAnchor.MiddleCenter, Color.white);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            // 横並びの中で間延びしないよう、文字の幅だけを取る
+            var element = image.gameObject.AddComponent<LayoutElement>();
+            element.flexibleWidth = 0;
+            element.preferredWidth = t.preferredWidth + 32;
+            return image;
+        }
+
         /// <summary>ボタンの見た目を決定 / 白に切り替える（状態で色が変わるボタン用）。</summary>
         public static void SetButtonColor(Button button, Color color)
         {
@@ -275,14 +320,13 @@ namespace NagaRace.Presentation.App
             return image.rectTransform;
         }
 
-        /// <summary>顔つきの葉っぱアイコン（ちびキャラの代わり）。系統の色に染める。</summary>
-        public static Image LeafIcon(Transform parent, string speciesId, float size)
+        /// <summary>キャラの顔アイコン（見た目のカタログがあれば種族の全身アイコン、なければ系統色の葉っぱ）。</summary>
+        public static Image LeafIcon(Transform parent, string speciesId, float size, string characterId = null)
         {
             var rect = Rect("LeafIcon", parent);
             rect.sizeDelta = new Vector2(size, size);
             var image = rect.gameObject.AddComponent<Image>();
-            image.sprite = UiSprites.LeafFace;
-            image.color = SpeciesColor(speciesId);
+            ApplyCharacterIcon(image, speciesId, characterId);
             image.preserveAspect = true;
             image.raycastTarget = false;
             var element = rect.gameObject.AddComponent<LayoutElement>();
@@ -290,6 +334,63 @@ namespace NagaRace.Presentation.App
             element.preferredHeight = size;
             element.minWidth = size;
             return image;
+        }
+
+        /// <summary>
+        /// キャラの顔（地の色の丸＋表情テクスチャの1マス）。調子・疲れなど数値で出さないものを表情で見せる（02 §8.1, Q-22）。
+        /// 戻り値の RawImage に SetFace で表情を入れる。
+        /// </summary>
+        public static RawImage FacePortrait(Transform parent, float size)
+        {
+            // 横並びの中で高さを引き伸ばされても丸のままにするため、入れ物と丸を分ける
+            var holder = Rect("FacePortrait", parent);
+            var element = holder.gameObject.AddComponent<LayoutElement>();
+            element.preferredWidth = size;
+            element.minWidth = size;
+            element.preferredHeight = size;
+            var back = Rect("Back", holder);
+            back.anchorMin = back.anchorMax = new Vector2(0.5f, 0.5f);
+            back.sizeDelta = new Vector2(size, size);
+            var circle = back.gameObject.AddComponent<Image>();
+            circle.sprite = UiSprites.Circle;
+            circle.raycastTarget = false;
+            var faceRect = Rect("Face", back);
+            faceRect.anchorMin = faceRect.anchorMax = new Vector2(0.5f, 0.5f);
+            faceRect.sizeDelta = new Vector2(size * 1.08f, size * 1.08f);
+            faceRect.anchoredPosition = new Vector2(0f, size * 0.04f);
+            var face = faceRect.gameObject.AddComponent<RawImage>();
+            face.raycastTarget = false;
+            return face;
+        }
+
+        /// <summary>顔の表情を入れる（cell は表情テクスチャのマス番号。FaceExpression の値）。見た目がなければ非表示。</summary>
+        public static void SetFace(RawImage face, string speciesId, string characterId, int cell)
+        {
+            var look = speciesId != null && Characters != null ? Characters.Find(speciesId, characterId) : null;
+            var back = face.transform.parent.GetComponent<Image>();
+            bool visible = look != null && look.Face != null && look.SpeciesId == speciesId;
+            face.enabled = visible;
+            back.enabled = visible;
+            if (!visible) return;
+            back.color = look.Skin;
+            face.texture = look.Face;
+            face.uvRect = new Rect((cell % 4) / 4f, (3 - cell / 4) / 4f, 0.25f, 0.25f);
+        }
+
+        /// <summary>アイコンの絵をキャラに合わせる（speciesId が null なら系統なしの葉っぱ）。</summary>
+        public static void ApplyCharacterIcon(Image image, string speciesId, string characterId = null)
+        {
+            var look = speciesId != null && Characters != null ? Characters.Find(speciesId, characterId) : null;
+            if (look != null && look.Icon != null && look.SpeciesId == speciesId)
+            {
+                image.sprite = look.Icon;
+                image.color = Color.white;
+            }
+            else
+            {
+                image.sprite = UiSprites.LeafFace;
+                image.color = SpeciesColor(speciesId);
+            }
         }
 
         /// <summary>系統ごとの色（キャラごとに UI の色を変える）。</summary>

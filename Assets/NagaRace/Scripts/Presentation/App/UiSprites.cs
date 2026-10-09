@@ -31,6 +31,31 @@ namespace NagaRace.Presentation.App
 
         public static Sprite Star => _star ?? (_star = CreateShape(64, StarAlpha));
 
+        private static Sprite _flame;
+        private static Sprite _clock;
+        private static Sprite _ring;
+        private static Sprite _softCircle;
+
+        /// <summary>炎（葉脈炉ボタン）。下が丸く、上が3つにゆらぐ。</summary>
+        public static Sprite Flame => _flame ?? (_flame = CreateShape(96, FlameAlpha));
+
+        /// <summary>時計（レースタイム）。</summary>
+        public static Sprite Clock => _clock ?? (_clock = CreateShape(64, ClockAlpha));
+
+        /// <summary>輪（ボタンの縁・自キャラの印）。</summary>
+        public static Sprite Ring => _ring ?? (_ring = CreateShape(96, (x, y) =>
+        {
+            float d = Mathf.Sqrt((x - 0.5f) * (x - 0.5f) + (y - 0.5f) * (y - 0.5f));
+            return d <= 0.49f && d >= 0.40f ? 1f : 0f;
+        }));
+
+        /// <summary>ふんわりした光の円（中心ほど濃い）。</summary>
+        public static Sprite SoftCircle => _softCircle ?? (_softCircle = CreateShape(64, (x, y) =>
+        {
+            float d = Mathf.Sqrt((x - 0.5f) * (x - 0.5f) + (y - 0.5f) * (y - 0.5f)) * 2f;
+            return Mathf.Clamp01(1f - d) * Mathf.Clamp01(1f - d);
+        }));
+
         private static Sprite CreateRounded(int size, int radius)
         {
             var texture = NewTexture(size);
@@ -123,6 +148,39 @@ namespace NagaRace.Presentation.App
             // 下は丸く、上ほど細くなる
             float width = y < 0 ? Mathf.Sqrt(Mathf.Max(0, 1 - y * y * 1.2f)) * 0.85f : (1 - y / 1.05f) * 0.85f;
             return Mathf.Abs(x) <= width && y > -0.9f && y < 1.05f ? 1f : 0f;
+        }
+
+        /// <summary>炎: 丸い根元から伸びる3つの舌（真ん中が一番高い）。</summary>
+        private static float FlameAlpha(float u, float v)
+        {
+            return Mathf.Max(Tongue(u, v, 0.5f, 0.3f, 0.26f, 0.66f, 0f),
+                Mathf.Max(Tongue(u, v, 0.33f, 0.3f, 0.17f, 0.4f, -0.12f), Tongue(u, v, 0.67f, 0.3f, 0.17f, 0.4f, 0.12f)));
+        }
+
+        /// <summary>しずくを逆さにした炎の舌。lean で先端を左右に傾ける。</summary>
+        private static float Tongue(float u, float v, float cx, float cy, float r, float height, float lean)
+        {
+            float dx = u - cx;
+            float dy = v - cy;
+            if (dy <= 0f) return dx * dx + dy * dy <= r * r ? 1f : 0f;
+            float t = dy / height;
+            if (t >= 1f) return 0f;
+            float width = r * Mathf.Pow(1f - t, 1.4f) * Mathf.Sqrt(1f - t * 0.2f);
+            float center = lean * t * t;
+            return Mathf.Abs(dx - center) <= width ? 1f : 0f;
+        }
+
+        private static float ClockAlpha(float u, float v)
+        {
+            float x = u - 0.5f;
+            float y = v - 0.5f;
+            float d = Mathf.Sqrt(x * x + y * y);
+            if (d > 0.48f) return 0f;
+            if (d > 0.38f) return 1f;
+            // 針（12時と3時）
+            if (Mathf.Abs(x) < 0.04f && y > -0.02f && y < 0.28f) return 1f;
+            if (Mathf.Abs(y) < 0.04f && x > -0.02f && x < 0.22f) return 1f;
+            return 0f;
         }
 
         private static float StarAlpha(float u, float v)

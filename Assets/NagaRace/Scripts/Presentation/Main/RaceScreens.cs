@@ -86,12 +86,22 @@ namespace NagaRace.Presentation.Main
         }
     }
 
-    /// <summary>SC-08 Race Entry。出走8体・自キャラの調子・適性・耐久・危険度・AI作戦（03 §6）。</summary>
+    /// <summary>
+    /// SC-08 Race Entry。出走8体・自キャラの調子・適性・傷み・危険度・AI作戦（03 §6）。
+    /// art_reference のレース前画面に寄せる: コースのカードとタグ・顔アイコンの出走表・大きな黄色の「レーススタート」。
+    /// </summary>
     public sealed class EntryScreen : UiScreen
     {
         private string _tournamentId;
-        private Text _info;
-        private Text _entrants;
+        private Text _title;
+        private Text _course;
+        private RectTransform _tags;
+        private Image _playerIcon;
+        private RawImage _playerFace;
+        private Text _player;
+        private Image _riskTag;
+        private Text _riskText;
+        private RectTransform _entrants;
         private Button _styleButton;
         private Button _autoButton;
         private PreparedRace _prepared;
@@ -109,32 +119,51 @@ namespace NagaRace.Presentation.Main
 
         protected override void OnBuild(RectTransform root)
         {
-            var left = UiKit.CardBox("Info", root);
+            // 左: コースのカード
+            var left = UiKit.CardBox("Info", root, null, 26, 10);
             left.anchorMin = new Vector2(0, 1);
-            left.anchorMax = new Vector2(0.55f, 1);
+            left.anchorMax = new Vector2(0.5f, 1);
             left.pivot = new Vector2(0, 1);
             left.offsetMin = new Vector2(0, left.offsetMin.y);
             left.offsetMax = new Vector2(-10, 0);
-            _info = UiKit.Label(left, string.Empty, 28);
+            _title = UiKit.Label(left, string.Empty, 46);
+            _course = UiKit.Label(left, string.Empty, 26, UiKit.SubText);
+            _tags = UiKit.HStack("Tags", left, 10, 40);
+            UiKit.Panel("Line", left, UiKit.Line, rounded: false).gameObject.AddComponent<LayoutElement>().preferredHeight = 2;
 
-            var right = UiKit.CardBox("Entrants", root);
-            right.anchorMin = new Vector2(0.55f, 1);
+            // 自キャラ（大きな顔アイコン＋様子）
+            var player = UiKit.HStack("Player", left, 18, 150);
+            _playerIcon = UiKit.LeafIcon(player, null, 140);
+            // 調子は段階名を出さず、顔の表情で見せる（03 §6）
+            _playerFace = UiKit.FacePortrait(player, 96);
+            var playerText = UiKit.VStack("PlayerText", player, 6);
+            playerText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+            _player = UiKit.Label(playerText, string.Empty, 27);
+            var riskRow = UiKit.HStack("Risk", playerText, 10, 44);
+            UiKit.Text("RiskLabel", riskRow, "<b>危険度</b>", 26).gameObject.AddComponent<LayoutElement>().preferredWidth = 100;
+            _riskTag = UiKit.Tag(riskRow, "安全", UiKit.Accent, 26);
+            _riskText = _riskTag.GetComponentInChildren<Text>();
+
+            // 右: 出走表（顔アイコンつき）
+            var right = UiKit.CardBox("Entrants", root, null, 22, 4);
+            right.anchorMin = new Vector2(0.5f, 1);
             right.anchorMax = new Vector2(1, 1);
             right.pivot = new Vector2(0, 1);
             right.offsetMin = new Vector2(10, right.offsetMin.y);
             right.offsetMax = Vector2.zero;
-            _entrants = UiKit.Label(right, string.Empty, 26);
+            UiKit.Label(right, "<b>出走表</b>", 28);
+            _entrants = UiKit.VStack("Rows", right, 2);
 
-            var buttons = UiKit.HStack("Buttons", root, 20, 84);
+            var buttons = UiKit.HStack("Buttons", root, 20, 100);
             buttons.anchorMin = new Vector2(0, 0);
             buttons.anchorMax = new Vector2(1, 0);
             buttons.pivot = new Vector2(0.5f, 0);
-            buttons.sizeDelta = new Vector2(0, 84);
+            buttons.sizeDelta = new Vector2(0, 100);
             buttons.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleRight;
-            UiKit.Button(buttons, "出走する子を変える", NextCharacter, UiKit.Muted, 320, 80, 28);
-            _styleButton = UiKit.Button(buttons, "AI作戦", NextStyle, UiKit.Card, 300, 80, 28);
-            _autoButton = UiKit.Button(buttons, "おまかせ炉", ToggleAuto, UiKit.Card, 300, 80, 28);
-            UiKit.Button(buttons, "出走！", Enter, UiKit.Accent, 320, 84, 38);
+            UiKit.Button(buttons, "出走する子を変える", NextCharacter, UiKit.Muted, 300, 80, 28);
+            _styleButton = UiKit.Button(buttons, "AI作戦", NextStyle, UiKit.Card, 280, 80, 28);
+            _autoButton = UiKit.Button(buttons, "おまかせ炉", ToggleAuto, UiKit.Card, 280, 80, 28);
+            UiKit.StartButton(buttons, "レーススタート", Enter);
         }
 
         public override void OnShow()
@@ -143,10 +172,13 @@ namespace NagaRace.Presentation.Main
             var settings = Services.Settings;
             UiKit.SetButtonLabel(_styleButton, $"AI作戦: {StyleLabel(settings.PlayerAiStyle)}");
             UiKit.SetButtonLabel(_autoButton, $"おまかせ炉: {(settings.AutoFurnace ? "ON" : "OFF")}");
+            UiKit.Clear(_tags);
+            UiKit.Clear(_entrants);
             if (c == null || _tournamentId == null)
             {
-                _info.text = "出走できる葉っぱがいません";
-                _entrants.text = string.Empty;
+                _title.text = "出走できる葉っぱがいません";
+                _course.text = string.Empty;
+                _player.text = string.Empty;
                 _prepared = null;
                 return;
             }
@@ -155,29 +187,85 @@ namespace NagaRace.Presentation.Main
             var request = _prepared.Request;
             var b = Services.Balance;
             var risk = _prepared.Risk;
-            var info = new StringBuilder();
-            info.AppendLine($"<size=40><b>{_prepared.Tournament.Name}</b></size>");
-            info.AppendLine($"{request.Course.Name}　{request.Course.Distance:0}m　天気 {WeatherForecast.WeatherLabel(request.Conditions.Weather)}　水量 {WeatherForecast.WaterLabel(request.Conditions.WaterLevel)}");
-            info.AppendLine();
-            info.AppendLine($"<b>{c.Name}</b>　{GrowthProfile.Label(c.PhaseOn(Services.Session.Day))}期　調子 {HomeScreen.ConditionLabel(c.Condition)}");
-            info.AppendLine($"耐久 {c.Durability}/{c.MaxDurability}　疲労 {c.Fatigue}");
-            info.AppendLine($"適性: 激流 {UiKit.Rank(c.Affinities[AffinityType.Rapid], b)} 渦 {UiKit.Rank(c.Affinities[AffinityType.Whirlpool], b)} 狭所 {UiKit.Rank(c.Affinities[AffinityType.Narrow], b)}");
-            info.AppendLine();
-            info.AppendLine($"<size=36>危険度 <b>{TrainingScreen.RiskLabel(risk.Level)}</b></size>");
-            info.AppendLine(risk.Reasons.Count > 0 ? string.Join(" / ", risk.Reasons) : "特に問題なし");
-            if (risk.LostPossible) info.AppendLine("<color=#d9442b>このレースではロストの可能性があります</color>");
-            _info.text = info.ToString();
+            _title.text = $"<b>{_prepared.Tournament.Name}</b>";
+            _course.text = $"{request.Course.Name}　{request.Course.Distance:0}m";
 
-            var list = new StringBuilder("<b>出走表</b>\n");
+            // コースの特徴のタグ
+            UiKit.Tag(_tags, $"天気 {WeatherForecast.WeatherLabel(request.Conditions.Weather)}", new Color(0.3f, 0.62f, 0.9f));
+            UiKit.Tag(_tags, $"水量 {WeatherForecast.WaterLabel(request.Conditions.WaterLevel)}", new Color(0.24f, 0.55f, 0.75f));
+            int prime = 0;
+            bool rapid = false, whirl = false, branch = false;
+            foreach (var s in request.Course.Segments)
+            {
+                if (s.FurnaceZone == NagaRace.Domain.Race.FurnaceZone.Prime) prime++;
+                rapid |= s.HasTag(NagaRace.Domain.Race.SegmentTags.Rapid);
+                whirl |= s.HasTag(NagaRace.Domain.Race.SegmentTags.Whirlpool);
+                branch |= s.HasTag(NagaRace.Domain.Race.SegmentTags.Shortcut);
+            }
+
+            if (prime > 0) UiKit.Tag(_tags, $"勝負所 {prime}", new Color(0.92f, 0.62f, 0.12f));
+            if (rapid) UiKit.Tag(_tags, "急流", new Color(0.35f, 0.7f, 0.9f));
+            if (whirl) UiKit.Tag(_tags, "渦", new Color(0.45f, 0.4f, 0.75f));
+            if (branch) UiKit.Tag(_tags, "近道", new Color(0.35f, 0.62f, 0.4f));
+
+            UiKit.ApplyCharacterIcon(_playerIcon, c.SpeciesId, c.Id);
+            UiKit.SetFace(_playerFace, c.SpeciesId, c.Id, (int)ConditionFace(c.Condition));
+            // 耐久・疲労は数値で出さない（Q-10, Q-22）。傷みの段階と様子の言葉で伝える
+            _player.text = $"<size=38><b>{c.Name}</b></size>\n{GrowthProfile.Label(c.PhaseOn(Services.Session.Day))}期　{WoundLabel(c.Durability, c.MaxDurability)}"
+                + $"\n適性: 激流 {UiKit.Rank(c.Affinities[AffinityType.Rapid], b)}　渦 {UiKit.Rank(c.Affinities[AffinityType.Whirlpool], b)}　狭所 {UiKit.Rank(c.Affinities[AffinityType.Narrow], b)}";
+            _riskText.text = $"<b>{TrainingScreen.RiskLabel(risk.Level)}</b>";
+            _riskTag.color = RiskColor(risk.Level);
+
             for (int i = 0; i < request.Entrants.Count; i++)
             {
                 var e = request.Entrants[i];
-                string name = e.IsPlayer ? $"<color=#e0761a><b>{e.Name}</b></color>" : e.Name;
-                list.AppendLine($"{i + 1}枠  {name}（{HomeScreen.SpeciesName(e.SpeciesId)}）流速 {UiKit.Rank(e.Stats.FlowSpeed, b)}");
+                var row = UiKit.HStack($"Entrant{i}", _entrants, 12, 56);
+                var number = UiKit.Text("Gate", row, $"<b>{i + 1}</b>", 24, TextAnchor.MiddleCenter, UiKit.SubText);
+                number.gameObject.AddComponent<LayoutElement>().preferredWidth = 34;
+                UiKit.LeafIcon(row, e.SpeciesId, 52, e.Id);
+                string name = e.IsPlayer ? $"<color=#e0761a><b>{e.Name}</b></color>" : $"<b>{e.Name}</b>";
+                var label = UiKit.Text("Name", row, $"{name}　<size=22>{HomeScreen.SpeciesName(e.SpeciesId)}</size>", 26);
+                label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+                var rank = UiKit.Text("Rank", row, $"流速 <b>{UiKit.Rank(e.Stats.FlowSpeed, b)}</b>", 24, TextAnchor.MiddleRight, UiKit.SubText);
+                rank.gameObject.AddComponent<LayoutElement>().preferredWidth = 120;
             }
 
-            _entrants.text = list.ToString();
             Tutorial.ShowOnce(Ui, "entry");
+        }
+
+        /// <summary>調子の表情（絶好調 = わくわく … 絶不調 = しょんぼり）。</summary>
+        public static NagaRace.Presentation.Characters.FaceExpression ConditionFace(Condition condition)
+        {
+            switch (condition)
+            {
+                case Condition.Excellent: return NagaRace.Presentation.Characters.FaceExpression.Excited;
+                case Condition.Good: return NagaRace.Presentation.Characters.FaceExpression.Smug;
+                case Condition.Poor: return NagaRace.Presentation.Characters.FaceExpression.Tired;
+                case Condition.Terrible: return NagaRace.Presentation.Characters.FaceExpression.Sad;
+                default: return NagaRace.Presentation.Characters.FaceExpression.Normal;
+            }
+        }
+
+        /// <summary>傷みの段階（Q-10。耐久の帯 70 / 40 / 20 / 10）。</summary>
+        public static string WoundLabel(int durability, int maxDurability)
+        {
+            double r = durability / (double)System.Math.Max(1, maxDurability);
+            if (r >= 0.7) return "元気";
+            if (r >= 0.4) return "かすり傷";
+            if (r >= 0.2) return "<color=#e07a1f>傷んでいる</color>";
+            if (r >= 0.1) return "<color=#d9442b>ぼろぼろ</color>";
+            return "<color=#a02020>限界</color>";
+        }
+
+        private static Color RiskColor(NagaRace.Domain.Race.RiskLevel level)
+        {
+            switch (level)
+            {
+                case NagaRace.Domain.Race.RiskLevel.Safe: return UiKit.Accent;
+                case NagaRace.Domain.Race.RiskLevel.Caution: return UiKit.Warning;
+                case NagaRace.Domain.Race.RiskLevel.Danger: return UiKit.Danger;
+                default: return new Color(0.55f, 0.1f, 0.12f);
+            }
         }
 
         private void NextCharacter()
@@ -236,6 +324,15 @@ namespace NagaRace.Presentation.Main
     /// <summary>SC-10 Race Result（03 §8）。ロスト時の演出は Race シーン側で済ませてから来る。</summary>
     public sealed class ResultScreen : UiScreen
     {
+        /// <summary>疲れの様子（Q-22: 数値は出さない）。</summary>
+        public static string FatigueLabel(int fatigue)
+        {
+            if (fatigue < 30) return "元気";
+            if (fatigue < 55) return "少し疲れた";
+            if (fatigue < 75) return "<color=#e07a1f>疲れている</color>";
+            return "<color=#d9442b>くたくた</color>";
+        }
+
         private Text _text;
         private Text _next;
 
@@ -280,8 +377,10 @@ namespace NagaRace.Presentation.Main
             if (o.Won) text.AppendLine("<color=#e0761a><b>優勝！</b></color>");
             if (o.Promoted) text.AppendLine("<color=#e0761a>上の大会に出られるようになった！</color>");
             text.AppendLine();
-            text.AppendLine($"耐久 {a.DurabilityBefore} → {a.DurabilityAfter}" + (a.Injured ? $"　<color=#d9442b>大怪我（最大耐久 {a.MaxDurabilityBefore} → {a.MaxDurabilityAfter}）</color>" : string.Empty));
-            text.AppendLine($"疲労 {a.FatigueBefore} → {a.FatigueAfter}");
+            // 耐久・疲労は数値で出さない（Q-10, Q-22）。傷みの段階と様子の言葉で伝える
+            text.AppendLine($"葉っぱの様子 {EntryScreen.WoundLabel(a.DurabilityBefore, a.MaxDurabilityBefore)} → {EntryScreen.WoundLabel(a.DurabilityAfter, a.MaxDurabilityAfter)}"
+                + (a.Injured ? "　<color=#d9442b>大怪我（傷が残った）</color>" : string.Empty));
+            text.AppendLine($"疲れ {FatigueLabel(a.FatigueBefore)} → {FatigueLabel(a.FatigueAfter)}");
             if (a.FurnaceDurabilityLoss > 0) text.AppendLine($"<color=#e07a1f>炉耐久 -{a.FurnaceDurabilityLoss}</color>");
             if (o.Placing.MaxFurnaceSeconds > 0) text.AppendLine($"葉脈炉 最長 {o.Placing.MaxFurnaceSeconds:0.0}秒");
             if (o.ParentTree != null) text.AppendLine($"\n「{o.ParentTree.Name}」が親木園に加わった");

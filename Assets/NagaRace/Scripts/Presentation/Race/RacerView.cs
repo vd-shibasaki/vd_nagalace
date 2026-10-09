@@ -1,21 +1,20 @@
+using NagaRace.Presentation.Characters;
 using UnityEngine;
 
 namespace NagaRace.Presentation.Race
 {
     /// <summary>
-    /// 出走者1体の見た目（仮モデル: 平たい楕円体の葉 + 自キャラの目印）。
-    /// 正式モデル（06）に差し替えるときは、このコンポーネントの子だけを置き換える。
+    /// 出走者1体の見た目（葉っぱの舟に乗ったキャラクター）。
+    /// キャラクター本体は CharacterRig（仮モデル）。正式モデル（06）に差し替えるときは CharacterRig の中身だけを置き換える。
     /// </summary>
     public sealed class RacerView : MonoBehaviour
     {
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly Color BoatColor = new Color(0.36f, 0.68f, 0.3f);
 
-        private Transform _body;
-        private Renderer _bodyRenderer;
-        private MaterialPropertyBlock _block;
+        private Transform _float;
         private NagaRace.Domain.Race.FurnacePhase _furnacePhase;
         private bool _out;
-        private Transform _marker;
         private Transform _ring;
         private float _bobPhase;
         private TrailRenderer _wake;
@@ -24,38 +23,44 @@ namespace NagaRace.Presentation.Race
         private float _glowLevel;
 
         public bool IsPlayer { get; private set; }
+        /// <summary>UI（順位表・ミニマップ）で使うキャラの色。</summary>
         public Color Color { get; private set; }
+        public CharacterRig Rig { get; private set; }
 
+        /// <param name="look">見た目。null なら color の葉っぱで顔なし。</param>
         /// <param name="glowMaterial">航跡と葉脈炉の光の輪（加算合成）。null なら付けない（ホームなど）。</param>
-        public static RacerView Create(string name, Color color, bool isPlayer, Material bodyMaterial, Material markerMaterial, int index, Material glowMaterial = null)
+        /// <param name="appearance">個体の見た目の遺伝（Q-41）。</param>
+        public static RacerView Create(string name, CharacterLook look, Color color, bool isPlayer, CharacterMaterials materials, Material markerMaterial, int index, Material glowMaterial = null,
+            NagaRace.Domain.Characters.LeafAppearance appearance = null, string mutationId = null)
         {
             var root = new GameObject(name);
             var view = root.AddComponent<RacerView>();
             view.IsPlayer = isPlayer;
-            view.Color = color;
+            view.Color = look != null ? look.Leaf : color;
             view._bobPhase = index * 0.7f;
 
-            // 葉っぱ本体（平たい楕円）。自キャラは一回り大きい
-            float scale = isPlayer ? 1.35f : 1f;
-            view._body = CreatePart(PrimitiveType.Sphere, "Body", root.transform, bodyMaterial, color);
-            view._body.localScale = new Vector3(1.2f, 0.35f, 1.6f) * scale;
-            view._body.localPosition = new Vector3(0f, 0.2f, 0f);
-            view._bodyRenderer = view._body.GetComponent<Renderer>();
-            view._block = new MaterialPropertyBlock();
+            // 水に浮いて上下する部分（舟＋キャラ）。自キャラは一回り大きい
+            view._float = new GameObject("Float").transform;
+            view._float.SetParent(root.transform, false);
+            view._float.localScale = Vector3.one * (isPlayer ? 1.55f : 1.3f);
 
-            // 葉先（進行方向が分かるように）
-            var tip = CreatePart(PrimitiveType.Cube, "Tip", view._body, bodyMaterial, color * 0.85f);
-            tip.localScale = new Vector3(0.35f, 0.6f, 0.35f);
-            tip.localPosition = new Vector3(0f, 0f, 0.55f);
-            tip.localRotation = Quaternion.Euler(0f, 45f, 0f);
+            var boat = new GameObject("Boat");
+            boat.transform.SetParent(view._float, false);
+            boat.AddComponent<MeshFilter>().sharedMesh = CharacterMeshes.Boat(BoatColor);
+            var boatRenderer = boat.AddComponent<MeshRenderer>();
+            boatRenderer.sharedMaterial = materials.Leaf != null ? materials.Leaf : materials.Body;
+            boat.transform.localPosition = new Vector3(0f, 0.02f, 0f);
 
-            if (isPlayer)
+            view.Rig = CharacterRig.Create(view._float, look, color, materials, index, appearance, mutationId);
+            view.Color = view.Rig.LeafColor;
+            view.Rig.transform.localPosition = new Vector3(0f, 0.12f, -0.05f);
+            view.Rig.transform.localScale *= 0.82f;
+
+            if (isPlayer && markerMaterial != null)
             {
-                // H-01: 自キャラは常に識別できる（頭上の目印 + 足元のリング）
-                view._marker = CreatePart(PrimitiveType.Cube, "PlayerMarker", root.transform, markerMaterial, new Color(1f, 0.85f, 0.1f));
-                view._marker.localScale = new Vector3(0.7f, 0.7f, 0.7f);
+                // H-01: 自キャラは常に識別できる（足元のリング。頭上の名前は HUD が出す）
                 view._ring = CreatePart(PrimitiveType.Cylinder, "PlayerRing", root.transform, markerMaterial, new Color(1f, 0.85f, 0.1f, 0.8f));
-                view._ring.localScale = new Vector3(2.3f, 0.01f, 2.3f);
+                view._ring.localScale = new Vector3(2.4f, 0.01f, 2.4f);
                 view._ring.localPosition = new Vector3(0f, 0.02f, 0f);
             }
 
@@ -67,6 +72,11 @@ namespace NagaRace.Presentation.Race
             }
 
             return view;
+        }
+
+        public void SetExpression(FaceExpression expression)
+        {
+            if (Rig != null) Rig.SetExpression(expression);
         }
 
         /// <summary>水面に残る白い引き波（06 §13）。</summary>
@@ -160,26 +170,26 @@ namespace NagaRace.Presentation.Race
 
         private void LateUpdate()
         {
-            if (_bodyRenderer == null) return;
-            var color = Color;
+            if (Rig == null) return;
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 18f);
+            // 葉脈炉の稼働中は葉っぱが光る（ブルームが掛かる明るさ）
+            var tint = Color.white;
             switch (_furnacePhase)
             {
                 case NagaRace.Domain.Race.FurnacePhase.Ignition:
                 case NagaRace.Domain.Race.FurnacePhase.ActiveSafe:
-                    color = Color.Lerp(Color, new Color(1f, 0.95f, 0.55f), 0.45f + 0.25f * pulse);
+                    tint = Color.Lerp(Color.white, new Color(2.1f, 1.9f, 0.9f), 0.5f + 0.3f * pulse);
                     break;
                 case NagaRace.Domain.Race.FurnacePhase.ActiveRisk:
-                    color = Color.Lerp(Color, new Color(1f, 0.1f, 0.05f), 0.4f + 0.5f * pulse);
+                    tint = Color.Lerp(Color.white, new Color(2.6f, 0.7f, 0.4f), 0.45f + 0.5f * pulse);
                     break;
                 case NagaRace.Domain.Race.FurnacePhase.Broken:
-                    color = Color * 0.45f;
+                    tint = new Color(0.5f, 0.5f, 0.5f);
                     break;
             }
 
-            if (_out) color = Color.Lerp(color, new Color(0.55f, 0.55f, 0.55f), 0.7f);
-            _block.SetColor(BaseColorId, color);
-            _bodyRenderer.SetPropertyBlock(_block);
+            Rig.SetLeafTint(tint);
+            Rig.SetDimmed(_out);
             UpdateGlow(pulse);
         }
 
@@ -205,17 +215,11 @@ namespace NagaRace.Presentation.Race
         private void Update()
         {
             // 水に浮いているゆるい上下動（06 §9 FloatIdle の代わり）
-            float t = Time.time * 2.2f + _bobPhase;
-            if (_body != null)
+            float s = Time.time * 2.2f + _bobPhase;
+            if (_float != null)
             {
-                _body.localPosition = new Vector3(0f, 0.2f + Mathf.Sin(t) * 0.08f, 0f);
-                _body.localRotation = Quaternion.Euler(Mathf.Sin(t * 0.8f) * 4f, 0f, Mathf.Cos(t) * 5f);
-            }
-
-            if (_marker != null)
-            {
-                _marker.localPosition = new Vector3(0f, 3.2f + Mathf.Sin(Time.time * 4f) * 0.25f, 0f);
-                _marker.localRotation = Quaternion.Euler(45f, Time.time * 120f, 45f);
+                _float.localPosition = new Vector3(0f, 0.06f + Mathf.Sin(s) * 0.07f, 0f);
+                _float.localRotation = Quaternion.Euler(Mathf.Sin(s * 0.8f) * 4f, 0f, Mathf.Cos(s) * 5f);
             }
         }
 

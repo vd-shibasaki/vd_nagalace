@@ -28,7 +28,9 @@ namespace NagaRace.Presentation.Race
         private float _angle;
         private Vector3 _origin;
 
-        public MinimapView(RectTransform root, RaceCourseGeometry geometry, IReadOnlyList<Color> racerColors, int playerIndex, Font font = null, string playerName = null)
+        /// <param name="icons">キャラの顔アイコン（null の要素は色の丸）。</param>
+        public MinimapView(RectTransform root, RaceCourseGeometry geometry, IReadOnlyList<Color> racerColors, int playerIndex, Font font = null, string playerName = null,
+            IReadOnlyList<Sprite> icons = null)
         {
             _root = root;
             _geometry = geometry;
@@ -40,7 +42,8 @@ namespace NagaRace.Presentation.Race
             for (int i = 0; i < racerColors.Count; i++)
             {
                 bool isPlayer = i == playerIndex;
-                float size = isPlayer ? 26f : 19f;
+                var icon = icons != null && i < icons.Count ? icons[i] : null;
+                float size = icon != null ? (isPlayer ? 40f : 30f) : (isPlayer ? 26f : 19f);
                 var holder = UiFactory.Rect($"Racer{i}", root, Vector2.zero, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size);
                 if (isPlayer)
                 {
@@ -48,11 +51,28 @@ namespace NagaRace.Presentation.Race
                     ring.sprite = UiSprites.Circle;
                 }
 
-                var body = UiFactory.Panel("Body", holder, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size, racerColors[i]);
+                var body = UiFactory.Panel("Body", holder, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size, icon != null ? Color.white : racerColors[i]);
                 body.sprite = UiSprites.Circle;
-                body.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 1f, 1f, 0.9f);
+                body.gameObject.AddComponent<Outline>().effectColor = icon != null ? racerColors[i] : new Color(1f, 1f, 1f, 0.9f);
+                if (icon != null)
+                {
+                    // 顔アイコン（丸からはみ出すくらい大きく）
+                    var face = UiFactory.Rect("Icon", holder, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 3f), Vector2.one * size * 1.3f).gameObject.AddComponent<Image>();
+                    face.sprite = icon;
+                    face.preserveAspect = true;
+                    face.raycastTarget = false;
+                }
 
-                var label = UiFactory.Label("Rank", holder, font, isPlayer ? 18 : 14, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size, Color.white);
+                // 順位の数字（アイコンありなら右下の小さなバッジ）
+                var labelSize = icon != null ? Vector2.one * 18f : Vector2.one * size;
+                var labelPosition = icon != null ? new Vector2(size * 0.42f, -size * 0.38f) : Vector2.zero;
+                if (icon != null)
+                {
+                    var badge = UiFactory.Panel("Badge", holder, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), labelPosition, labelSize, isPlayer ? PlayerRing : new Color(0.1f, 0.15f, 0.2f, 0.9f));
+                    badge.sprite = UiSprites.Circle;
+                }
+
+                var label = UiFactory.Label("Rank", holder, font, icon != null ? 13 : (isPlayer ? 18 : 14), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), labelPosition, labelSize, icon != null && isPlayer ? new Color(0.3f, 0.15f, 0f) : Color.white);
                 label.fontStyle = FontStyle.Bold;
                 label.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.55f);
                 _rankLabels.Add(label);

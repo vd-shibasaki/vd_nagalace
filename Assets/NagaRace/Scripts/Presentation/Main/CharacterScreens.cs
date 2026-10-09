@@ -34,11 +34,11 @@ namespace NagaRace.Presentation.Main
                 bool selected = Ui.SelectedCharacter == c;
                 var card = UiKit.CardBox($"Card {c.Id}", _list, selected ? UiKit.SpeciesTint(c.SpeciesId, 0.22f) : UiKit.Card);
                 var head = UiKit.HStack("Head", card, 16, 70);
-                UiKit.LeafIcon(head, c.SpeciesId, 66);
+                UiKit.LeafIcon(head, c.SpeciesId, 66, c.Id);
                 UiKit.Label(head, $"<size=36><b>{c.Name}</b></size>", 30, UiKit.TextColor, TextAnchor.MiddleLeft);
                 UiKit.Label(card,
                     $"{(selected ? "<color=#e0761a><b>選択中</b></color>　" : string.Empty)}{HomeScreen.SpeciesName(c.SpeciesId)} / {c.Generation}世代 / {GrowthProfile.Label(c.PhaseOn(session.Day))}期\n" +
-                    $"調子 {HomeScreen.ConditionLabel(c.Condition)}　疲労 {c.Fatigue}　耐久 {c.Durability}/{c.MaxDurability}　戦績 {c.Record.Starts}戦{c.Record.Wins}勝　流速 {UiKit.Rank(c.Stats.FlowSpeed, b)} 加速 {UiKit.Rank(c.Stats.Acceleration, b)}", 26);
+                    $"調子 {HomeScreen.ConditionLabel(c.Condition)}　疲れ {ResultScreen.FatigueLabel(c.Fatigue)}　{EntryScreen.WoundLabel(c.Durability, c.MaxDurability)}　戦績 {c.Record.Starts}戦{c.Record.Wins}勝　流速 {UiKit.Rank(c.Stats.FlowSpeed, b)} 加速 {UiKit.Rank(c.Stats.Acceleration, b)}", 26);
                 var buttons = UiKit.HStack("Buttons", card, 16, 64);
                 var target = c;
                 UiKit.Button(buttons, "この子を選ぶ", () => Select(target), UiKit.Accent, 260, 60, 26);
@@ -124,7 +124,7 @@ namespace NagaRace.Presentation.Main
 
             var b = Services.Balance;
             _leftCard.color = UiKit.SpeciesTint(c.SpeciesId, 0.16f);
-            _icon.color = UiKit.SpeciesColor(c.SpeciesId);
+            UiKit.ApplyCharacterIcon(_icon, c.SpeciesId, c.Id);
             var lineage = Services.Lineage.Load();
             var training = Services.Trainings.Load();
             int day = Services.Session.Day;
@@ -134,7 +134,7 @@ namespace NagaRace.Presentation.Main
             left.AppendLine($"<size=48><b>{c.Name}</b></size>");
             left.AppendLine($"{HomeScreen.SpeciesName(c.SpeciesId)}　{c.Generation}世代　葉統 {c.LineageId}");
             left.AppendLine($"{GrowthProfile.Label(phase)}期（成長型: {GrowthProfile.Label(c.Growth.Type)}）　生まれて{c.AgeDays(day)}日");
-            left.AppendLine($"調子 {HomeScreen.ConditionLabel(c.Condition)}　疲労 {c.Fatigue}　耐久 {c.Durability}/{c.MaxDurability}");
+            left.AppendLine($"調子 {HomeScreen.ConditionLabel(c.Condition)}　疲れ {ResultScreen.FatigueLabel(c.Fatigue)}　様子 {EntryScreen.WoundLabel(c.Durability, c.MaxDurability)}");
             left.AppendLine();
             left.AppendLine("<b>能力</b>");
             foreach (StatType t in System.Enum.GetValues(typeof(StatType)))

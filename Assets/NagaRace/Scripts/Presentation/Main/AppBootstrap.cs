@@ -19,6 +19,12 @@ namespace NagaRace.Presentation.Main
         [SerializeField] private Material _markerMaterial;
         /// <summary>空（スカイボックス）。06 §12。</summary>
         [SerializeField] private Material _skyMaterial;
+        /// <summary>葉っぱの冠・舟（頂点カラー）。</summary>
+        [SerializeField] private Material _leafMaterial;
+        /// <summary>顔（表情テクスチャ）。</summary>
+        [SerializeField] private Material _faceMaterial;
+        /// <summary>種族ごとの見た目（顔・アイコン・色）。</summary>
+        [SerializeField] private NagaRace.Presentation.Characters.CharacterVisualCatalog _characters;
 
         public MainUi Ui { get; private set; }
         public HomeStage Stage { get; private set; }
@@ -26,6 +32,7 @@ namespace NagaRace.Presentation.Main
         private void Awake()
         {
             UiKit.Font = _font;
+            UiKit.Characters = _characters;
             var services = GameServices.Ensure(_assets);
             SessionTracker.Ensure();
 
@@ -43,7 +50,7 @@ namespace NagaRace.Presentation.Main
                 new ParentTreeScreen(Ui));
 
             Stage = new GameObject("HomeStage").AddComponent<HomeStage>();
-            Stage.Build(_groundMaterial, _waterMaterial, _racerMaterial, _markerMaterial, _skyMaterial);
+            Stage.Build(_groundMaterial, _waterMaterial, new NagaRace.Presentation.Characters.CharacterMaterials(_racerMaterial, _leafMaterial, _faceMaterial), _markerMaterial, _skyMaterial, _characters);
 
             if (services.LastOutcome != null && services.Session != null)
             {
@@ -69,13 +76,17 @@ namespace NagaRace.Presentation.Main
     {
         private readonly List<RacerView> _leaves = new List<RacerView>();
         private readonly List<(float angle, float speed, float radius)> _paths = new List<(float, float, float)>();
-        private Material _racer;
+        private readonly List<float> _moodTimers = new List<float>();
+        private NagaRace.Presentation.Characters.CharacterMaterials _materials;
+        private NagaRace.Presentation.Characters.CharacterVisualCatalog _characters;
         private Material _marker;
         private string _signature;
 
-        public void Build(Material ground, Material water, Material racer, Material marker, Material sky)
+        public void Build(Material ground, Material water, NagaRace.Presentation.Characters.CharacterMaterials materials, Material marker, Material sky,
+            NagaRace.Presentation.Characters.CharacterVisualCatalog characters)
         {
-            _racer = racer;
+            _materials = materials;
+            _characters = characters;
             _marker = marker;
             // 川辺の小さな拠点: 池・砂利の岸・草地・木々・葦・花（06 §12。レースの川と同じ部品で作る）
             HomeScenery.Build(transform, new Vector3(4, 0, 4), ground, water);
@@ -107,13 +118,19 @@ namespace NagaRace.Presentation.Main
             foreach (var leaf in _leaves) Destroy(leaf.gameObject);
             _leaves.Clear();
             _paths.Clear();
+            _moodTimers.Clear();
 
             var active = services.Session.Roster.Active;
             for (int i = 0; i < active.Count; i++)
             {
                 float angle = i * Mathf.PI * 2f / Mathf.Max(1, active.Count);
-                var view = RacerView.Create(active[i].Name, NagaRace.Presentation.App.UiKit.SpeciesColor(active[i].SpeciesId), false, _racer, _marker, i);
+                var look = _characters != null ? _characters.Find(active[i].SpeciesId, active[i].Id) : null;
+                var view = RacerView.Create(active[i].Name, look, NagaRace.Presentation.App.UiKit.SpeciesColor(active[i].SpeciesId), false, _materials, _marker, i,
+                    null, active[i].Appearance, active[i].MutationId);
+                _moodTimers.Add(1f + i * 0.8f);
                 view.transform.SetParent(transform, false);
+                // ホームはキャラを眺める場所なので大きめに（顔と表情が見えるように）
+                view.transform.localScale = Vector3.one * 1.45f;
                 view.SetPose(new Vector3(4 + Mathf.Cos(angle) * 4f, 0.1f, 4 + Mathf.Sin(angle) * 2.5f), new Vector3(-Mathf.Sin(angle), 0, Mathf.Cos(angle)));
                 _leaves.Add(view);
                 // 一枚ずつ違う速さ・半径で池をのんびり回る
@@ -132,7 +149,26 @@ namespace NagaRace.Presentation.Main
                 var position = new Vector3(4 + Mathf.Cos(angle) * 4.5f * radius, 0.1f, 4 + Mathf.Sin(angle) * 2.8f * radius);
                 var forward = new Vector3(-Mathf.Sin(angle), 0, Mathf.Cos(angle)) * (i % 2 == 0 ? 1f : -1f);
                 _leaves[i].SetPose(position, forward);
+                UpdateMood(i);
             }
+        }
+
+        /// <summary>池でのんびりしている顔（ふつう・わくわく・ねむい・うっとり・どや を気まぐれに）。</summary>
+        private void UpdateMood(int index)
+        {
+            _moodTimers[index] -= Time.deltaTime;
+            if (_moodTimers[index] > 0f) return;
+            var moods = new[]
+            {
+                NagaRace.Presentation.Characters.FaceExpression.Normal,
+                NagaRace.Presentation.Characters.FaceExpression.Normal,
+                NagaRace.Presentation.Characters.FaceExpression.Excited,
+                NagaRace.Presentation.Characters.FaceExpression.Sleepy,
+                NagaRace.Presentation.Characters.FaceExpression.Love,
+                NagaRace.Presentation.Characters.FaceExpression.Smug,
+            };
+            _leaves[index].SetExpression(moods[Random.Range(0, moods.Length)]);
+            _moodTimers[index] = Random.Range(3f, 7f);
         }
     }
 }
