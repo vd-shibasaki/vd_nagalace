@@ -47,7 +47,7 @@ namespace NagaRace.Application.Game
                 var random = session.RandomFor("starter", speciesId);
                 // 若葉として、系統の能力レンジより少し低めに生まれる
                 var generated = NpcFactory.Generate(new NpcSpec(new[] { species }, statOffset: -12), RandomStreams.StableHash(speciesId) ^ worldSeed, 1)[0];
-                var c = new CharacterState($"{speciesId}-1", name, speciesId, generated.Stats, FurnaceStats.Uniform(45), generated.Affinities, generated.Personality,
+                var c = new CharacterState($"{speciesId}-1", name, speciesId, generated.Stats, generated.Furnace, generated.Affinities, generated.Personality,
                     100, 1, $"lineage-{speciesId}", 1);
                 c.Growth = GrowthProfile.Roll(GrowthType.Normal, balance, random);
                 session.Roster.Add(c);

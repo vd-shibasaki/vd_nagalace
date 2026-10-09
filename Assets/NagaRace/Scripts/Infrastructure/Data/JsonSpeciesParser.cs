@@ -22,7 +22,8 @@ namespace NagaRace.Infrastructure.Data
                     s.Value<string>("displayName") ?? id,
                     ParseRanges<StatType>(s["stats"] as JObject, id),
                     ParseRanges<AffinityType>(s["affinities"] as JObject, id),
-                    ParseWeights(s["personalityWeights"] as JObject, id)));
+                    ParseWeights(s["personalityWeights"] as JObject, id),
+                    ParseRanges<FurnaceStat>(s["furnace"] as JObject, id)));
             }
 
             return list;

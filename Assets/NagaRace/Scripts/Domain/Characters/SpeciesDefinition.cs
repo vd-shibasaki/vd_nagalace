@@ -23,13 +23,15 @@ namespace NagaRace.Domain.Characters
             string displayName,
             IReadOnlyDictionary<StatType, IntRange> baseRanges,
             IReadOnlyDictionary<AffinityType, IntRange> affinityRanges,
-            IReadOnlyDictionary<Personality, int> personalityWeights)
+            IReadOnlyDictionary<Personality, int> personalityWeights,
+            IReadOnlyDictionary<FurnaceStat, IntRange> furnaceRanges = null)
         {
             Id = id;
             DisplayName = displayName;
             BaseRanges = baseRanges;
             AffinityRanges = affinityRanges;
             PersonalityWeights = personalityWeights;
+            FurnaceRanges = furnaceRanges ?? new Dictionary<FurnaceStat, IntRange>();
         }
 
         public string Id { get; }
@@ -39,5 +41,7 @@ namespace NagaRace.Domain.Characters
         public IReadOnlyDictionary<AffinityType, IntRange> AffinityRanges { get; }
         /// <summary>未指定なら性格は均等。</summary>
         public IReadOnlyDictionary<Personality, int> PersonalityWeights { get; }
+        /// <summary>種類ごとの葉脈炉の個性（出力・起動・臨界・冷却・炉耐久）。未指定の能力は 50。</summary>
+        public IReadOnlyDictionary<FurnaceStat, IntRange> FurnaceRanges { get; }
     }
 }

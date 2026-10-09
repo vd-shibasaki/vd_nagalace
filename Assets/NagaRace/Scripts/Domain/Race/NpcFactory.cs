@@ -58,6 +58,8 @@ namespace NagaRace.Domain.Race
                     RollAffinity(random, species, AffinityType.Long));
                 var personality = RollPersonality(random, species);
                 string name = Names[random.Range(0, Names.Length)];
+                // 種類ごとの葉脈炉の個性。能力の乱数の順番を変えないよう、別の系列で引く
+                var furnace = RollFurnace(RandomStreams.Create(tournamentSeed, 1000 + i, RandomStreamId.Generation), species, spec.StatOffset);
 
                 result.Add(new RaceEntrant(
                     $"{idPrefix}-{i}",
@@ -66,10 +68,22 @@ namespace NagaRace.Domain.Race
                     stats,
                     affinities,
                     personality,
-                    spec.AiStyle));
+                    spec.AiStyle,
+                    furnace: furnace));
             }
 
             return result;
+        }
+
+        private static FurnaceStats RollFurnace(IRandomProvider random, SpeciesDefinition species, int offset)
+        {
+            int Value(FurnaceStat stat)
+            {
+                var range = species.FurnaceRanges.TryGetValue(stat, out var r) ? r : new IntRange(50, 50);
+                return Math.Max(0, Math.Min(100, random.Range(range.Min, range.Max + 1) + offset));
+            }
+
+            return new FurnaceStats(Value(FurnaceStat.Output), Value(FurnaceStat.Startup), Value(FurnaceStat.CriticalDuration), Value(FurnaceStat.Cooling), Value(FurnaceStat.Durability));
         }
 
         private static int Roll(IRandomProvider random, SpeciesDefinition species, StatType type, int offset)

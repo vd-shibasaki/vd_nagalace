@@ -20,12 +20,15 @@ namespace NagaRace.Presentation.Race
     public sealed class RaceCameraController : MonoBehaviour
     {
         [SerializeField] private Camera _camera;
-        [SerializeField] private float _followDistance = 12.5f;
-        [SerializeField] private float _followHeight = 6.2f;
-        [SerializeField] private float _lookAhead = 12f;
+        // 低く近いほど、岸の草木が後ろへ流れていく速さを感じやすい（スピード感）
+        [SerializeField] private float _followDistance = 8.5f;
+        [SerializeField] private float _followHeight = 3.8f;
+        [SerializeField] private float _lookAhead = 9f;
+        /// <summary>追従カメラの最低視野角（度）。広いほど速く感じる。</summary>
+        [SerializeField] private float _minFov = 64f;
         [SerializeField] private float _smoothing = 4f;
         /// <summary>葉脈炉で加速している間に広げる視野角（度）。スピード感を出す。</summary>
-        [SerializeField] private float _boostFovAdd = 9f;
+        [SerializeField] private float _boostFovAdd = 13f;
 
         private Vector3 _velocity;
         private float _baseFov = -1f;
@@ -82,7 +85,7 @@ namespace NagaRace.Presentation.Race
                     break;
             }
 
-            if (_baseFov < 0f) _baseFov = _camera.fieldOfView;
+            if (_baseFov < 0f) _baseFov = Mathf.Max(_camera.fieldOfView, _minFov);
             _boostSmoothed = Mathf.Lerp(_boostSmoothed, Mode == RaceCameraMode.PlayerFollow ? Boost : 0f, 1f - Mathf.Exp(-3f * deltaTime));
             _camera.fieldOfView = _baseFov + _boostFovAdd * _boostSmoothed;
 

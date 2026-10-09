@@ -15,8 +15,8 @@ namespace NagaRace.Presentation.Environment
     /// </summary>
     public static class RiverEnvironmentBuilder
     {
-        private const float WaterRowSpacing = 2f;
-        private const int WaterColumns = 15;
+        private const float WaterRowSpacing = 1.5f;
+        private const int WaterColumns = 19;
         /// <summary>水面を川幅より少し外まで広げ、岸の地形と自然に交わらせる。</summary>
         private const float WaterOverhang = 1.15f;
         private const float TerrainCell = 3f;
@@ -56,8 +56,10 @@ namespace NagaRace.Presentation.Environment
                 var segment = segments[s];
                 var b = new MeshBuilder();
                 int rows = Mathf.Max(2, Mathf.CeilToInt((float)segment.Length / WaterRowSpacing) + 1);
-                // 分岐・合流付近で面が重なってちらつかないよう、Segment ごとに高さをわずかにずらす
-                float layer = s * 0.004f;
+                // 分岐・合流付近で面が重なってちらつかないよう、分岐の中の Segment だけ高さをわずかにずらす。
+                // 分岐の外ではずらさない（つなぎ目に段差ができて線に見えるため）
+                bool inBranch = !geometry.Course.IsArticulationNode(segment.StartNode) || !geometry.Course.IsArticulationNode(segment.EndNode);
+                float layer = inBranch ? (s + 1) * 0.004f : 0f;
                 for (int i = 0; i < rows; i++)
                 {
                     double offset = segment.Length * i / (rows - 1);
@@ -157,9 +159,13 @@ namespace NagaRace.Presentation.Environment
                 double eddy = flow.EddyLength(rock);
                 if (along < -4 || along > rock.LengthMeters + eddy) continue;
                 double dx = Math.Abs(meters - flow.LateralMeters(segment, rock.Lateral)) - flow.RockHalfWidth(rock);
-                float near = Mathf.Clamp01(1f - (float)Math.Max(0, dx) / 1.8f);
-                float fade = along <= rock.LengthMeters + 1 ? 1f : Mathf.Clamp01(1f - (float)((along - rock.LengthMeters) / eddy)) * 0.7f;
-                foam = Mathf.Max(foam, near * fade);
+                // 岩を囲む輪のように泡を出す（岩の真上は岩で隠れるので控えめ。四角い板に見えないように）
+                float ring = dx < 0 ? 0.45f : Mathf.Clamp01(1f - (float)Math.Abs(dx - 0.3) / 1.6f) * 0.85f;
+                float fade;
+                if (along < 0) fade = Mathf.Clamp01((float)(along + 4) / 4f);
+                else if (along <= rock.LengthMeters) fade = 1f;
+                else fade = Mathf.Pow(Mathf.Clamp01(1f - (float)((along - rock.LengthMeters) / eddy)), 1.5f) * 0.75f;
+                foam = Mathf.Max(foam, ring * fade);
             }
 
             return Mathf.Clamp01(foam);

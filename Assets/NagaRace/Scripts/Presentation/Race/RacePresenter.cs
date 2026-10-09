@@ -277,7 +277,7 @@ namespace NagaRace.Presentation.Race
                         personality: Personality.Gambler, aiStyle: _playerAiStyle, furnace: new FurnaceStats(70, 60, 50, 50, 45),
                         isPlayer: true, durability: _playerDurability, autoFurnace: _autoFurnace, fatigue: _playerFatigue),
                 };
-                entrants.AddRange(NpcFactory.Generate(new NpcSpec(_species), 2026UL, _balance.Race.EntrantCount - 1));
+                entrants.AddRange(NpcFactory.Generate(new NpcSpec(_species, statOffset: 4), 2026UL, _balance.Race.EntrantCount - 1));
                 conditions = RaceConditions.Default;
                 seed = (ulong)_seed;
             }
@@ -344,7 +344,8 @@ namespace NagaRace.Presentation.Race
                 colors.Add(RacerColors[i % RacerColors.Length]);
             }
 
-            _hud.SetMinimap(new MinimapView(_hud.MinimapRoot, _geometry, colors, _playerIndex));
+            string playerName = _simulator != null ? _simulator.Racers[_playerIndex].Entrant.Name : null;
+            _hud.SetMinimap(new MinimapView(_hud.MinimapRoot, _geometry, colors, _playerIndex, _font, playerName));
         }
 
         private void BuildRacers()
@@ -504,7 +505,7 @@ namespace NagaRace.Presentation.Race
             }
 
             _hud.UpdateRanking(_rows);
-            _hud.Minimap?.UpdateDots(_interpolated);
+            _hud.Minimap?.UpdateDots(_interpolated, _simulator.Racers);
         }
 
         /// <summary>実況（文字）を進めて、新しい行を HUD に出す。</summary>
