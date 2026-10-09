@@ -69,7 +69,9 @@ namespace NagaRace.Domain.Race
                     affinities,
                     personality,
                     spec.AiStyle,
-                    furnace: furnace));
+                    furnace: furnace).WithAppearance(
+                    // 見た目（Q-41）も別の系列で引く（演出だけ）
+                    NagaRace.Domain.Lineage.AppearanceInheritance.RollWild(RandomStreams.Create(tournamentSeed, 2000 + i, RandomStreamId.Generation)), null));
             }
 
             return result;

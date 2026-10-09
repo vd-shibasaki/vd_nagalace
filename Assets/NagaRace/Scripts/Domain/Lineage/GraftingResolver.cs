@@ -186,6 +186,9 @@ namespace NagaRace.Domain.Lineage
                 }
             }
 
+            // 見た目（Q-41）。能力とは別の乱数で決める
+            child.Appearance = AppearanceInheritance.Inherit(a.Appearance, b.Appearance, child.MutationId, AppearanceInheritance.StreamFor(id));
+
             return child;
         }
 

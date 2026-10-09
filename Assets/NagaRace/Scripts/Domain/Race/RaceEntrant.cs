@@ -63,13 +63,30 @@ namespace NagaRace.Domain.Race
         public bool AutoFurnace { get; }
         /// <summary>成長フェーズによる速度倍率（09 M6）。</summary>
         public double SpeedMultiplier { get; }
+        /// <summary>見た目（Q-41。演出だけで、レースの計算には使わない）。</summary>
+        public LeafAppearance Appearance { get; private set; } = LeafAppearance.Default;
+        /// <summary>突然変異（見た目の演出用。黄金・黒葉の色など）。</summary>
+        public string MutationId { get; private set; }
+
+        /// <summary>見た目を付けた出走データ。</summary>
+        public RaceEntrant WithAppearance(LeafAppearance appearance, string mutationId)
+        {
+            var copy = Copy();
+            copy.Appearance = appearance ?? LeafAppearance.Default;
+            copy.MutationId = mutationId;
+            return copy;
+        }
 
         /// <summary>育成中の個体から出走データを作る（出走時点のスナップショット）。</summary>
         /// <param name="phaseSpeedMultiplier">成長フェーズの速度倍率（GrowthRules.RaceSpeedMultiplier）。</param>
         public static RaceEntrant FromCharacter(CharacterState c, bool isPlayer, AiStyle aiStyle = AiStyle.Standard, bool autoFurnace = false, double phaseSpeedMultiplier = 1.0)
         {
             return new RaceEntrant(c.Id, c.Name, c.SpeciesId, c.Stats, c.Affinities, c.Personality, aiStyle, c.Condition,
-                c.Fatigue, c.Furnace, isPlayer, c.Durability, c.MaxDurability, autoFurnace, phaseSpeedMultiplier);
+                c.Fatigue, c.Furnace, isPlayer, c.Durability, c.MaxDurability, autoFurnace, phaseSpeedMultiplier)
+            {
+                Appearance = c.Appearance ?? LeafAppearance.Default,
+                MutationId = c.MutationId,
+            };
         }
 
         public RaceEntrant WithStats(CharacterStats stats) => Copy(stats: stats);
@@ -103,7 +120,11 @@ namespace NagaRace.Domain.Race
                 durability ?? Durability,
                 maxDurability ?? MaxDurability,
                 autoFurnace ?? AutoFurnace,
-                SpeedMultiplier);
+                SpeedMultiplier)
+            {
+                Appearance = Appearance,
+                MutationId = MutationId,
+            };
         }
     }
 }

@@ -116,6 +116,7 @@
 - 【Q-21】`pedigree`: 4代前までの祖先 id（`sideA` = 親木A側、`sideB` = 親木B側、各15本。葉っぱ id・名木 id・大祖 id）。各側の並びは世代順・左から（[0] 親、[1..2] 祖父母、[3..6] 曾祖父母、[7..14] 高祖父母）。不明な祖先は null。親木から計算できるが、親木が消えても系譜を表示できるよう誕生時にコピーして持つ。芽吹きの個体は `sideA` に始まりの親木とその系譜（§2.2）を入れ、`sideB` は空
 - 【Q-21】`inheritanceTheories`: 誕生時に成立した配合理論（05 §11.3）。アルバム・系譜・配合の手帳に使う。値: `Resonance`（葉脈の共鳴）/ `OverResonance`（濃すぎる共鳴）/ `VariedFlow`（多彩な流れ）/ `Confluence`（流れの合流）/ `ClearFlow`（澄んだ流れ）/ `HiddenPair`（隠し配合）/ `ResemblesA` / `ResemblesB`（A似・B似）/ `FamedMemory`（名葉の記憶）
 - 【Q-8】`witheredTraitId`: 枯葉専用の特性。誕生時に決まり、枯葉になるまで画面に出さない（02 §6.2）
+- 【Q-41】`appearance`: 見た目の遺伝情報 `{ hueShift, saturationShift, brightnessShift, pattern, patternStrength, carriedPattern, size }`。`pattern` / `carriedPattern` は `None` / `Variegated` / `Margin` / `Stripe` / `Autumn` / `VeinGlow`。`carriedPattern`（隠れた模様）は画面に出さない。親木（`parentTrees[]`）も同じ形で持つ。古いセーブに無い場合は基本の見た目（すべて0・大きさ1・模様なし）として読む（05 §13）
 - 【Q-6】`narratorId`: この個体の担当の語り手。迎えた時点で決まり、以後変わらない（02 §15）
 - `status` に `Fallen`（寿命で散った）を追加。後天因子の扱いは `Retired` と同じ
 - `endReason` に `LifespanEnded`（寿命）・`LostTraining`（調教でのロスト）を追加

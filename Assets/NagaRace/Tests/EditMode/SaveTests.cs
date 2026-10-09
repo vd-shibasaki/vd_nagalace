@@ -37,8 +37,14 @@ namespace NagaRace.Tests.EditMode
             var akane = new CharacterState("akane", "アカネ", "maple", CharacterStats.Uniform(55), FurnaceStats.Uniform(50), null, Personality.Gambler, lineageId: "akane-line");
             akane.Growth = GrowthProfile.Roll(GrowthType.Early, b, session.RandomFor("growth", "akane"));
             akane.SetFactors(new[] { new GeneFactor("swift", 2, false) });
+            // 【Q-41】見た目の遺伝も保存される
+            akane.Appearance = new LeafAppearance(0.03, -0.1, 0.05, LeafPattern.Autumn, 0.7, LeafPattern.Variegated, 1.06);
             session.Roster.Add(akane);
-            session.Roster.Add(new CharacterState("gin", "ギンナン", "ginkgo", CharacterStats.Uniform(60), FurnaceStats.Uniform(55), null, Personality.Cautious));
+            var gin = new CharacterState("gin", "ギンナン", "ginkgo", CharacterStats.Uniform(60), FurnaceStats.Uniform(55), null, Personality.Cautious)
+            {
+                Appearance = new LeafAppearance(-0.02, 0, 0, LeafPattern.Margin, 0.5, LeafPattern.None, 0.95),
+            };
+            session.Roster.Add(gin);
 
             // 育成（体質の累積・連続回数・疲労を作る）
             for (int i = 0; i < 6; i++)
@@ -89,6 +95,8 @@ namespace NagaRace.Tests.EditMode
             Assert.AreEqual(1, loaded.Session.ParentTrees.Count);
             Assert.AreEqual(CharacterStatus.Retired, loaded.Session.Roster.Album.Single().Status);
             Assert.AreEqual(AiStyle.Aggressive, loaded.Settings.PlayerAiStyle);
+            Assert.AreEqual(session.Roster.Find("akane").Appearance, akane.Appearance);
+            Assert.AreEqual(LeafPattern.Margin, loaded.Session.ParentTrees.Single().Appearance.Pattern, "親木も見た目を持つ");
         }
 
         [Test]

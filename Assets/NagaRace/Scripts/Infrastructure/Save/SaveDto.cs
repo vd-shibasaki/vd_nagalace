@@ -60,7 +60,20 @@ namespace NagaRace.Infrastructure.Save
         public int TrainingStreak { get; set; }
         public List<FactorDto> Factors { get; set; } = new List<FactorDto>();
         public string MutationId { get; set; }
+        /// <summary>見た目（Q-41）。古いセーブには無い（null なら基本の見た目）。</summary>
+        public AppearanceDto Appearance { get; set; }
         public RecordDto Record { get; set; } = new RecordDto();
+    }
+
+    public sealed class AppearanceDto
+    {
+        public double HueShift { get; set; }
+        public double SaturationShift { get; set; }
+        public double BrightnessShift { get; set; }
+        public string Pattern { get; set; }
+        public double PatternStrength { get; set; }
+        public string CarriedPattern { get; set; }
+        public double Size { get; set; } = 1;
     }
 
     public sealed class GrowthDto
@@ -108,5 +121,7 @@ namespace NagaRace.Infrastructure.Save
         public List<FactorDto> Factors { get; set; } = new List<FactorDto>();
         public int RegisteredDay { get; set; }
         public bool FromLost { get; set; }
+        /// <summary>見た目（Q-41）。古いセーブには無い。</summary>
+        public AppearanceDto Appearance { get; set; }
     }
 }

@@ -50,6 +50,8 @@ namespace NagaRace.Application.Game
                 var c = new CharacterState($"{speciesId}-1", name, speciesId, generated.Stats, generated.Furnace, generated.Affinities, generated.Personality,
                     100, 1, $"lineage-{speciesId}", 1);
                 c.Growth = GrowthProfile.Roll(GrowthType.Normal, balance, random);
+                // 見た目（Q-41）: 種族の基本から少しずれる。能力の乱数とは別に、世界の Seed ごとに決める
+                c.Appearance = NagaRace.Domain.Lineage.AppearanceInheritance.RollWild(NagaRace.Domain.Lineage.AppearanceInheritance.StreamFor($"{c.Id}:{worldSeed}"));
                 session.Roster.Add(c);
             }
 

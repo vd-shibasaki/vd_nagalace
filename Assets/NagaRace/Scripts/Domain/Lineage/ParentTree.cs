@@ -60,6 +60,9 @@ namespace NagaRace.Domain.Lineage
         /// <summary>ロストした個体から登録された（後天因子なし）。</summary>
         public bool FromLost { get; }
 
+        /// <summary>見た目の遺伝情報（Q-41）。元の個体の見た目を引き継ぐ。</summary>
+        public LeafAppearance Appearance { get; set; } = LeafAppearance.Default;
+
         /// <summary>
         /// 引退・ロストした個体から親木を作る。
         /// 引退なら現役中の能力から後天因子を得る。ロストでは後天因子の登録チャンスを失う（05 §10）。
@@ -112,7 +115,10 @@ namespace NagaRace.Domain.Lineage
                 c.Personality,
                 kept,
                 day,
-                lost);
+                lost)
+            {
+                Appearance = c.Appearance ?? LeafAppearance.Default,
+            };
         }
     }
 }

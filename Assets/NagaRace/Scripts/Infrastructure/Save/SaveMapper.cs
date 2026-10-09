@@ -95,6 +95,7 @@ namespace NagaRace.Infrastructure.Save
                 TrainingStreak = c.TrainingStreak,
                 Factors = c.Factors.Select(ToDto).ToList(),
                 MutationId = c.MutationId,
+                Appearance = ToDto(c.Appearance),
                 Record = new RecordDto
                 {
                     MaxFurnaceSeconds = c.Record.MaxFurnaceSeconds,
@@ -128,6 +129,7 @@ namespace NagaRace.Infrastructure.Save
             {
                 Condition = ParseEnum(d.Condition, Condition.Normal),
                 MutationId = d.MutationId,
+                Appearance = FromDto(d.Appearance),
             };
 
             if (d.Growth?.PhaseDays != null && d.Growth.PhaseDays.Length == 4)
@@ -166,6 +168,7 @@ namespace NagaRace.Infrastructure.Save
                 Factors = t.Factors.Select(ToDto).ToList(),
                 RegisteredDay = t.RegisteredDay,
                 FromLost = t.FromLost,
+                Appearance = ToDto(t.Appearance),
             };
         }
 
@@ -185,7 +188,32 @@ namespace NagaRace.Infrastructure.Save
                 ParseEnum(d.Personality, Personality.Normal),
                 (d.Factors ?? new List<FactorDto>()).Select(FromDto).ToList(),
                 d.RegisteredDay,
-                d.FromLost);
+                d.FromLost)
+            {
+                Appearance = FromDto(d.Appearance),
+            };
+        }
+
+        private static AppearanceDto ToDto(LeafAppearance a)
+        {
+            a = a ?? LeafAppearance.Default;
+            return new AppearanceDto
+            {
+                HueShift = a.HueShift,
+                SaturationShift = a.SaturationShift,
+                BrightnessShift = a.BrightnessShift,
+                Pattern = a.Pattern.ToString(),
+                PatternStrength = a.PatternStrength,
+                CarriedPattern = a.CarriedPattern.ToString(),
+                Size = a.Size,
+            };
+        }
+
+        private static LeafAppearance FromDto(AppearanceDto d)
+        {
+            if (d == null) return LeafAppearance.Default;
+            return new LeafAppearance(d.HueShift, d.SaturationShift, d.BrightnessShift,
+                ParseEnum(d.Pattern, LeafPattern.None), d.PatternStrength, ParseEnum(d.CarriedPattern, LeafPattern.None), d.Size);
         }
 
         private static FactorDto ToDto(GeneFactor f) => new FactorDto { FactorId = f.FactorId, Level = f.Level, Acquired = f.Acquired };

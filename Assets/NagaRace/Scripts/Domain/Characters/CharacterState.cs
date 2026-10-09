@@ -205,6 +205,9 @@ namespace NagaRace.Domain.Characters
         /// <summary>突然変異（05 §9）。なければ null。</summary>
         public string MutationId { get; set; }
 
+        /// <summary>見た目の遺伝情報（Q-41。色・模様・大きさ。能力には効かない）。</summary>
+        public LeafAppearance Appearance { get; set; } = LeafAppearance.Default;
+
         public void SetFactors(IEnumerable<GeneFactor> factors)
         {
             _factors.Clear();
