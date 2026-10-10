@@ -53,7 +53,7 @@ namespace NagaRace.Presentation.Main
                 bool today = day == session.Day;
                 var date = new GameDate(day, b.Calendar);
                 UiKit.Label(_list, today ? $"<b>今日（{date.Label}）</b>" : $"<b>{date.Label}</b>（{day - session.Day}日後）", 32, today ? new Color32(0xE0, 0x76, 0x1A, 0xFF) : UiKit.TextColor);
-                foreach (var offering in Services.RaceDay.Offerings(session, day))
+                foreach (var offering in Services.RaceDay.Offerings(session, day, Ui.SelectedCharacter?.Id))
                 {
                     BuildCard(offering, today);
                 }
@@ -71,7 +71,8 @@ namespace NagaRace.Presentation.Main
             bool recommended = today && t.Id == _recommendedId;
             UiKit.Label(card,
                 $"<size=32><b>{t.Name}</b></size>　[{t.GradeLabel}]{(recommended ? "　<color=#e0761a><b>★おすすめ</b></color>" : string.Empty)}\n" +
-                $"{course.Name}　{course.Distance:0}m　危険度 {new string('▲', danger)}" +
+                $"{course.Name}　{course.Distance:0}m　危険度 {new string('▲', danger)}　1着 <b>{t.Prize:N0}</b>コイシ" +
+                (t.OncePerLife ? "　<color=#c0392b><b>一生に一度</b></color>" : string.Empty) +
                 (o.Eligible ? string.Empty : $"\n<color=#8a9891>出走できません: {o.Reason}</color>"), 26);
             if (today && o.Eligible)
             {
@@ -203,6 +204,7 @@ namespace NagaRace.Presentation.Main
                 branch |= s.HasTag(NagaRace.Domain.Race.SegmentTags.Shortcut);
             }
 
+            UiKit.Tag(_tags, $"{_prepared.Tournament.GradeLabel}　1着 {_prepared.Tournament.Prize:N0}コイシ", new Color(0.85f, 0.55f, 0.15f));
             if (prime > 0) UiKit.Tag(_tags, $"勝負所 {prime}", new Color(0.92f, 0.62f, 0.12f));
             if (rapid) UiKit.Tag(_tags, "急流", new Color(0.35f, 0.7f, 0.9f));
             if (whirl) UiKit.Tag(_tags, "渦", new Color(0.45f, 0.4f, 0.75f));
@@ -396,7 +398,10 @@ namespace NagaRace.Presentation.Main
             else if (o.Placing.Retired) text.AppendLine("<size=60><b>リタイア</b></size>");
             else text.AppendLine($"<size=80><b>{o.Placing.Rank}</b></size><size=40>着</size>　{o.Placing.FormatTime()}");
             if (o.Won) text.AppendLine("<color=#e0761a><b>優勝！</b></color>");
-            if (o.Promoted) text.AppendLine("<color=#e0761a>上の大会に出られるようになった！</color>");
+            // 【Q-33・Q-34】賞金は葉っぱの獲得賞金と所持金の両方に入る
+            if (o.Prize > 0) text.AppendLine($"賞金 <b>+{o.Prize:N0}</b>コイシ　（獲得賞金 {o.EarnedPrizeAfter:N0}コイシ）");
+            if (o.Promoted) text.AppendLine($"<color=#e0761a><b>{NagaRace.Domain.Tournament.Grades.Label(o.PromotedGrade)}に出られるようになった！</b></color>");
+            foreach (var name in o.UnlockedFamousTrees) text.AppendLine($"<color=#8a6d1f><b>名木「{name}」を借りられるようになった！</b></color>");
             text.AppendLine();
             // 耐久・疲労は数値で出さない（Q-10, Q-22）。傷みの段階と様子の言葉で伝える
             text.AppendLine($"葉っぱの様子 {EntryScreen.WoundLabel(a.DurabilityBefore, a.MaxDurabilityBefore)} → {EntryScreen.WoundLabel(a.DurabilityAfter, a.MaxDurabilityAfter)}"

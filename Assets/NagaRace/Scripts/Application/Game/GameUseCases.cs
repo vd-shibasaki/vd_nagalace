@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NagaRace.Application.Lineage;
 using NagaRace.Application.Race;
 using NagaRace.Domain.Balance;
@@ -31,8 +32,11 @@ namespace NagaRace.Application.Game
         private readonly IBalanceRepository _balance;
         private readonly ISpeciesRepository _species;
 
-        public NewGameUseCase(IBalanceRepository balance, ISpeciesRepository species)
+        private readonly NagaRace.Application.Lineage.IPedigreeCatalogRepository _pedigrees;
+
+        public NewGameUseCase(IBalanceRepository balance, ISpeciesRepository species, NagaRace.Application.Lineage.IPedigreeCatalogRepository pedigrees = null)
         {
+            _pedigrees = pedigrees;
             _balance = balance ?? throw new ArgumentNullException(nameof(balance));
             _species = species ?? throw new ArgumentNullException(nameof(species));
         }
@@ -52,10 +56,40 @@ namespace NagaRace.Application.Game
                 c.Growth = GrowthProfile.Roll(GrowthType.Normal, balance, random);
                 // 見た目（Q-41）: 種族の基本から少しずれる。能力の乱数とは別に、世界の Seed ごとに決める
                 c.Appearance = NagaRace.Domain.Lineage.AppearanceInheritance.RollWild(NagaRace.Domain.Lineage.AppearanceInheritance.StreamFor($"{c.Id}:{worldSeed}"));
+                AssignPedigree(c, species, worldSeed);
                 session.Roster.Add(c);
             }
 
+            // 【Q-19】最初から借りられる名木
+            var pedigrees = _pedigrees?.Load();
+            if (pedigrees != null)
+            {
+                foreach (var f in pedigrees.NewlyUnlocked(new HashSet<string>(), null, 0, false)) session.UnlockFamousTree(f.Id);
+            }
+
             return session;
+        }
+
+        /// <summary>
+        /// 【Q-36】始まりの葉っぱは系譜（大祖）と葉統を持つ。【Q-22】伸びしろは系統の能力レンジの上限 + 少し（別の乱数系列で決める）。
+        /// </summary>
+        private void AssignPedigree(CharacterState c, SpeciesDefinition species, ulong worldSeed)
+        {
+            var pedigrees = _pedigrees?.Load();
+            var starter = pedigrees?.StarterFor(c.SpeciesId);
+            if (starter == null) return;
+            c.LineageId = starter.LineageId;
+            c.Pedigree = pedigrees.PedigreeOfParents(starter.Sire, starter.Dam);
+            var random = RandomStreams.Create(RandomStreams.StableHash($"potential:{c.Id}") ^ worldSeed, 0, RandomStreamId.Generation);
+            var values = new int[6];
+            var types = (StatType[])Enum.GetValues(typeof(StatType));
+            for (int i = 0; i < types.Length; i++)
+            {
+                int top = species.BaseRanges.TryGetValue(types[i], out var range) ? range.Max : 70;
+                values[i] = Math.Min(100, Math.Max(c.Stats[types[i]] + 10, top + random.Range(6, 16)));
+            }
+
+            c.Potential = new CharacterStats(values[0], values[1], values[2], values[3], values[4], values[5]);
         }
 
         private SpeciesDefinition Find(string id)
@@ -95,8 +129,16 @@ namespace NagaRace.Application.Game
         public RacePlacing Placing { get; set; }
         public AftermathReport Aftermath { get; set; }
         public bool Won { get; set; }
-        /// <summary>この勝利で新しいグレードに出られるようになった。</summary>
+        /// <summary>このレースで新しい格に出られるようになった（獲得賞金・勝利による。Q-33）。</summary>
         public bool Promoted { get; set; }
+        /// <summary>新しく出られるようになった一番上の格（Promoted のときだけ）。</summary>
+        public int PromotedGrade { get; set; }
+        /// <summary>【Q-33・Q-34】賞金（コイシ）。獲得賞金と所持金の両方に入る。</summary>
+        public int Prize { get; set; }
+        /// <summary>反映後の獲得賞金。</summary>
+        public int EarnedPrizeAfter { get; set; }
+        /// <summary>【Q-19】このレースで借りられるようになった名木の名前。</summary>
+        public List<string> UnlockedFamousTrees { get; } = new List<string>();
         public bool Lost { get; set; }
         public ParentTree ParentTree { get; set; }
     }
@@ -112,8 +154,12 @@ namespace NagaRace.Application.Game
         private readonly ITournamentCatalogRepository _tournaments;
         private readonly ILineageCatalogRepository _lineage;
 
-        public RaceDayUseCase(IBalanceRepository balance, ICourseRepository courses, ISpeciesRepository species, ITournamentCatalogRepository tournaments, ILineageCatalogRepository lineage)
+        private readonly NagaRace.Application.Lineage.IPedigreeCatalogRepository _pedigrees;
+
+        public RaceDayUseCase(IBalanceRepository balance, ICourseRepository courses, ISpeciesRepository species, ITournamentCatalogRepository tournaments, ILineageCatalogRepository lineage,
+            NagaRace.Application.Lineage.IPedigreeCatalogRepository pedigrees = null)
         {
+            _pedigrees = pedigrees;
             _balance = balance ?? throw new ArgumentNullException(nameof(balance));
             _courses = courses ?? throw new ArgumentNullException(nameof(courses));
             _species = species ?? throw new ArgumentNullException(nameof(species));
@@ -127,14 +173,18 @@ namespace NagaRace.Application.Game
 
         public int NextRaceDay(GameSession session) => TournamentSchedule.NextRaceDay(session.Day, _balance.Load().Calendar.DaysPerWeek, Catalog);
 
-        /// <summary>day の大会（レースの日でなければ空）。カレンダー表示用に未来の日も指定できる。</summary>
-        public List<TournamentOffering> Offerings(GameSession session, int day)
+        /// <summary>
+        /// day の大会（レースの日でなければ空）。カレンダー表示用に未来の日も指定できる。
+        /// 出走資格は葉っぱごとの獲得賞金で決まる（Q-33）。characterId が null なら最初の現役の葉っぱで判定する。
+        /// </summary>
+        public List<TournamentOffering> Offerings(GameSession session, int day, string characterId = null)
         {
             var balance = _balance.Load();
+            var character = characterId != null ? session.Roster.Find(characterId) : session.Roster.Active.FirstOrDefault();
             var list = new List<TournamentOffering>();
             foreach (var t in TournamentSchedule.Offerings(new GameDate(day, balance.Calendar), balance.Calendar.DaysPerWeek, Catalog))
             {
-                bool eligible = TournamentSchedule.IsEligible(t, session.TopGradeWon, out string reason);
+                bool eligible = TournamentSchedule.IsEligible(t, character, balance.Grades, out string reason, day);
                 list.Add(new TournamentOffering { Tournament = t, Course = _courses.Get(t.CourseId), Eligible = eligible, Reason = reason });
             }
 
@@ -146,9 +196,9 @@ namespace NagaRace.Application.Game
             var balance = _balance.Load();
             if (!IsRaceDay(session)) throw new InvalidOperationException("今日はレースの日ではありません。");
             var tournament = Catalog.Get(tournamentId);
-            if (!TournamentSchedule.IsEligible(tournament, session.TopGradeWon, out string reason)) throw new InvalidOperationException(reason);
             var character = session.Roster.Find(characterId);
             if (character == null || !character.IsActive) throw new InvalidOperationException($"現役の個体 {characterId} がいません。");
+            if (!TournamentSchedule.IsEligible(tournament, character, balance.Grades, out string reason, session.Day)) throw new InvalidOperationException(reason);
 
             var course = _courses.Get(tournament.CourseId);
             var conditions = session.TodayConditions(balance);
@@ -170,12 +220,26 @@ namespace NagaRace.Application.Game
             };
         }
 
+        /// <summary>この葉っぱが出られる一番上の格（新葉戦は数えない）。</summary>
+        public static int TopEligibleGrade(CharacterState character, BalanceConfig balance)
+        {
+            int top = Grades.Local;
+            for (int grade = Grades.Graded; grade <= Grades.MostHigherRiver; grade++)
+            {
+                var probe = new TournamentDefinition("probe", "probe", grade, "probe", 0);
+                if (TournamentSchedule.IsEligible(probe, character, balance.Grades, out _)) top = grade;
+            }
+
+            return top;
+        }
+
         /// <summary>レース結果を反映し、1日進める。Lost / 勝利の処理もここで行う。</summary>
         public RaceDayOutcome Complete(GameSession session, PreparedRace race, RaceResult result)
         {
             var balance = _balance.Load();
             var placing = result.PlacingOf(race.PlayerIndex);
             var character = session.Roster.Find(race.CharacterId);
+            int topBefore = TopEligibleGrade(character, balance);
             var outcome = new RaceDayOutcome
             {
                 Tournament = race.Tournament,
@@ -185,12 +249,32 @@ namespace NagaRace.Application.Game
                 Lost = placing.Lost,
             };
 
+            // 【Q-33・Q-34】賞金は着順と格で決まり、葉っぱの獲得賞金と所持金の両方に入る（引き上げ・ロストは賞金なし）
+            character.RecordEntry(race.Tournament.Id);
+            outcome.Prize = PrizeRules.PrizeFor(race.Tournament, placing, balance.Grades);
+            character.AddEarnedPrize(outcome.Prize);
+            session.AddCoins(outcome.Prize);
+            outcome.EarnedPrizeAfter = character.EarnedPrize;
+
             if (outcome.Won)
             {
-                int before = session.TopGradeWon;
+                character.RecordGradeWin(race.Tournament.Grade);
                 session.RecordWin(race.Tournament.Grade);
-                outcome.Promoted = session.TopGradeWon > before;
             }
+
+            // 【Q-19】大会の結果で借りられる名木が増える（引き上げ・ロストは勝ちにならない）
+            var pedigrees = _pedigrees?.Load();
+            if (pedigrees != null)
+            {
+                foreach (var f in pedigrees.NewlyUnlocked(session.UnlockedFamousTreeIds.ToList(), race.Tournament.Id, race.Tournament.Grade, outcome.Won).ToList())
+                {
+                    if (session.UnlockFamousTree(f.Id)) outcome.UnlockedFamousTrees.Add(f.Name);
+                }
+            }
+
+            int topAfter = TopEligibleGrade(character, balance);
+            outcome.Promoted = !placing.Lost && topAfter > topBefore;
+            outcome.PromotedGrade = outcome.Promoted ? topAfter : 0;
 
             if (placing.Lost)
             {

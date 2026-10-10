@@ -104,8 +104,10 @@ namespace NagaRace.Presentation.Main
             right.offsetMin = new Vector2(10, 0);
             right.offsetMax = Vector2.zero;
             var previewCard = UiKit.CardBox("Preview", right);
-            _preview = UiKit.Label(previewCard, string.Empty, 26);
-            UiKit.Button(right, "接ぎ木する", Graft, UiKit.Accent, 360, 80, 32);
+            _preview = UiKit.Label(previewCard, string.Empty, 24);
+            var actions = UiKit.HStack("Actions", right, 14, 80);
+            UiKit.Button(actions, "接ぎ木する", Graft, UiKit.Accent, 340, 80, 32);
+            UiKit.Button(actions, "配合の手帳", ShowNotebook, UiKit.Muted, 260, 80, 28);
             _candidates = UiKit.HStack("Candidates", right, 14, 360);
             _candidates.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
         }
@@ -116,7 +118,8 @@ namespace NagaRace.Presentation.Main
             UiKit.Clear(_candidates);
             _current = null;
             var trees = Services.Session.ParentTrees;
-            if (trees.Count < 2)
+            var famous = Services.Grafting.UnlockedFamousTrees(Services.Session);
+            if (trees.Count + famous.Count < 2)
             {
                 UiKit.Label(_trees, "親木が2本以上あると接ぎ木できます。\n\n葉っぱを引退させると親木になります（ロストした子も親木になりますが、現役中に得た因子は残りません）。", 26, UiKit.SubText);
             }
@@ -132,6 +135,50 @@ namespace NagaRace.Presentation.Main
                 var buttons = UiKit.HStack("Buttons", card, 12, 56);
                 UiKit.Button(buttons, tree.Id == _a ? "親木A ✔" : "親木Aにする", () => { _a = target.Id; if (_b == _a) _b = null; OnShow(); }, UiKit.Muted, 220, 52, 24);
                 UiKit.Button(buttons, tree.Id == _b ? "親木B ✔" : "親木Bにする", () => { _b = target.Id; if (_a == _b) _a = null; OnShow(); }, UiKit.Muted, 220, 52, 24);
+            }
+
+            // 【Q-19】名木（借り賃を払うと接ぎ木の相手にできる）
+            if (famous.Count > 0)
+            {
+                UiKit.Label(_trees, $"<b>名木</b>（借りる）　所持 <b>{Services.Session.Coins:N0}</b>コイシ", 26, UiKit.TextColor);
+                var pedigrees = Services.Grafting.Pedigrees;
+                foreach (var f in famous)
+                {
+                    bool selected = f.Id == _a || f.Id == _b;
+                    var card = UiKit.CardBox($"Famous {f.Id}", _trees, selected ? UiKit.CardHighlight : new Color(1f, 0.97f, 0.9f, 0.96f), 14);
+                    var head = UiKit.HStack("Head", card, 10, 56);
+                    UiKit.LeafIcon(head, f.SpeciesId, 52, f.Id);
+                    var label = UiKit.Text("Name", head, $"<b>{f.Name}</b>　<size=20>{pedigrees.LineageName(f.LineageId)}・{HomeScreen.SpeciesName(f.SpeciesId)}</size>\n<size=20>借り賃 {f.Rent:N0}コイシ</size>", 24);
+                    label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+                    var target = f;
+                    var buttons = UiKit.HStack("Buttons", card, 12, 56);
+                    UiKit.Button(buttons, f.Id == _a ? "親木A ✔" : "親木Aにする", () => { _a = target.Id; if (_b == _a) _b = null; OnShow(); }, UiKit.Muted, 220, 52, 24);
+                    UiKit.Button(buttons, f.Id == _b ? "親木B ✔" : "親木Bにする", () => { _b = target.Id; if (_a == _b) _a = null; OnShow(); }, UiKit.Muted, 220, 52, 24);
+                }
+            }
+
+            // 【Q-19】野生の葉っぱ（セリ）。季節ごとに出会い、1季節に1体まで迎えられる
+            var wild = Services.Grafting.WildLeaves(Services.Session);
+            if (wild.Count > 0)
+            {
+                bool canAdopt = Services.Grafting.CanAdoptWild(Services.Session);
+                UiKit.Label(_trees, $"<b>川で出会った野生の葉っぱ</b>{(canAdopt ? string.Empty : "（この季節はもう迎えた）")}", 26, UiKit.TextColor);
+                for (int i = 0; i < wild.Count; i++)
+                {
+                    var leaf = wild[i];
+                    var card = UiKit.CardBox($"Wild {i}", _trees, new Color(0.92f, 0.97f, 1f, 0.96f), 14);
+                    var head = UiKit.HStack("Head", card, 10, 56);
+                    UiKit.LeafIcon(head, leaf.Character.SpeciesId, 52, leaf.Character.Id);
+                    var pedigrees = Services.Grafting.Pedigrees;
+                    var label = UiKit.Text("Name", head,
+                        $"<b>{HomeScreen.SpeciesName(leaf.Character.SpeciesId)}の若葉</b>　<size=20>父 {leaf.SireName}・{pedigrees.LineageName(leaf.Character.LineageId)}</size>\n<size=20>代金 {leaf.Price:N0}コイシ</size>", 24);
+                    label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+                    if (canAdopt)
+                    {
+                        int index = i;
+                        UiKit.Button(card, "この子を迎える", () => AdoptWild(index), UiKit.Accent, 260, 52, 24);
+                    }
+                }
             }
 
             _preview.text = BuildPreviewText();
@@ -159,12 +206,30 @@ namespace NagaRace.Presentation.Main
             text.AppendLine(preview.MutationHint);
 
             // 【Q-41】見た目の遺伝は語り手のひとことで（確率は出さない）
-            var treeA = Services.Session.ParentTrees.FirstOrDefault(t => t.Id == _a);
-            var treeB = Services.Session.ParentTrees.FirstOrDefault(t => t.Id == _b);
+            var treeA = Services.Grafting.FindTree(Services.Session, _a);
+            var treeB = Services.Grafting.FindTree(Services.Session, _b);
             if (treeA != null && treeB != null)
             {
                 text.AppendLine($"見た目: {NagaRace.Presentation.Characters.AppearanceText.Describe(treeA.Appearance)} × {NagaRace.Presentation.Characters.AppearanceText.Describe(treeB.Appearance)}");
                 text.AppendLine($"<color=#3f8f5a>{NagaRace.Presentation.Characters.AppearanceText.GraftHint(treeA.Appearance, treeB.Appearance)}</color>");
+            }
+
+            // 【Q-20】系譜と配合理論（語り手のひとことで伝える。正式名は配合の手帳に載るまで出さない）
+            var report = Services.Grafting.Report(Services.Session, _a, _b);
+            if (report != null)
+            {
+                text.AppendLine($"<size=20>{NagaRace.Presentation.Characters.TheoryText.Summary(report.ChildPedigree)}</size>");
+                foreach (var line in NagaRace.Presentation.Characters.TheoryText.Comments(report, Services.Session.Discoveries.ToList()))
+                {
+                    text.AppendLine(line);
+                }
+            }
+
+            int rent = Services.Grafting.RentFor(Services.Session, _a, _b);
+            if (rent > 0)
+            {
+                string enough = Services.Session.Coins >= rent ? string.Empty : "　<color=#d9442b>コイシが足りない</color>";
+                text.AppendLine($"借り賃 <b>{rent:N0}</b>コイシ（所持 {Services.Session.Coins:N0}）{enough}");
             }
 
             return text.ToString();
@@ -231,12 +296,63 @@ namespace NagaRace.Presentation.Main
             if (_current == null || index >= _current.Count) return;
             var candidate = _current[index];
             string name = NameFor(candidate.Character.SpeciesId, Services.Session.Roster.Active.Count + Services.Session.Roster.Album.Count);
-            Services.Grafting.Adopt(Services.Session, candidate, name);
+            // 【Q-34】名木の借り賃はここで払う（自分の親木どうしは無料）
+            if (!Services.Grafting.Adopt(Services.Session, candidate, name, _a, _b))
+            {
+                Ui.Toast($"コイシが足りません（借り賃 {Services.Grafting.RentFor(Services.Session, _a, _b):N0}）");
+                return;
+            }
+
             Services.Log("grafting", ("treeA", _a), ("treeB", _b), ("generation", candidate.Character.Generation), ("mutation", candidate.Character.MutationId),
                 ("factors", candidate.Character.Factors.Count));
             Services.Settings.SelectedCharacterId = candidate.Character.Id;
             Services.SaveNow();
             Ui.Notify($"新しい若葉「{name}」を迎えた！（{candidate.Character.Generation}世代）", () => Ui.ShowRoot<HomeScreen>());
+        }
+
+        private void AdoptWild(int index)
+        {
+            var leaves = Services.Grafting.WildLeaves(Services.Session);
+            if (index >= leaves.Count) return;
+            var leaf = leaves[index];
+            string name = NameFor(leaf.Character.SpeciesId, Services.Session.Roster.Active.Count + Services.Session.Roster.Album.Count);
+            if (!Services.Grafting.AdoptWild(Services.Session, index, name))
+            {
+                Ui.Toast($"コイシが足りません（代金 {leaf.Price:N0}）");
+                return;
+            }
+
+            Services.Log("wild_adopt", ("character", leaf.Character.Id), ("price", leaf.Price), ("lineage", leaf.Character.LineageId));
+            Services.Settings.SelectedCharacterId = leaf.Character.Id;
+            Services.SaveNow();
+            Ui.Notify($"野生の葉っぱ「{name}」を迎えた！（父 {leaf.SireName}）", () => Ui.ShowRoot<HomeScreen>());
+        }
+
+        /// <summary>【Q-20】配合の手帳: 成立させた理論・隠し配合の名前と説明。まだのものは「？？？」。</summary>
+        private void ShowNotebook()
+        {
+            var found = Services.Session.Discoveries;
+            var text = new StringBuilder("<b>配合の手帳</b>\n\n");
+            foreach (NagaRace.Domain.Lineage.BreedingTheory theory in System.Enum.GetValues(typeof(NagaRace.Domain.Lineage.BreedingTheory)))
+            {
+                bool known = found.Contains(theory.ToString());
+                text.AppendLine(known
+                    ? $"<b>{NagaRace.Presentation.Characters.TheoryText.Name(theory)}</b>　<size=22>{NagaRace.Presentation.Characters.TheoryText.Description(theory)}</size>"
+                    : "<color=#8a9891>？？？</color>");
+            }
+
+            var pedigrees = Services.Grafting.Pedigrees;
+            if (pedigrees != null)
+            {
+                int pairs = pedigrees.HiddenPairs.Count(p => found.Contains(p.Id));
+                text.AppendLine($"\n隠し配合 {pairs} / {pedigrees.HiddenPairs.Count}");
+                foreach (var pair in pedigrees.HiddenPairs.Where(p => found.Contains(p.Id)))
+                {
+                    text.AppendLine($"<b>{pair.Name}</b>　<size=22>{pedigrees.Entry(pair.A)?.Name} ＋ {pedigrees.Entry(pair.B)?.Name}</size>");
+                }
+            }
+
+            Ui.Notify(text.ToString());
         }
 
         private static string NameFor(string speciesId, int count)

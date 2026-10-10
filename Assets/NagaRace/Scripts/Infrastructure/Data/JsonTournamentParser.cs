@@ -9,6 +9,19 @@ namespace NagaRace.Infrastructure.Data
     /// <summary>tournaments.json → <see cref="TournamentCatalog"/>。</summary>
     public static class JsonTournamentParser
     {
+        private static IReadOnlyList<NagaRace.Domain.Characters.GrowthPhase> ParsePhases(JArray array)
+        {
+            var list = new List<NagaRace.Domain.Characters.GrowthPhase>();
+            if (array == null) return list;
+            foreach (var token in array)
+            {
+                if (!Enum.TryParse(token.Value<string>(), out NagaRace.Domain.Characters.GrowthPhase phase)) throw new FormatException($"成長フェーズ '{token}' がありません。");
+                list.Add(phase);
+            }
+
+            return list;
+        }
+
         public static TournamentCatalog Parse(string json)
         {
             var root = JObject.Parse(json);
@@ -21,7 +34,10 @@ namespace NagaRace.Infrastructure.Data
                     t.Value<string>("name"),
                     t.Value<int>("grade"),
                     t.Value<string>("courseId"),
-                    t.Value<int?>("npcStatOffset") ?? 0));
+                    t.Value<int?>("npcStatOffset") ?? 0,
+                    t.Value<int?>("prize") ?? 0,
+                    ParsePhases(t["phases"] as JArray),
+                    t.Value<bool?>("oncePerLife") ?? false));
             }
 
             var schedule = root["schedule"] as JObject ?? throw new FormatException("schedule がありません。");

@@ -29,6 +29,9 @@ namespace NagaRace.Domain.Lineage
         }
 
         public CharacterState Character { get; }
+
+        /// <summary>この組み合わせの配合理論（系譜の定義がないときは null）。</summary>
+        public BreedingReport Report { get; set; }
     }
 
     /// <summary>
@@ -89,13 +92,23 @@ namespace NagaRace.Domain.Lineage
             BalanceConfig balance,
             ulong seed,
             int day,
-            string idPrefix)
+            string idPrefix,
+            PedigreeCatalog pedigrees = null)
         {
             var list = new List<GraftCandidate>();
+            // 配合理論（05 §11.3）は組み合わせで決まる。候補ごとの抽選（共鳴の効果・A似B似）は別の乱数系列で行う
+            var report = pedigrees != null ? BreedingTheories.Evaluate(a, b, pedigrees) : null;
             for (int i = 0; i < balance.Grafting.CandidateCount; i++)
             {
                 var random = RandomStreams.Create(seed, i, RandomStreamId.Generation);
-                list.Add(new GraftCandidate(CreateOne(a, b, species, catalog, balance, random, day, $"{idPrefix}-{i}")));
+                var child = CreateOne(a, b, species, catalog, balance, random, day, $"{idPrefix}-{i}");
+                if (report != null)
+                {
+                    var theoryRandom = RandomStreams.Create(RandomStreams.StableHash("theory:" + child.Id) ^ seed, i, RandomStreamId.Generation);
+                    BreedingTheories.ApplyAtBirth(child, a, b, report, pedigrees, balance, theoryRandom);
+                }
+
+                list.Add(new GraftCandidate(child) { Report = report });
             }
 
             return list;

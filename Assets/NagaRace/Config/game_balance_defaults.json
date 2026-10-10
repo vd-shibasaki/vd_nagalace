@@ -318,21 +318,23 @@
       "Critical": 25
     },
     "accidentChanceOnStumbleByDanger": {
-      "3": 0.15,
+      "3": 0.22,
       "4": 0.3
     },
     "accidentDamage": 20,
-    "lowDurabilityAccidentMultiplier": 2.0,
+    "lowDurabilityAccidentMultiplier": 1.0,
     "injuryDamageThreshold": 25,
     "injuryMaxDurabilityLossRatio": 0.4,
     "furnaceDurabilityLossOnDamage": 5,
-    "healthyAccidentMultiplier": 0.2
+    "healthyAccidentMultiplier": 0.3
   },
   "lost": {
     "candidateCourseDangerMin": 3,
     "hardGuardCourseDangerMax": 2,
     "hardGuardDurabilityMin": 40,
-    "chanceOnCandidate": 0.35
+    "chanceOnCandidate": 0.35,
+    "chanceOnAccident": 0.42,
+    "chanceOnFurnace": 0.12
   },
   "training": {
     "fatigueMax": 100,
@@ -367,6 +369,13 @@
     "conditionDriftChance": 0.25,
     "highFatigueConditionDropChance": 0.5,
     "bodyTraitThreshold": 60
+  },
+  "grades": {
+    "_comment": "【Q-33】獲得賞金による格付け（02 §2.2）と賞金の配分（12）。すべて暫定",
+    "gradedMinPrize": 3000,
+    "g1MinPrize": 8000,
+    "mostHigherRiverMinPrize": 20000,
+    "placeRates": [1.0, 0.4, 0.25]
   },
   "calendar": {
     "daysPerWeek": 4,

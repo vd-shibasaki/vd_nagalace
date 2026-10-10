@@ -23,7 +23,8 @@ namespace NagaRace.Domain.Characters
 
         public string Key { get; }
         public ParameterGroup Group { get; }
-        private int Index { get; }
+        /// <summary>グループ内の番号（StatType などの値）。</summary>
+        public int Index { get; }
 
         public bool Equals(CharacterParameter other) => Group == other.Group && Index == other.Index;
 

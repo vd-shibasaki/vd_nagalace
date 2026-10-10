@@ -211,6 +211,77 @@ namespace NagaRace.Domain.Characters
         /// <summary>突然変異（05 §9）。なければ null。</summary>
         public string MutationId { get; set; }
 
+        // ---- 格付け（Q-33） ----
+
+        private readonly Dictionary<int, int> _winsByGrade = new Dictionary<int, int>();
+
+        /// <summary>獲得賞金（コイシ）。出られる大会の格を決める。個体ごとで、次の世代には引き継がない（02 §2.2）。</summary>
+        public int EarnedPrize { get; private set; }
+
+        /// <summary>格ごとの勝利数（「重賞で1勝」などの出走資格に使う）。</summary>
+        public IReadOnlyDictionary<int, int> WinsByGrade => _winsByGrade;
+
+        public int WinsInGrade(int grade) => _winsByGrade.TryGetValue(grade, out int n) ? n : 0;
+
+        private readonly HashSet<string> _enteredTournaments = new HashSet<string>();
+
+        /// <summary>【Q-35】出走した大会（一生に一度のレースの判定に使う）。</summary>
+        public IReadOnlyCollection<string> EnteredTournamentIds => _enteredTournaments;
+
+        public bool HasEntered(string tournamentId) => _enteredTournaments.Contains(tournamentId);
+
+        public void RecordEntry(string tournamentId)
+        {
+            if (!string.IsNullOrEmpty(tournamentId)) _enteredTournaments.Add(tournamentId);
+        }
+
+        public void AddEarnedPrize(int coins)
+        {
+            if (coins > 0) EarnedPrize += coins;
+        }
+
+        public void RecordGradeWin(int grade)
+        {
+            _winsByGrade[grade] = WinsInGrade(grade) + 1;
+        }
+
+        /// <summary>保存データからの復元用。</summary>
+        public void RestoreGrades(int earnedPrize, IDictionary<int, int> winsByGrade, IEnumerable<string> enteredTournaments = null)
+        {
+            EarnedPrize = Math.Max(0, earnedPrize);
+            _winsByGrade.Clear();
+            if (winsByGrade != null)
+            {
+                foreach (var pair in winsByGrade) _winsByGrade[pair.Key] = pair.Value;
+            }
+
+            _enteredTournaments.Clear();
+            if (enteredTournaments == null) return;
+            foreach (var id in enteredTournaments) _enteredTournaments.Add(id);
+        }
+
+        // ---- 系譜・配合理論（Q-18〜Q-22） ----
+
+        /// <summary>系譜（4代前まで。05 §11.3）。誕生時にコピーして持つ。</summary>
+        public NagaRace.Domain.Lineage.Pedigree Pedigree { get; set; } = NagaRace.Domain.Lineage.Pedigree.Empty;
+
+        /// <summary>
+        /// 主能力の伸びしろ（上限。Q-22）。誕生時に決まり変わらない。画面には出さず、語り手が段階で伝える。
+        /// null は上限なし（古いセーブ・テスト用の個体）。
+        /// </summary>
+        public CharacterStats Potential { get; set; }
+
+        private readonly List<NagaRace.Domain.Lineage.BreedingTheory> _theories = new List<NagaRace.Domain.Lineage.BreedingTheory>();
+
+        /// <summary>誕生時に成立した配合理論（08 inheritanceTheories）。</summary>
+        public IReadOnlyList<NagaRace.Domain.Lineage.BreedingTheory> Theories => _theories;
+
+        public void SetTheories(IEnumerable<NagaRace.Domain.Lineage.BreedingTheory> theories)
+        {
+            _theories.Clear();
+            if (theories != null) _theories.AddRange(theories);
+        }
+
         /// <summary>見た目の遺伝情報（Q-41。色・模様・大きさ。能力には効かない）。</summary>
         public LeafAppearance Appearance { get; set; } = LeafAppearance.Default;
 
@@ -282,6 +353,14 @@ namespace NagaRace.Domain.Characters
         public void SetDurability(int value)
         {
             Durability = MathUtil.Clamp(value, 0, MaxDurability);
+        }
+
+        /// <summary>最大耐久を上げる（配合理論の効果。誕生時だけ）。上限は 100。</summary>
+        public void IncreaseMaxDurability(int amount)
+        {
+            int before = MaxDurability;
+            MaxDurability = Math.Min(100, MaxDurability + Math.Max(0, amount));
+            Durability = Math.Min(MaxDurability, Durability + (MaxDurability - before));
         }
 
         /// <summary>最大耐久を下げる（大怪我、02 §9）。現在値も上限に合わせる。</summary>

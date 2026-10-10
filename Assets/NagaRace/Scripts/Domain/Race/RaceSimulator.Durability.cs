@@ -87,7 +87,7 @@ namespace NagaRace.Domain.Race
             if (!IsLostPossible(CourseDanger, racer.Entrant.Durability, _balance)) return false;
 
             // 判定は Event ストリームで1回だけ引く
-            if (racer.EventRandom.NextDouble() >= _balance.Lost.ChanceOnCandidate) return false;
+            if (racer.EventRandom.NextDouble() >= _balance.Lost.ChanceFor(cause)) return false;
 
             racer.IsLost = true;
             Retire(racer, tick);
@@ -136,6 +136,12 @@ namespace NagaRace.Domain.Race
             _pendingSpeed[racer.Index] = Math.Min(_pendingSpeed[racer.Index], racer.CurrentSpeed * (1.0 - _furnace.BlowSlowdown));
             racer.StunRemaining = Math.Max(racer.StunRemaining, _furnace.BlowStunSeconds);
             ApplyDamage(racer, d.AccidentDamage, DamageCause.Accident, tick, majorIncident: true);
+            // 04 §9.1: 危険度3以上の区間での重大事故は、耐久が残っていても Lost 判定へ進む（激流事故）。
+            // 条件（コース危険度3以上 または 耐久20未満）とハードガードは TryLost の中で見る
+            if (!racer.IsOut && danger >= 3)
+            {
+                TryLost(racer, DamageCause.Accident, tick);
+            }
         }
 
         private double FailureDamage(FurnaceFailure failure)

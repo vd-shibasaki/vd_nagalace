@@ -68,7 +68,7 @@ namespace NagaRace.Domain.Training
 
             foreach (var pair in def.Growth)
             {
-                preview.ExpectedGains[pair.Key.Key] = t.BaseGain * pair.Value * efficiency * Headroom(pair.Key.Get(c), balance);
+                preview.ExpectedGains[pair.Key.Key] = t.BaseGain * pair.Value * efficiency * Headroom(pair.Key.Get(c), balance) * PotentialFactor(c, pair.Key);
             }
 
             preview.LostPossible = IsExtremeState(c, def, balance);
@@ -117,9 +117,10 @@ namespace NagaRace.Domain.Training
             foreach (var pair in def.Growth)
             {
                 double variance = random.Range(t.RandomRange[0], t.RandomRange[1]);
-                double raw = t.BaseGain * pair.Value * efficiency * Headroom(pair.Key.Get(c), balance) * variance;
+                double raw = t.BaseGain * pair.Value * efficiency * Headroom(pair.Key.Get(c), balance) * variance * PotentialFactor(c, pair.Key);
                 double fraction = random.NextDouble();
                 int gain = (int)Math.Floor(raw) + (fraction < raw - Math.Floor(raw) ? 1 : 0);
+                gain = Math.Min(gain, PotentialRoom(c, pair.Key));
                 if (gain <= 0) continue;
                 int before = pair.Key.Get(c);
                 pair.Key.Add(c, gain);
@@ -186,7 +187,26 @@ namespace NagaRace.Domain.Training
             return GrowthRules.TrainingMultiplier(phase, balance) * def.WeatherMultiplier(weather) * condition * fatigue * repeat;
         }
 
-        /// <summary>伸びしろ。高い能力ほど伸びにくい。</summary>
+        /// <summary>【Q-22】伸びしろ（上限）までの残り。上限なし・主能力以外は大きな値。</summary>
+        public static int PotentialRoom(CharacterState c, CharacterParameter parameter)
+        {
+            if (c.Potential == null || parameter.Group != ParameterGroup.Stats) return int.MaxValue;
+            var type = (StatType)parameter.Index;
+            return Math.Max(0, c.Potential[type] - c.Stats[type]);
+        }
+
+        /// <summary>【Q-22】伸びしろに近づくほど伸びが鈍る（残り10未満で ×0.5、5未満で ×0.25。05 §11.4）。</summary>
+        private static double PotentialFactor(CharacterState c, CharacterParameter parameter)
+        {
+            int room = PotentialRoom(c, parameter);
+            if (room == int.MaxValue) return 1.0;
+            if (room <= 0) return 0.0;
+            if (room < 5) return 0.25;
+            if (room < 10) return 0.5;
+            return 1.0;
+        }
+
+        /// <summary>伸びにくさ（旧称「伸びしろ」）。高い能力ほど伸びにくい。</summary>
         private static double Headroom(int value, BalanceConfig balance)
         {
             var t = balance.Training;

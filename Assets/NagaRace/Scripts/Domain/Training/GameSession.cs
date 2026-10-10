@@ -46,6 +46,42 @@ namespace NagaRace.Domain.Training
             if (grade > TopGradeWon) TopGradeWon = grade;
         }
 
+        private readonly HashSet<string> _unlockedFamousTrees = new HashSet<string>();
+        private readonly HashSet<string> _discoveries = new HashSet<string>();
+
+        /// <summary>【Q-19】借りられる名木（大会で勝つと増える）。</summary>
+        public IReadOnlyCollection<string> UnlockedFamousTreeIds => _unlockedFamousTrees;
+
+        public bool UnlockFamousTree(string id) => !string.IsNullOrEmpty(id) && _unlockedFamousTrees.Add(id);
+
+        /// <summary>【Q-20】配合の手帳: 一度成立させた配合理論・隠し配合（BreedingTheory の名前・隠し配合の id）。</summary>
+        public IReadOnlyCollection<string> Discoveries => _discoveries;
+
+        public bool Discover(string key) => !string.IsNullOrEmpty(key) && _discoveries.Add(key);
+
+        private readonly HashSet<int> _wildAdoptedSeasons = new HashSet<int>();
+
+        /// <summary>【Q-19】野生の葉っぱを迎えた季節（1季節に1体まで）。</summary>
+        public IReadOnlyCollection<int> WildAdoptedSeasons => _wildAdoptedSeasons;
+
+        public bool MarkWildAdopted(int seasonIndex) => _wildAdoptedSeasons.Add(seasonIndex);
+
+        /// <summary>【Q-34】所持金（コイシ）。賞金が入る。課金では買えない。</summary>
+        public int Coins { get; private set; }
+
+        public void AddCoins(int coins)
+        {
+            Coins = Math.Max(0, Coins + coins);
+        }
+
+        /// <summary>使う。足りなければ false（減らさない）。</summary>
+        public bool TrySpendCoins(int coins)
+        {
+            if (coins < 0 || coins > Coins) return false;
+            Coins -= coins;
+            return true;
+        }
+
         private readonly List<ParentTree> _parentTrees = new List<ParentTree>();
 
         /// <summary>親木園（05 §6）。</summary>

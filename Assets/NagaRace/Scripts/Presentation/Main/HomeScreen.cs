@@ -113,7 +113,7 @@ namespace NagaRace.Presentation.Main
         {
             var services = GameServices.Instance;
             var settings = services.Settings;
-            var eligible = services.RaceDay.Offerings(services.Session, services.Session.Day).Where(o => o.Eligible).ToList();
+            var eligible = services.RaceDay.Offerings(services.Session, services.Session.Day, characterId).Where(o => o.Eligible).ToList();
             if (eligible.Count == 0) return null;
             var safe = eligible.Where(o => !services.RaceDay.Prepare(services.Session, o.Tournament.Id, characterId, settings.PlayerAiStyle, settings.AutoFurnace).Risk.LostPossible).ToList();
             return (safe.Count > 0 ? safe : eligible).OrderByDescending(o => o.Tournament.Grade).First();
@@ -240,7 +240,7 @@ namespace NagaRace.Presentation.Main
             }
 
             var roster = Services.Session.Roster;
-            _summary.text = $"戦績 {(c != null ? $"{c.Record.Starts}戦{c.Record.Wins}勝" : "-")}　最高到達: {GradeLabel(Services.Session.TopGradeWon)}\n" +
+            _summary.text = $"戦績 {(c != null ? $"{c.Record.Starts}戦{c.Record.Wins}勝　獲得賞金 {c.EarnedPrize:N0}コイシ" : "-")}　所持 <b>{Services.Session.Coins:N0}</b>コイシ\n" +
                 $"現役 {roster.Active.Count}枚 / アルバム {roster.Album.Count}枚 / 親木 {Services.Session.ParentTrees.Count}本";
 
             _action = Guide.Next(Ui);

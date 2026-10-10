@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using NagaRace.Domain.Balance;
+using NagaRace.Domain.Characters;
+using NagaRace.Domain.Race;
 using NagaRace.Domain.Training;
 
 namespace NagaRace.Domain.Tournament
@@ -7,8 +10,12 @@ namespace NagaRace.Domain.Tournament
     /// <summary>大会の定義（12 Tournament）。</summary>
     public sealed class TournamentDefinition
     {
-        public TournamentDefinition(string id, string name, int grade, string courseId, int npcStatOffset)
+        public TournamentDefinition(string id, string name, int grade, string courseId, int npcStatOffset, int prize = 0,
+            IReadOnlyList<GrowthPhase> phases = null, bool oncePerLife = false)
         {
+            Prize = Math.Max(0, prize);
+            Phases = phases ?? Array.Empty<GrowthPhase>();
+            OncePerLife = oncePerLife;
             Id = id;
             Name = name;
             Grade = grade;
@@ -18,25 +25,53 @@ namespace NagaRace.Domain.Tournament
 
         public string Id { get; }
         public string Name { get; }
-        /// <summary>1〜5（5 = MOST HIGHER RIVER）。</summary>
+        /// <summary>格【Q-33】。<see cref="Grades"/> の定数（1 新葉戦 / 2 地方 / 3 重賞 / 4 G1 / 5 MOST HIGHER RIVER）。</summary>
         public int Grade { get; }
+        /// <summary>1着の賞金（コイシ）。</summary>
+        public int Prize { get; }
+        /// <summary>【Q-35】出られる成長フェーズ（若葉三冠）。空ならどのフェーズでも出られる。</summary>
+        public IReadOnlyList<GrowthPhase> Phases { get; }
+        /// <summary>【Q-35】一生に一度しか挑めない（若葉三冠）。</summary>
+        public bool OncePerLife { get; }
         public string CourseId { get; }
         /// <summary>NPC の強さ帯（系統の能力レンジに加算）。</summary>
         public int NpcStatOffset { get; }
 
-        public string GradeLabel
+        public string GradeLabel => Grades.Label(Grade);
+    }
+
+    /// <summary>大会の格（Q-33。08 の格のキー Debut / Local / Graded / G1 / MostHigherRiver）。</summary>
+    public static class Grades
+    {
+        public const int Debut = 1;
+        public const int Local = 2;
+        public const int Graded = 3;
+        public const int G1 = 4;
+        public const int MostHigherRiver = 5;
+
+        public static string Label(int grade)
         {
-            get
+            switch (grade)
             {
-                switch (Grade)
-                {
-                    case 1: return "地方";
-                    case 2: return "G2";
-                    case 3: return "G3";
-                    case 4: return "G4";
-                    default: return "最高峰";
-                }
+                case Debut: return "新葉戦";
+                case Local: return "地方";
+                case Graded: return "重賞";
+                case G1: return "G1";
+                default: return "最高峰";
             }
+        }
+    }
+
+    /// <summary>賞金（Q-33・Q-34）。着順と格で決まる。引き上げ・ロスト・リタイアは賞金なし（02 §2.2）。</summary>
+    public static class PrizeRules
+    {
+        public static int PrizeFor(TournamentDefinition t, RacePlacing placing, GradeBalance balance)
+        {
+            if (placing == null || !placing.Finished || placing.PulledOut || placing.Lost || placing.Retired) return 0;
+            var rates = balance.PlaceRates ?? Array.Empty<double>();
+            int index = placing.Rank - 1;
+            if (index < 0 || index >= rates.Length) return 0;
+            return (int)Math.Round(t.Prize * rates[index]);
         }
     }
 
@@ -94,28 +129,66 @@ namespace NagaRace.Domain.Tournament
             return today + offset;
         }
 
-        /// <summary>出走資格。前のグレードで1勝していること。最高峰は Moon Mountain Masters 制覇まで閉じる。</summary>
-        public static bool IsEligible(TournamentDefinition t, int topGradeWon, out string reason)
+        /// <summary>
+        /// 出走資格（Q-33: 葉っぱごとの獲得賞金で格が決まる。02 §2.2）。
+        /// 新葉戦はまだ勝っていない葉っぱ、地方はだれでも、重賞・G1・最高峰は獲得賞金か上の格での勝利。
+        /// </summary>
+        /// <param name="day">【Q-35】成長フェーズの条件を見る日。0 以下なら見ない。</param>
+        public static bool IsEligible(TournamentDefinition t, CharacterState character, GradeBalance balance, out string reason, int day = 0)
         {
-            if (t.Grade <= 1 || topGradeWon >= t.Grade - 1)
+            reason = null;
+            if (character == null) return t.Grade <= Grades.Local;
+            if (t.OncePerLife && character.HasEntered(t.Id))
             {
-                reason = null;
-                return true;
+                reason = "一生に一度しか挑めない（もう挑んだ）";
+                return false;
             }
 
-            reason = t.Grade >= 5 ? "Moon Mountain Masters を制すると挑戦できる" : $"{GradeName(t.Grade - 1)}で1勝が必要";
+            if (day > 0 && t.Phases.Count > 0 && !Contains(t.Phases, character.PhaseOn(day)))
+            {
+                reason = $"{PhaseNames(t.Phases)}の葉っぱだけ";
+                return false;
+            }
+
+            int prize = character.EarnedPrize;
+            switch (t.Grade)
+            {
+                case Grades.Debut:
+                    if (character.Record.Wins == 0) return true;
+                    reason = "新葉戦はまだ勝っていない葉っぱだけ";
+                    return false;
+                case Grades.Local:
+                    return true;
+                case Grades.Graded:
+                    if (prize >= balance.GradedMinPrize) return true;
+                    reason = $"獲得賞金 {balance.GradedMinPrize:N0}コイシ以上で出られる";
+                    return false;
+                case Grades.G1:
+                    if (prize >= balance.G1MinPrize || character.WinsInGrade(Grades.Graded) > 0) return true;
+                    reason = $"獲得賞金 {balance.G1MinPrize:N0}コイシ以上か、重賞で1勝すると出られる";
+                    return false;
+                default:
+                    if (prize >= balance.MostHigherRiverMinPrize || character.WinsInGrade(Grades.G1) > 0) return true;
+                    reason = $"G1 で1勝するか、獲得賞金 {balance.MostHigherRiverMinPrize:N0}コイシ以上で挑戦できる";
+                    return false;
+            }
+        }
+
+        private static bool Contains(IReadOnlyList<GrowthPhase> phases, GrowthPhase phase)
+        {
+            foreach (var p in phases)
+            {
+                if (p == phase) return true;
+            }
+
             return false;
         }
 
-        private static string GradeName(int grade)
+        private static string PhaseNames(IReadOnlyList<GrowthPhase> phases)
         {
-            switch (grade)
-            {
-                case 1: return "地方大会";
-                case 2: return "G2";
-                case 3: return "G3";
-                default: return "G4";
-            }
+            var names = new List<string>();
+            foreach (var p in phases) names.Add(GrowthProfile.Label(p) + "期");
+            return string.Join("・", names);
         }
     }
 }

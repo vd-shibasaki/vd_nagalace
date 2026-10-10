@@ -63,6 +63,18 @@ namespace NagaRace.Domain.Lineage
         /// <summary>見た目の遺伝情報（Q-41）。元の個体の見た目を引き継ぐ。</summary>
         public LeafAppearance Appearance { get; set; } = LeafAppearance.Default;
 
+        /// <summary>この親木自身の系譜（親木の親を A・B 側の [0] に持つ）。</summary>
+        public Pedigree Pedigree { get; set; } = Pedigree.Empty;
+
+        /// <summary>名葉（大会で勝った・名木）。名葉の記憶に数える。</summary>
+        public bool Famed { get; set; }
+
+        /// <summary>名木を借りているときの名木 id（自分の親木なら null）。</summary>
+        public string FamousTreeId { get; set; }
+
+        /// <summary>伸びしろ（子の伸びしろの土台になる）。null なら能力 + 12 として扱う。</summary>
+        public CharacterStats Potential { get; set; }
+
         /// <summary>
         /// 引退・ロストした個体から親木を作る。
         /// 引退なら現役中の能力から後天因子を得る。ロストでは後天因子の登録チャンスを失う（05 §10）。
@@ -118,6 +130,9 @@ namespace NagaRace.Domain.Lineage
                 lost)
             {
                 Appearance = c.Appearance ?? LeafAppearance.Default,
+                Pedigree = c.Pedigree ?? Pedigree.Empty,
+                Famed = c.Record.Wins > 0,
+                Potential = c.Potential,
             };
         }
     }

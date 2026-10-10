@@ -154,6 +154,20 @@ namespace NagaRace.Presentation.Main
             right.AppendLine("<b>因子</b>  " + (c.Factors.Count > 0 ? string.Join("・", c.Factors.Select(f => $"{lineage.Factor(f.FactorId)?.Name ?? f.FactorId} Lv{f.Level}")) : "なし"));
             if (c.MutationId != null) right.AppendLine($"<b>特異葉</b>  <color=#e0761a>{lineage.Mutation(c.MutationId)?.Name ?? c.MutationId}</color>");
             right.AppendLine($"<b>見た目</b>  {NagaRace.Presentation.Characters.AppearanceText.Describe(c.Appearance, c.MutationId)}");
+            // 【Q-21】系譜と、誕生時に成立した配合理論
+            if (c.Pedigree != null && c.Pedigree.SideA[0] != null)
+            {
+                right.AppendLine($"<b>系譜</b>  <size=22>{NagaRace.Presentation.Characters.TheoryText.Summary(c.Pedigree)}</size>");
+            }
+
+            if (c.Theories.Count > 0)
+            {
+                right.AppendLine("<b>配合</b>  " + string.Join("・", c.Theories.Select(NagaRace.Presentation.Characters.TheoryText.Name)));
+            }
+
+            // 【Q-22】伸びしろは数値で出さず、語り手が段階で伝える
+            string potential = PotentialComment(c);
+            if (potential != null) right.AppendLine($"<color=#3f8f5a>{potential}</color>");
             right.AppendLine();
             right.AppendLine("<b>戦績</b>");
             right.AppendLine($"  {c.Record.Starts}戦 {c.Record.Wins}勝 3着内{c.Record.Top3}回 リタイア{c.Record.Retirements}回" + (c.Record.PulledOuts > 0 ? $" 競走中止{c.Record.PulledOuts}回" : string.Empty));
@@ -203,6 +217,22 @@ namespace NagaRace.Presentation.Main
                 case Personality.Gambler: return "勝負師";
                 default: return "標準";
             }
+        }
+
+        /// <summary>
+        /// 【Q-22】伸びしろの語り手コメント（05 §11.4）。一番余裕のある能力と、頂に近い能力を教える。
+        /// </summary>
+        private static string PotentialComment(CharacterState c)
+        {
+            if (c.Potential == null) return null;
+            var types = (StatType[])System.Enum.GetValues(typeof(StatType));
+            var rooms = types.Select(t => (type: t, room: c.Potential[t] - c.Stats[t])).ToList();
+            var most = rooms.OrderByDescending(r => r.room).First();
+            var least = rooms.OrderBy(r => r.room).First();
+            string Label(StatType t) => CharacterParameter.Parse("stats." + char.ToLowerInvariant(t.ToString()[0]) + t.ToString().Substring(1)).Label;
+            string head = most.room >= 20 ? $"「{Label(most.type)}はまだまだ伸びそうだね」" : most.room >= 10 ? $"「{Label(most.type)}はもう少し伸びそうかな」" : "「どの力も、伸び方が落ち着いてきたね」";
+            string tail = least.room < 10 ? $"「{Label(least.type)}はもう、ほとんど頂に来てる」" : string.Empty;
+            return head + tail;
         }
     }
 }

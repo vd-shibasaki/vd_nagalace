@@ -1,72 +1,36 @@
 {
-  "_comment": "大会（02 §2）。grade 1〜5。前のグレードで1勝すると次のグレードに出られる。MOST HIGHER RIVER は最初から表示するがロック（03 §11）。schedule は毎週 raceDayOfWeek 日目に開かれる大会の組み合わせ（週ごとに順番に回る）。 【Q-37】川は暫定の対応（年間日程 Q-35 の実装時に見直す）。 npcStatOffset はプレイテストの声で一律 +4（2026-10-09）。",
+  "_comment": "大会（02 §2）。【Q-35】1年12週（1週≒1か月）。schedule.weekly は春1〜冬3の12週ぶんで、毎週 raceDayOfWeek 日目に開かれる。毎週『新葉戦・地方・その週の大一番か重賞』の3つ。grade は格【Q-33】: 1 新葉戦（未勝利の葉っぱだけ）/ 2 地方（だれでも）/ 3 重賞 / 4 G1 / 5 MOST HIGHER RIVER。出走資格は葉っぱごとの獲得賞金で決まる（balance の grades）。phases は出られる成長フェーズ（若葉三冠）、oncePerLife は一生に一度。prize は1着の賞金（コイシ。2〜3着は balance の placeRates）。名前・距離・賞金は叩き台（12）。川は 12『川』の対応（大都川=東京 / 峠下川=中山 / 古都川=京都 / 港丘川=阪神 / 中つ都川=中京）。",
   "tournaments": [
-    {
-      "id": "seseragi_cup",
-      "name": "せせらぎ杯",
-      "grade": 1,
-      "courseId": "togeshita",
-      "npcStatOffset": -10
-    },
-    {
-      "id": "wakaremichi_stakes",
-      "name": "分かれ道ステークス",
-      "grade": 1,
-      "courseId": "kotogawa",
-      "npcStatOffset": -8
-    },
-    {
-      "id": "village_cup",
-      "name": "Village Mountain City Cup",
-      "grade": 2,
-      "courseId": "nakatsumiyako",
-      "npcStatOffset": -1
-    },
-    {
-      "id": "mountain_shape",
-      "name": "Mountain Shape Championship",
-      "grade": 3,
-      "courseId": "minatooka",
-      "npcStatOffset": 7
-    },
-    {
-      "id": "moon_masters",
-      "name": "Moon Mountain Masters",
-      "grade": 4,
-      "courseId": "otomiyako",
-      "npcStatOffset": 14
-    },
-    {
-      "id": "most_higher_river",
-      "name": "MOST HIGHER RIVER",
-      "grade": 5,
-      "courseId": "most_higher_river",
-      "npcStatOffset": 22
-    }
+    { "id": "seseragi_cup", "name": "せせらぎ杯", "grade": 1, "courseId": "togeshita", "npcStatOffset": -10, "prize": 500 },
+    { "id": "wakaremichi_stakes", "name": "分かれ道ステークス", "grade": 2, "courseId": "kotogawa", "npcStatOffset": -6, "prize": 700 },
+    { "id": "minato_local", "name": "港の小川杯", "grade": 2, "courseId": "minatooka", "npcStatOffset": -6, "prize": 700 },
+    { "id": "nakatsu_local", "name": "中つ都の夏祭り", "grade": 2, "courseId": "nakatsumiyako", "npcStatOffset": -5, "prize": 800 },
+    { "id": "village_cup", "name": "Village Mountain City Cup", "grade": 3, "courseId": "nakatsumiyako", "npcStatOffset": 2, "prize": 2000 },
+    { "id": "ryusei_stakes", "name": "流れ星ステークス", "grade": 3, "courseId": "otomiyako", "npcStatOffset": 2, "prize": 2500 },
+    { "id": "iwase_stakes", "name": "岩瀬ステークス", "grade": 3, "courseId": "minatooka", "npcStatOffset": 3, "prize": 2500 },
+    { "id": "mebuki_cup", "name": "芽吹きの杯", "grade": 4, "courseId": "togeshita", "npcStatOffset": 6, "prize": 5000, "phases": ["Young", "Growing"], "oncePerLife": true },
+    { "id": "wakaba_derby", "name": "若葉ダービー", "grade": 4, "courseId": "otomiyako", "npcStatOffset": 8, "prize": 8000, "phases": ["Young", "Growing"], "oncePerLife": true },
+    { "id": "tsuyu_grandprix", "name": "梅雨のグランプリ", "grade": 4, "courseId": "minatooka", "npcStatOffset": 10, "prize": 8000 },
+    { "id": "mountain_shape", "name": "Mountain Shape Championship", "grade": 4, "courseId": "nakatsumiyako", "npcStatOffset": 10, "prize": 6000 },
+    { "id": "momiji_cup", "name": "紅葉の杯", "grade": 4, "courseId": "kotogawa", "npcStatOffset": 9, "prize": 6000, "phases": ["Growing"], "oncePerLife": true },
+    { "id": "moon_masters", "name": "Moon Mountain Masters", "grade": 4, "courseId": "otomiyako", "npcStatOffset": 14, "prize": 8000 },
+    { "id": "most_higher_river", "name": "MOST HIGHER RIVER", "grade": 5, "courseId": "most_higher_river", "npcStatOffset": 22, "prize": 15000 }
   ],
   "schedule": {
     "raceDayOfWeek": 4,
     "weekly": [
-      [
-        "seseragi_cup",
-        "wakaremichi_stakes",
-        "village_cup"
-      ],
-      [
-        "wakaremichi_stakes",
-        "village_cup",
-        "mountain_shape"
-      ],
-      [
-        "seseragi_cup",
-        "mountain_shape",
-        "moon_masters"
-      ],
-      [
-        "village_cup",
-        "moon_masters",
-        "most_higher_river"
-      ]
+      ["seseragi_cup", "wakaremichi_stakes", "village_cup"],
+      ["seseragi_cup", "minato_local", "mebuki_cup"],
+      ["seseragi_cup", "wakaremichi_stakes", "wakaba_derby"],
+      ["seseragi_cup", "minato_local", "tsuyu_grandprix"],
+      ["seseragi_cup", "nakatsu_local", "ryusei_stakes"],
+      ["seseragi_cup", "nakatsu_local", "iwase_stakes"],
+      ["seseragi_cup", "wakaremichi_stakes", "mountain_shape"],
+      ["seseragi_cup", "minato_local", "momiji_cup"],
+      ["seseragi_cup", "wakaremichi_stakes", "moon_masters"],
+      ["seseragi_cup", "minato_local", "most_higher_river"],
+      ["seseragi_cup", "nakatsu_local", "ryusei_stakes"],
+      ["seseragi_cup", "wakaremichi_stakes", "iwase_stakes"]
     ]
   }
 }

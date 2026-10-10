@@ -19,6 +19,14 @@ namespace NagaRace.Infrastructure.Save
         public string Seed { get; set; }
         public int Day { get; set; }
         public int TopGradeWon { get; set; }
+        /// <summary>【Q-34】所持金（コイシ）。</summary>
+        public int Coins { get; set; }
+        /// <summary>【Q-19】借りられる名木。</summary>
+        public List<string> UnlockedFamousTrees { get; set; } = new List<string>();
+        /// <summary>【Q-20】配合の手帳（成立させた理論・隠し配合）。</summary>
+        public List<string> Discoveries { get; set; } = new List<string>();
+        /// <summary>【Q-19】野生の葉っぱを迎えた季節。</summary>
+        public List<int> WildAdoptedSeasons { get; set; } = new List<int>();
     }
 
     public sealed class SettingsDto
@@ -62,6 +70,18 @@ namespace NagaRace.Infrastructure.Save
         public string MutationId { get; set; }
         /// <summary>見た目（Q-41）。古いセーブには無い（null なら基本の見た目）。</summary>
         public AppearanceDto Appearance { get; set; }
+        /// <summary>【Q-33】獲得賞金（コイシ）。</summary>
+        public int EarnedPrize { get; set; }
+        /// <summary>【Q-33】格ごとの勝利数（キーは格の番号）。</summary>
+        public Dictionary<int, int> WinsByGrade { get; set; } = new Dictionary<int, int>();
+        /// <summary>【Q-35】出走した大会（一生に一度のレースの判定）。</summary>
+        public List<string> EnteredTournamentIds { get; set; } = new List<string>();
+        /// <summary>【Q-21】系譜（4代前まで）。古いセーブには無い。</summary>
+        public PedigreeDto Pedigree { get; set; }
+        /// <summary>【Q-22】伸びしろ（StatType の順）。null は上限なし。</summary>
+        public int[] Potential { get; set; }
+        /// <summary>【Q-21】成立した配合理論。</summary>
+        public List<string> Theories { get; set; } = new List<string>();
         public RecordDto Record { get; set; } = new RecordDto();
     }
 
@@ -125,5 +145,23 @@ namespace NagaRace.Infrastructure.Save
         public bool FromLost { get; set; }
         /// <summary>見た目（Q-41）。古いセーブには無い。</summary>
         public AppearanceDto Appearance { get; set; }
+        public PedigreeDto Pedigree { get; set; }
+        public bool Famed { get; set; }
+        public int[] Potential { get; set; }
+    }
+
+    /// <summary>系譜（08 §1 pedigree）。各側15マス、不明は null。</summary>
+    public sealed class PedigreeDto
+    {
+        public List<PedigreeEntryDto> SideA { get; set; } = new List<PedigreeEntryDto>();
+        public List<PedigreeEntryDto> SideB { get; set; } = new List<PedigreeEntryDto>();
+    }
+
+    public sealed class PedigreeEntryDto
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string LineageId { get; set; }
+        public bool Famed { get; set; }
     }
 }

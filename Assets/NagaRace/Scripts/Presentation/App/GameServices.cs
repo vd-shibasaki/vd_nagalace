@@ -26,6 +26,8 @@ namespace NagaRace.Presentation.App
         [SerializeField] private TextAsset _trainings;
         [SerializeField] private TextAsset _factors;
         [SerializeField] private TextAsset _tournaments;
+        /// <summary>【Q-18〜】葉統・祖先・名木・隠し配合（Data/Lineage/pedigree.json）。</summary>
+        [SerializeField] private TextAsset _pedigree;
         [SerializeField] private TextAsset[] _courses;
 
         public TextAsset Balance => _balance;
@@ -33,6 +35,7 @@ namespace NagaRace.Presentation.App
         public TextAsset Trainings => _trainings;
         public TextAsset Factors => _factors;
         public TextAsset Tournaments => _tournaments;
+        public TextAsset Pedigree => _pedigree;
         public IReadOnlyList<TextAsset> Courses => _courses;
 
         public bool IsComplete => _balance != null && _species != null && _trainings != null && _factors != null && _tournaments != null && _courses != null && _courses.Length > 0;
@@ -55,12 +58,13 @@ namespace NagaRace.Presentation.App
             Trainings = new JsonTrainingCatalogRepository(assets.Trainings.text);
             Lineage = new JsonLineageCatalogRepository(assets.Factors.text);
             Tournaments = new JsonTournamentCatalogRepository(assets.Tournaments.text);
+            Pedigrees = assets.Pedigree != null ? new JsonPedigreeCatalogRepository(assets.Pedigree.text) : null;
 
-            NewGame = new NewGameUseCase(BalanceRepository, Species);
+            NewGame = new NewGameUseCase(BalanceRepository, Species, Pedigrees);
             Training = new TrainingUseCase(BalanceRepository, Trainings);
-            RaceDay = new RaceDayUseCase(BalanceRepository, Courses, Species, Tournaments, Lineage);
+            RaceDay = new RaceDayUseCase(BalanceRepository, Courses, Species, Tournaments, Lineage, Pedigrees);
             RunRace = new RunRaceUseCase(BalanceRepository);
-            Grafting = new GraftingUseCase(BalanceRepository, Species, Lineage);
+            Grafting = new GraftingUseCase(BalanceRepository, Species, Lineage, Pedigrees);
             Retire = new RetireUseCase(BalanceRepository, Lineage);
             Save = new SaveUseCase(new JsonSaveRepository(saveDirectory));
             Analytics = new JsonlAnalyticsSink(System.IO.Path.Combine(saveDirectory, "logs", "events.jsonl"));
@@ -107,6 +111,8 @@ namespace NagaRace.Presentation.App
         public ITrainingCatalogRepository Trainings { get; }
         public ILineageCatalogRepository Lineage { get; }
         public ITournamentCatalogRepository Tournaments { get; }
+        /// <summary>【Q-18〜】系譜の定義（データが無ければ null）。</summary>
+        public NagaRace.Application.Lineage.IPedigreeCatalogRepository Pedigrees { get; }
 
         public NewGameUseCase NewGame { get; }
         public TrainingUseCase Training { get; }

@@ -209,7 +209,7 @@ namespace NagaRace.Presentation.Main
             var weather = services.Session.TodayConditions(b);
             int nextRace = services.RaceDay.NextRaceDay(services.Session) - services.Session.Day;
             string race = nextRace == 0 ? $"<color={UiKit.HexHighlight}><b>今日はレースの日</b></color>" : $"レースまで <b>{nextRace}日</b>";
-            return $"{date.Label}　{WeatherForecast.WeatherLabel(weather.Weather)}・水量{WeatherForecast.WaterLabel(weather.WaterLevel)}　{race}";
+            return $"{date.Label}　{WeatherForecast.WeatherLabel(weather.Weather)}・水量{WeatherForecast.WaterLabel(weather.WaterLevel)}　{race}　<color=#8a6d1f>{services.Session.Coins:N0}コイシ</color>";
         }
 
         /// <summary>確認ダイアログ（03 §4: 危険度が高い場合のみ確認）。</summary>

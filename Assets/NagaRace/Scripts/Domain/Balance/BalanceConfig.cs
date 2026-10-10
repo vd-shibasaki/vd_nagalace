@@ -29,6 +29,8 @@ namespace NagaRace.Domain.Balance
         public RiskBalance Risk { get; set; } = new RiskBalance();
         public TrainingBalance Training { get; set; } = new TrainingBalance();
         public CalendarBalance Calendar { get; set; } = new CalendarBalance();
+        /// <summary>【Q-33】獲得賞金による格付けと賞金の配分。</summary>
+        public GradeBalance Grades { get; set; } = new GradeBalance();
         public WeatherBalance Weather { get; set; } = new WeatherBalance();
         public GrowthBalance Growth { get; set; } = new GrowthBalance();
         public GraftingBalance Grafting { get; set; } = new GraftingBalance();
@@ -313,6 +315,19 @@ namespace NagaRace.Domain.Balance
         public int HardGuardCourseDangerMax { get; set; }
         public int HardGuardDurabilityMin { get; set; }
         public double ChanceOnCandidate { get; set; }
+        /// <summary>【Q-30】激流事故（コース上の重大事故）での Lost 確率。未設定（0以下）なら ChanceOnCandidate。</summary>
+        public double ChanceOnAccident { get; set; }
+        /// <summary>【Q-30】葉脈炉の重大破損・耐久0の Blow での Lost 確率。未設定（0以下）なら ChanceOnCandidate。</summary>
+        public double ChanceOnFurnace { get; set; }
+
+        /// <summary>原因ごとの Lost 確率（02 §11 のロスト割合の目標に合わせて調整する）。</summary>
+        public double ChanceFor(NagaRace.Domain.Race.DamageCause cause)
+        {
+            double chance = cause == NagaRace.Domain.Race.DamageCause.Accident ? ChanceOnAccident
+                : cause == NagaRace.Domain.Race.DamageCause.Furnace ? ChanceOnFurnace
+                : 0;
+            return chance > 0 ? chance : ChanceOnCandidate;
+        }
     }
 
     /// <summary>育成「ならし」（05 §3）。</summary>
@@ -448,6 +463,19 @@ namespace NagaRace.Domain.Balance
     {
         /// <summary>フェーズ名 → [最小日数, 最大日数]。</summary>
         public Dictionary<string, int[]> PhaseDays { get; set; } = new Dictionary<string, int[]>();
+    }
+
+    /// <summary>【Q-33】獲得賞金による格付け（02 §2.2）と賞金の配分（12）。</summary>
+    public sealed class GradeBalance
+    {
+        /// <summary>重賞に出られる獲得賞金の下限（コイシ）。</summary>
+        public int GradedMinPrize { get; set; } = 3000;
+        /// <summary>G1 に出られる獲得賞金の下限（または重賞で1勝）。</summary>
+        public int G1MinPrize { get; set; } = 8000;
+        /// <summary>MOST HIGHER RIVER に出られる獲得賞金の下限（または G1 で1勝）。</summary>
+        public int MostHigherRiverMinPrize { get; set; } = 20000;
+        /// <summary>着順ごとの賞金の割合（1着 = 1.0）。この数より下の着順は賞金なし。</summary>
+        public double[] PlaceRates { get; set; } = { 1.0, 0.4, 0.25 };
     }
 
     public sealed class CalendarBalance

@@ -20,7 +20,10 @@ namespace NagaRace.Infrastructure.Save
         {
             var dto = new SaveDto
             {
-                World = new WorldDto { Seed = session.WorldSeed.ToString(CultureInfo.InvariantCulture), Day = session.Day, TopGradeWon = session.TopGradeWon },
+                World = new WorldDto { Seed = session.WorldSeed.ToString(CultureInfo.InvariantCulture), Day = session.Day, TopGradeWon = session.TopGradeWon, Coins = session.Coins,
+                    UnlockedFamousTrees = session.UnlockedFamousTreeIds.OrderBy(id => id, StringComparer.Ordinal).ToList(),
+                    Discoveries = session.Discoveries.OrderBy(id => id, StringComparer.Ordinal).ToList(),
+                    WildAdoptedSeasons = session.WildAdoptedSeasons.OrderBy(s => s).ToList() },
                 Settings = new SettingsDto
                 {
                     AutoFurnace = settings.AutoFurnace,
@@ -49,6 +52,10 @@ namespace NagaRace.Infrastructure.Save
 
             var session = new GameSession(seed, dto.World.Day, roster);
             session.RecordWin(dto.World.TopGradeWon);
+            session.AddCoins(dto.World.Coins);
+            foreach (var id in dto.World.UnlockedFamousTrees ?? new List<string>()) session.UnlockFamousTree(id);
+            foreach (var id in dto.World.Discoveries ?? new List<string>()) session.Discover(id);
+            foreach (var season in dto.World.WildAdoptedSeasons ?? new List<int>()) session.MarkWildAdopted(season);
             foreach (var t in dto.ParentTrees ?? new List<ParentTreeDto>())
             {
                 session.AddParentTree(FromDto(t));
@@ -96,6 +103,12 @@ namespace NagaRace.Infrastructure.Save
                 Factors = c.Factors.Select(ToDto).ToList(),
                 MutationId = c.MutationId,
                 Appearance = ToDto(c.Appearance),
+                EarnedPrize = c.EarnedPrize,
+                WinsByGrade = c.WinsByGrade.ToDictionary(p => p.Key, p => p.Value),
+                EnteredTournamentIds = c.EnteredTournamentIds.OrderBy(id => id, StringComparer.Ordinal).ToList(),
+                Pedigree = ToDto(c.Pedigree),
+                Potential = c.Potential != null ? StatTypes.Select(s => c.Potential[s]).ToArray() : null,
+                Theories = c.Theories.Select(x => x.ToString()).ToList(),
                 Record = new RecordDto
                 {
                     MaxFurnaceSeconds = c.Record.MaxFurnaceSeconds,
@@ -148,6 +161,10 @@ namespace NagaRace.Infrastructure.Save
                 CharacterRecord.Restore(history, furnaceSeconds));
             c.RestoreTraining(d.BodyAccumulation, d.BodyTraits, d.Traits, d.LastTrainingId, d.TrainingStreak);
             c.SetFactors((d.Factors ?? new List<FactorDto>()).Select(FromDto));
+            c.RestoreGrades(d.EarnedPrize, d.WinsByGrade, d.EnteredTournamentIds);
+            c.Pedigree = FromDto(d.Pedigree);
+            c.Potential = d.Potential != null && d.Potential.Length == StatTypes.Length ? ToStats(d.Potential) : null;
+            c.SetTheories((d.Theories ?? new List<string>()).Select(x => ParseEnum(x, BreedingTheory.Resonance)));
             return c;
         }
 
@@ -170,6 +187,9 @@ namespace NagaRace.Infrastructure.Save
                 RegisteredDay = t.RegisteredDay,
                 FromLost = t.FromLost,
                 Appearance = ToDto(t.Appearance),
+                Pedigree = ToDto(t.Pedigree),
+                Famed = t.Famed,
+                Potential = t.Potential != null ? StatTypes.Select(s => t.Potential[s]).ToArray() : null,
             };
         }
 
@@ -192,8 +212,29 @@ namespace NagaRace.Infrastructure.Save
                 d.FromLost)
             {
                 Appearance = FromDto(d.Appearance),
+                Pedigree = FromDto(d.Pedigree),
+                Famed = d.Famed,
+                Potential = d.Potential != null && d.Potential.Length == StatTypes.Length ? ToStats(d.Potential) : null,
             };
         }
+
+        private static PedigreeDto ToDto(Pedigree p)
+        {
+            p = p ?? Pedigree.Empty;
+            return new PedigreeDto { SideA = p.SideA.Select(ToDto).ToList(), SideB = p.SideB.Select(ToDto).ToList() };
+        }
+
+        private static PedigreeEntryDto ToDto(PedigreeEntry e) => e == null ? null : new PedigreeEntryDto { Id = e.Id, Name = e.Name, LineageId = e.LineageId, Famed = e.Famed };
+
+        private static Pedigree FromDto(PedigreeDto d)
+        {
+            if (d == null) return Pedigree.Empty;
+            return new Pedigree(
+                (d.SideA ?? new List<PedigreeEntryDto>()).Select(FromDto).ToList(),
+                (d.SideB ?? new List<PedigreeEntryDto>()).Select(FromDto).ToList());
+        }
+
+        private static PedigreeEntry FromDto(PedigreeEntryDto e) => e == null || e.Id == null ? null : new PedigreeEntry(e.Id, e.Name, e.LineageId, e.Famed);
 
         private static AppearanceDto ToDto(LeafAppearance a)
         {

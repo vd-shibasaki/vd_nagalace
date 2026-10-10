@@ -121,14 +121,20 @@ namespace NagaRace.Tests.EditMode
         [Test]
         public void B02_予算の範囲なら何回に分けて使っても故障しない()
         {
+            int finished = 0;
             for (ulong seed = 1; seed <= 100; seed++)
             {
                 // 勝負所ごとに分けて使う（最終区間のために半分残す）
                 var result = Run(CreateSimulator(seed), new Policy { OnlyInPrime = true, ReserveRatioBeforeFinal = 0.5 });
+                // 激流事故（Q-30: 危険な区間の重大事故）で途中退場したレースは、炉の使い方を確かめられないので数えない
+                if (!result.PlacingOf(0).Finished) continue;
+                finished++;
                 Assert.Greater(PlayerEvents(result, RaceEventType.FurnaceStart), 1, $"seed {seed}: 分けて使っていない");
                 Assert.AreEqual(0, PlayerEvents(result, RaceEventType.FurnaceOverflow), $"seed {seed}");
                 Assert.AreEqual(0, PlayerEvents(result, RaceEventType.FurnaceFailureOccurred), $"seed {seed}");
             }
+
+            Assert.Greater(finished, 90, "ほとんどのレースはゴールまで走る");
         }
 
         [Test]

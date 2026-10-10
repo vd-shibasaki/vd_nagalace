@@ -246,6 +246,7 @@ MonoBehaviour:
     _trainings: {fileID: 4900000, guid: 0b98e4a2edda1ef478237e9b9d7847f5, type: 3}
     _factors: {fileID: 4900000, guid: 5506248c50d202a418850d5e72d192b0, type: 3}
     _tournaments: {fileID: 4900000, guid: f00d66742f5695e499b3bd0ebc69d00c, type: 3}
+    _pedigree: {fileID: 4900000, guid: 3b5d7f9a1c2e4a6b8d0f2a4c6e8b0d12, type: 3}
     _courses:
     - {fileID: 4900000, guid: f641a1f4b3b130f43bd2498a60712be5, type: 3}
     - {fileID: 4900000, guid: 55a27221bf33c484b9a6da97ed0489cc, type: 3}
