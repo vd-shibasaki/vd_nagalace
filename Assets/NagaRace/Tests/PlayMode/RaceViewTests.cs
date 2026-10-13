@@ -6,6 +6,7 @@ using NagaRace.Domain.Race;
 using NagaRace.Presentation.Race;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
@@ -131,6 +132,53 @@ namespace NagaRace.Tests.PlayMode
             presenter.PressFurnace();
             for (int i = 0; i < 3; i++) yield return null;
             Assert.IsFalse(me.IsFurnaceActive, "解除できない");
+        }
+
+        [UnityTest]
+        public IEnumerator 葉脈炉ボタンはタップでも始動と解除ができる()
+        {
+            var presenter = Object.FindFirstObjectByType<RacePresenter>();
+            presenter.StartRace(0, 7);
+            presenter.ConfirmPanel();
+            presenter.PlaybackSpeed = 4f;
+            var sim = presenter.Simulator;
+            var me = sim.Racers[presenter.PlayerIndex];
+            int frames = 0;
+            while (!sim.CanActivateFurnace(presenter.PlayerIndex) && frames++ < MaxFrames) yield return null;
+            presenter.PlaybackSpeed = 1f;
+
+            // 画面上のボタンの位置をタップしたときに、UI のレイキャストがボタンに届く（キーだけでなくタップで動く）
+            var button = GameObject.Find("FurnaceButton");
+            Assert.IsNotNull(button, "葉脈炉ボタンがない");
+            Assert.IsTrue(Tap(button), "炉ボタンの位置をタップしてもボタンに届かない");
+            for (int i = 0; i < 15; i++) yield return null;
+            Assert.AreNotEqual(FurnacePhase.Ready, me.FurnacePhase, "タップで始動しない");
+
+            frames = 0;
+            while (me.FurnacePhase == FurnacePhase.Ignition && frames++ < MaxFrames) yield return null;
+            Assert.IsTrue(Tap(button));
+            for (int i = 0; i < 3; i++) yield return null;
+            Assert.IsFalse(me.IsFurnaceActive, "タップで解除できない");
+        }
+
+        /// <summary>対象の中央をタップする（EventSystem のレイキャストで一番手前に当たったものへクリックを送る）。</summary>
+        private static bool Tap(GameObject target)
+        {
+            var eventSystem = EventSystem.current;
+            Assert.IsNotNull(eventSystem, "EventSystem がない");
+            var rect = (RectTransform)target.transform;
+            var corners = new Vector3[4];
+            rect.GetWorldCorners(corners);
+            var data = new PointerEventData(eventSystem) { position = (corners[0] + corners[2]) * 0.5f };
+            var hits = new System.Collections.Generic.List<RaycastResult>();
+            eventSystem.RaycastAll(data, hits);
+            if (hits.Count == 0) return false;
+            var hit = hits[0].gameObject;
+            if (hit != target && !hit.transform.IsChildOf(target.transform)) return false;
+            data.pointerPressRaycast = hits[0];
+            data.pointerCurrentRaycast = hits[0];
+            ExecuteEvents.ExecuteHierarchy(hit, data, ExecuteEvents.pointerClickHandler);
+            return true;
         }
 
         [UnityTest]

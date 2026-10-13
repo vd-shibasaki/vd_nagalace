@@ -25,6 +25,8 @@ namespace NagaRace.Presentation.Main
         [SerializeField] private Material _faceMaterial;
         /// <summary>種族ごとの見た目（顔・アイコン・色）。</summary>
         [SerializeField] private NagaRace.Presentation.Characters.CharacterVisualCatalog _characters;
+        /// <summary>葉脈炉の光の輪・引き波（加算合成）。育成の「葉脈炉同調」で使う。</summary>
+        [SerializeField] private Material _glowMaterial;
 
         public MainUi Ui { get; private set; }
         public HomeStage Stage { get; private set; }
@@ -50,7 +52,9 @@ namespace NagaRace.Presentation.Main
                 new ParentTreeScreen(Ui));
 
             Stage = new GameObject("HomeStage").AddComponent<HomeStage>();
-            Stage.Build(_groundMaterial, _waterMaterial, new NagaRace.Presentation.Characters.CharacterMaterials(_racerMaterial, _leafMaterial, _faceMaterial), _markerMaterial, _skyMaterial, _characters);
+            Stage.Build(_groundMaterial, _waterMaterial, new NagaRace.Presentation.Characters.CharacterMaterials(_racerMaterial, _leafMaterial, _faceMaterial), _markerMaterial, _skyMaterial, _characters, _glowMaterial);
+            Stage.Bind(Ui);
+            Ui.Stage = Stage;
 
             if (services.LastOutcome != null && services.Session != null)
             {
@@ -80,23 +84,46 @@ namespace NagaRace.Presentation.Main
         private NagaRace.Presentation.Characters.CharacterMaterials _materials;
         private NagaRace.Presentation.Characters.CharacterVisualCatalog _characters;
         private Material _marker;
+        private Material _glow;
         private string _signature;
+        private MainUi _ui;
+
+        // 育成画面: 育成中のキャラを池のほとりで見せる（03 §4）
+        private static readonly Vector3 HomeCameraPosition = new Vector3(4, 7.5f, -8.5f);
+        private static readonly Vector3 HomeCameraLookAt = new Vector3(4, 0.4f, 3.5f);
+        private const float HomeFov = 50f;
+        private const float TrainingFov = 36f;
+        private static readonly Vector3 TrainingSpot = new Vector3(4f, 0.1f, 1.6f);
+        private TrainingPerformer _trainee;
+        private RectTransform _trainingWindow;
+        /// <summary>0 = ホームの眺め、1 = 育成のキャラに寄った眺め。</summary>
+        private float _focus;
+        private bool _focused;
+
+        /// <summary>育成中のキャラ（育成画面の間だけ。テスト用にも公開）。</summary>
+        public TrainingPerformer Trainee => _trainee;
+
+        public void Bind(MainUi ui)
+        {
+            _ui = ui;
+        }
 
         public void Build(Material ground, Material water, NagaRace.Presentation.Characters.CharacterMaterials materials, Material marker, Material sky,
-            NagaRace.Presentation.Characters.CharacterVisualCatalog characters)
+            NagaRace.Presentation.Characters.CharacterVisualCatalog characters, Material glow = null)
         {
             _materials = materials;
             _characters = characters;
             _marker = marker;
+            _glow = glow;
             // 川辺の小さな拠点: 池・砂利の岸・草地・木々・葦・花（06 §12。レースの川と同じ部品で作る）
             HomeScenery.Build(transform, new Vector3(4, 0, 4), ground, water);
 
             var camera = Camera.main;
             if (camera != null)
             {
-                camera.transform.position = new Vector3(4, 7.5f, -8.5f);
-                camera.transform.LookAt(new Vector3(4, 0.4f, 3.5f));
-                camera.fieldOfView = 50f;
+                camera.transform.position = HomeCameraPosition;
+                camera.transform.LookAt(HomeCameraLookAt);
+                camera.fieldOfView = HomeFov;
             }
 
             SceneAtmosphere.Apply(camera, sky, fogStart: 45f, fogEnd: 260f);
@@ -105,6 +132,7 @@ namespace NagaRace.Presentation.Main
         private void Update()
         {
             var services = GameServices.Instance;
+            UpdateTrainingFocus();
             if (services?.Session == null) return;
 
             // 手持ちが変わったときだけ作り直す
@@ -137,6 +165,104 @@ namespace NagaRace.Presentation.Main
                 _paths.Add((angle, 0.12f + 0.05f * (i % 3), 0.7f + 0.15f * (i % 2)));
             }
         }
+
+        /// <summary>
+        /// 育成画面で、育成中のキャラを池のほとりに出す。window は画面上でキャラを見せる枠（カメラはこの枠の中央にキャラを映す）。
+        /// </summary>
+        public TrainingPerformer ShowTraining(NagaRace.Domain.Characters.CharacterState character, RectTransform window)
+        {
+            _trainingWindow = window;
+            if (_trainee != null && _trainee.CharacterId == character.Id) return _trainee;
+            if (_trainee != null) Destroy(_trainee.gameObject);
+            var look = _characters != null ? _characters.Find(character.SpeciesId, character.Id) : null;
+            var view = RacerView.Create(character.Name, look, NagaRace.Presentation.App.UiKit.SpeciesColor(character.SpeciesId), false, _materials, _marker, 0,
+                _glow, character.Appearance, character.MutationId);
+            _trainee = TrainingPerformer.Create(transform, character.Id, view, TrainingSpot, _materials.Body, _marker);
+            return _trainee;
+        }
+
+        private bool IsTrainingShown => _trainee != null && _ui != null && _ui.Current is TrainingScreen && _trainingWindow != null && _trainingWindow.gameObject.activeInHierarchy;
+
+        /// <summary>育成画面の間はキャラに寄り、離れたらホームの眺めへ戻す（池の葉っぱたちは育成中は隠す）。</summary>
+        private void UpdateTrainingFocus()
+        {
+            bool training = IsTrainingShown;
+            if (!training && _trainee != null && _focus <= 0.001f)
+            {
+                Destroy(_trainee.gameObject);
+                _trainee = null;
+            }
+
+            foreach (var leaf in _leaves)
+            {
+                if (leaf.gameObject.activeSelf == training) leaf.gameObject.SetActive(!training);
+            }
+
+            if (_trainee != null && _trainee.gameObject.activeSelf != training) _trainee.gameObject.SetActive(training);
+            _focus = Mathf.MoveTowards(_focus, training ? 1f : 0f, Time.deltaTime * 2.5f);
+            ApplyCamera();
+        }
+
+        /// <summary>今の寄り具合でカメラを置く（描画先の大きさが変わったときにも呼ぶ。スクリーンショットなど）。</summary>
+        public void ApplyCamera()
+        {
+            var camera = Camera.main;
+            if (camera == null) return;
+            if (_focus <= 0.001f)
+            {
+                if (_focused)
+                {
+                    camera.transform.position = HomeCameraPosition;
+                    camera.transform.LookAt(HomeCameraLookAt);
+                    camera.fieldOfView = HomeFov;
+                    _focused = false;
+                }
+
+                return;
+            }
+
+            // 枠の中央（ビューポート座標）と高さの割合
+            var center = new Vector2(0.3f, 0.6f);
+            float height = 0.4f;
+            var canvas = _trainingWindow != null ? _trainingWindow.GetComponentInParent<Canvas>() : null;
+            if (canvas != null)
+            {
+                // キャンバス全体に対する枠の位置（描画モードや解像度によらない割合）
+                var root = (RectTransform)canvas.rootCanvas.transform;
+                var corners = new Vector3[4];
+                _trainingWindow.GetWorldCorners(corners);
+                Vector2 min = root.InverseTransformPoint(corners[0]);
+                Vector2 max = root.InverseTransformPoint(corners[2]);
+                var size = root.rect.size;
+                if (size.x > 1f && size.y > 1f)
+                {
+                    min = (min - root.rect.min) / size;
+                    max = (max - root.rect.min) / size;
+                    center = (min + max) * 0.5f;
+                    height = Mathf.Clamp(max.y - min.y, 0.15f, 1f);
+                }
+            }
+
+            float fov = Mathf.Lerp(HomeFov, TrainingFov, Ease(_focus));
+            // キャラ（葉っぱ・舟込みで高さ約 2.6）が枠の高さの 6 割に収まる距離
+            float distance = Mathf.Clamp(2.6f / (0.6f * height * 2f * Mathf.Tan(TrainingFov * 0.5f * Mathf.Deg2Rad)), 5f, 18f);
+            var lookAt = TrainingSpot + Vector3.up * 1.15f;
+            var position = lookAt + new Vector3(0f, 0.42f, -1f).normalized * distance;
+            float e = Ease(_focus);
+            camera.transform.position = Vector3.Lerp(HomeCameraPosition, position, e);
+            camera.fieldOfView = fov;
+
+            // カメラを少し振って、キャラが枠の中央に映るようにする（視野角が狭いので歪みはほぼ出ない）
+            float tanV = Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
+            float tanH = tanV * camera.aspect;
+            float yaw = -Mathf.Atan((center.x * 2f - 1f) * tanH) * Mathf.Rad2Deg * e;
+            float pitch = Mathf.Atan((center.y * 2f - 1f) * tanV) * Mathf.Rad2Deg * e;
+            var look = Quaternion.LookRotation(Vector3.Lerp(HomeCameraLookAt, lookAt, e) - camera.transform.position, Vector3.up);
+            camera.transform.rotation = look * Quaternion.Euler(pitch, yaw, 0f);
+            _focused = true;
+        }
+
+        private static float Ease(float t) => t * t * (3f - 2f * t);
 
         /// <summary>葉っぱたちが池でのんびり過ごす（03 §2: 眠る・水に浮く・他キャラと話す などの代わり）。</summary>
         private void Wander()

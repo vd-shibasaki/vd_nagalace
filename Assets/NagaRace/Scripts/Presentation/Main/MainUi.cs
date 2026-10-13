@@ -104,6 +104,8 @@ namespace NagaRace.Presentation.Main
         private float _toastTime = -1f;
 
         public UiScreen Current { get; private set; }
+        /// <summary>3D の背景（ホームの池）。育成画面はここで育成中のキャラを見せる。テストでは null のことがある。</summary>
+        public HomeStage Stage { get; set; }
         public bool IsDialogOpen => _dialog != null && _dialog.activeSelf;
         public TapEffectLayer TapEffects { get; private set; }
 

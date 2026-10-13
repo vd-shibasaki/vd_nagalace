@@ -61,6 +61,8 @@ namespace NagaRace.Tests.PlayMode
 
             camera.targetTexture = rt;
             Rescale();
+            // 育成画面のカメラは描画先の縦横比に合わせて向きを決め直す
+            foreach (var stage in Object.FindObjectsByType<NagaRace.Presentation.Main.HomeStage>(FindObjectsSortMode.None)) stage.ApplyCamera();
             camera.Render();
             var previous = RenderTexture.active;
             RenderTexture.active = rt;
@@ -72,6 +74,7 @@ namespace NagaRace.Tests.PlayMode
             camera.targetTexture = null;
             foreach (var (canvas, mode, _) in modes) canvas.renderMode = mode;
             Rescale();
+            foreach (var stage in Object.FindObjectsByType<NagaRace.Presentation.Main.HomeStage>(FindObjectsSortMode.None)) stage.ApplyCamera();
             Object.Destroy(texture);
             rt.Release();
             Object.Destroy(rt);

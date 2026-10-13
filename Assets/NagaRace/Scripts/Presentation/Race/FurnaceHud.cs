@@ -73,11 +73,10 @@ namespace NagaRace.Presentation.Race
             _buttonText = UiFactory.Label("Label", ribbon.transform, font, 30, TextAnchor.MiddleCenter, center, center, new Vector2(0f, 1f), new Vector2(150f, 46f), Color.white);
             UnityEngine.Object.Destroy(_buttonText.GetComponent<Outline>());
 
-            var key = Circle("Key", _buttonRoot, 54f, new Color(0.08f, 0.1f, 0.12f, 0.9f), UiSprites.Circle);
-            key.rectTransform.anchoredPosition = new Vector2(-82f, -10f);
-            UiFactory.Label("KeyLabel", key.transform, font, 15, TextAnchor.MiddleCenter, center, center, Vector2.zero, new Vector2(54f, 54f), Color.white).text = "<b>Space</b>";
+            var key = UiFactory.Panel("Key", _buttonRoot, center, center, new Vector2(-70f, 100f), new Vector2(78f, 30f), new Color(0.08f, 0.1f, 0.12f, 0.85f));
+            UiFactory.Label("KeyLabel", key.transform, font, 17, TextAnchor.MiddleCenter, center, center, Vector2.zero, new Vector2(78f, 30f), Color.white).text = "<b>Space</b>";
 
-            _autoBadge = UiFactory.Label("Auto", _buttonRoot, font, 22, TextAnchor.LowerCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(220f, 30f), Color.white);
+            _autoBadge = UiFactory.Label("Auto", _buttonRoot, font, 22, TextAnchor.LowerCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, 40f), new Vector2(220f, 30f), Color.white);
 
             var image = _buttonRoot.gameObject.AddComponent<Image>();
             image.color = Color.clear;

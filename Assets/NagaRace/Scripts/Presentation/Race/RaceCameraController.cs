@@ -23,8 +23,8 @@ namespace NagaRace.Presentation.Race
     {
         [SerializeField] private Camera _camera;
         // 低く近いほど、岸の草木が後ろへ流れていく速さを感じやすい（スピード感）
-        [SerializeField] private float _followDistance = 8.5f;
-        [SerializeField] private float _followHeight = 3.8f;
+        [SerializeField] private float _followDistance = 8.8f;
+        [SerializeField] private float _followHeight = 4.6f;
         [SerializeField] private float _lookAhead = 9f;
         /// <summary>追従カメラの最低視野角（度）。広いほど速く感じる。</summary>
         [SerializeField] private float _minFov = 64f;

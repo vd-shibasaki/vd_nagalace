@@ -266,6 +266,7 @@ MonoBehaviour:
   _leafMaterial: {fileID: 2100000, guid: a8c0e2f4b6d84f7a9c1e3a5b7d9f1c36, type: 2}
   _faceMaterial: {fileID: 2100000, guid: d5f7b9c1e3a24b4d8f6c8e0a2b4d6f81, type: 2}
   _characters: {fileID: 11400000, guid: f7b9d1e3a5c74e6f8b2d4f6a8c0e2b45, type: 2}
+  _glowMaterial: {fileID: 2100000, guid: 3b5d7f9a1c2e4b6d8f0a2c4e6b8d0f1a, type: 2}
 --- !u!4 &1456696694
 Transform:
   m_ObjectHideFlags: 0

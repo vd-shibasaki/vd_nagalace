@@ -422,7 +422,13 @@ namespace NagaRace.Presentation.Race
                 var racer = _simulator.Racers[i];
                 var view = RacerView.Create($"Racer {i} {racer.Entrant.Name}", LookOf(i), RacerColors[i % RacerColors.Length],
                     racer.Entrant.IsPlayer, materials, _markerMaterial, i, _glowMaterial, racer.Entrant.Appearance, racer.Entrant.MutationId);
-                if (view.Rig != null) view.Rig.SetCamera(_camera);
+                if (view.Rig != null)
+                {
+                    view.Rig.SetCamera(_camera);
+                    // レース中は進行方向を向いたまま（カメラからは後ろ姿）。体勢を崩す・ぶつかると舟ごと回って顔が見える
+                    view.Rig.FaceCameraAmount = 0f;
+                }
+
                 _views.Add(view);
             }
 
@@ -637,6 +643,8 @@ namespace NagaRace.Presentation.Race
                         break;
                     case RaceEventType.RockHit:
                         _vfx.Splash(position, 22);
+                        _views[e.EntrantIndex].Spin(1f, 0.85f, SpinDirection(e));
+                        _views[e.EntrantIndex].Wobble(0.6f);
                         if (isPlayer)
                         {
                             _hud.ShowNotice("岩にぶつかった！", new Color(1f, 0.7f, 0.45f));
@@ -646,6 +654,7 @@ namespace NagaRace.Presentation.Race
                         break;
                     case RaceEventType.RockSnag:
                         _vfx.Splash(position, 30);
+                        _views[e.EntrantIndex].Wobble(1f);
                         if (isPlayer) _hud.ShowNotice("岩に引っかかった！", new Color(1f, 0.5f, 0.35f));
                         break;
                     case RaceEventType.EddyTrapped:
@@ -653,6 +662,7 @@ namespace NagaRace.Presentation.Race
                         break;
                     case RaceEventType.WhirlpoolCaught:
                         _vfx.Splash(position, 12);
+                        _views[e.EntrantIndex].Spin(2f, 1.8f, SpinDirection(e));
                         if (isPlayer) _hud.ShowNotice("渦に巻かれた！", new Color(0.8f, 0.7f, 1f));
                         break;
                     case RaceEventType.PerfectIgnition:
@@ -660,10 +670,21 @@ namespace NagaRace.Presentation.Race
                         break;
                     case RaceEventType.Stumble:
                         _vfx.Splash(position, 18);
+                        _views[e.EntrantIndex].Spin(1f, 1.1f, SpinDirection(e));
+                        _views[e.EntrantIndex].Wobble(0.8f);
                         if (isPlayer) _hud.ShowNotice("姿勢を崩した…", new Color(1f, 0.75f, 0.5f));
                         break;
                     case RaceEventType.Contact:
                         _vfx.Splash(position, 14);
+                        // ぶつかった2体は逆向きに回る
+                        _views[e.EntrantIndex].Spin(1f, 0.8f, SpinDirection(e));
+                        _views[e.EntrantIndex].Wobble(0.5f);
+                        if (e.OtherIndex >= 0 && e.OtherIndex < _views.Count)
+                        {
+                            _views[e.OtherIndex].Spin(1f, 0.8f, -SpinDirection(e));
+                            _views[e.OtherIndex].Wobble(0.5f);
+                        }
+
                         if (isPlayer || e.OtherIndex == _playerIndex) _hud.ShowNotice("接触！", new Color(1f, 0.55f, 0.45f));
                         break;
                     case RaceEventType.EnterSegment:
@@ -721,6 +742,7 @@ namespace NagaRace.Presentation.Race
                         break;
                     case RaceEventType.FurnaceFailureOccurred:
                         _vfx.Splash(position, 30);
+                        _views[e.EntrantIndex].Wobble(1f);
                         if (isPlayer) _hud.ShowNotice(FailureLabel((FurnaceFailure)(int)e.Value), new Color(1f, 0.35f, 0.3f));
                         break;
                     case RaceEventType.HotStart:
@@ -729,11 +751,14 @@ namespace NagaRace.Presentation.Race
                     case RaceEventType.SkillUsed:
                         var skill = (ObstructionSkill)(int)e.Value;
                         if (e.OtherIndex >= 0) _vfx.Splash(_currentPositions[e.OtherIndex], skill == ObstructionSkill.Ram ? 20 : 10);
+                        if (e.OtherIndex >= 0 && skill == ObstructionSkill.Ram) _views[e.OtherIndex].Spin(1f, 0.8f, SpinDirection(e));
                         if (e.OtherIndex == _playerIndex) _hud.ShowNotice($"{_simulator.Racers[e.EntrantIndex].Entrant.Name}の{SkillLabel(skill)}！", new Color(0.85f, 0.6f, 1f));
                         else if (isPlayer) _hud.ShowNotice($"{SkillLabel(skill)}！", new Color(0.85f, 0.6f, 1f));
                         break;
                     case RaceEventType.CourseAccident:
                         _vfx.Splash(position, 40);
+                        _views[e.EntrantIndex].Spin(2f, 1.4f, SpinDirection(e));
+                        _views[e.EntrantIndex].Wobble(1f);
                         if (isPlayer) _hud.ShowNotice("事故！", new Color(1f, 0.3f, 0.25f));
                         break;
                     case RaceEventType.Retire:
@@ -745,6 +770,9 @@ namespace NagaRace.Presentation.Race
                 }
             }
         }
+
+        /// <summary>回る向き（出来事ごとに決まる。同じレースの再生なら同じ向き）。</summary>
+        private static float SpinDirection(RaceEvent e) => ((e.Tick + e.EntrantIndex) & 1) == 0 ? 1f : -1f;
 
         private void ShowResult()
         {

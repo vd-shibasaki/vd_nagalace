@@ -52,6 +52,38 @@ namespace NagaRace.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator 育成画面では育成中のキャラが選んだならしに合わせて動く()
+        {
+            Ui.Get<TitleScreen>().NewGame();
+            CloseDialogs();
+            Ui.Show<TrainingScreen>();
+            CloseDialogs();
+            yield return null;
+            var screen = Ui.Get<TrainingScreen>();
+            var performer = Ui.Stage.Trainee;
+            Assert.IsNotNull(performer, "育成中のキャラが出ていない");
+            Assert.AreEqual(Ui.SelectedCharacter.Id, performer.CharacterId);
+            Assert.AreEqual(screen.RecommendedId, performer.TrainingId, "最初はおすすめのならし");
+
+            screen.Select("sparring");
+            yield return null;
+            Assert.AreEqual("sparring", performer.TrainingId, "選んだならしの動きに変わる");
+
+            // ならしをすると張り切って動き、そのあと結果に合わせて反応する
+            screen.Select("stream");
+            var catalog = GameServices.Instance.Trainings.Load();
+            screen.Choose(catalog.Get("stream"), GameServices.Instance.Training.Preview(GameServices.Instance.Session, Ui.SelectedCharacter.Id, "stream"));
+            for (int i = 0; i < 60; i++) yield return null;
+            Assert.AreNotEqual(TrainingReaction.None, performer.Reaction, "結果の反応をしていない");
+            StringAssert.Contains(Ui.SelectedCharacter.Name, screen.StageCaption);
+
+            // ホームへ戻ると育成中のキャラは片付く
+            Ui.ShowRoot<HomeScreen>();
+            for (int i = 0; i < 40; i++) yield return null;
+            Assert.IsNull(Ui.Stage.Trainee, "ホームに戻っても育成中のキャラが残っている");
+        }
+
+        [UnityTest]
         [Timeout(900000)]
         public IEnumerator M8_新規ゲームから20ターン以上遊べる()
         {
@@ -187,8 +219,18 @@ namespace NagaRace.Tests.PlayMode
             ScreenshotUtil.Capture("ui_03_home");
 
             Ui.Show<TrainingScreen>();
-            yield return null;
+            CloseDialogs();
+            // カメラが育成中のキャラへ寄るのを待つ
+            for (int i = 0; i < 40; i++) yield return null;
             ScreenshotUtil.Capture("ui_04_training");
+            var trainingScreen = Ui.Get<TrainingScreen>();
+            foreach (var id in new[] { "sparring", "whirlpool", "furnace_sync", "rest" })
+            {
+                trainingScreen.Select(id);
+                for (int i = 0; i < 25; i++) yield return null;
+                ScreenshotUtil.Capture($"ui_04_training_{id}", 1600, 900);
+            }
+
             Ui.ShowRoot<HomeScreen>();
 
             // レースの日まで育成して、大会と出走登録を撮る

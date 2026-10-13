@@ -99,7 +99,8 @@ namespace NagaRace.Presentation.Race
         {
             _font = font;
 
-            var canvasObject = new GameObject("RaceHudCanvas", typeof(Canvas), typeof(CanvasScaler));
+            // GraphicRaycaster が無いとボタンをタップ・クリックできない（キーだけが効いていた）
+            var canvasObject = new GameObject("RaceHudCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvasObject.transform.SetParent(transform, false);
             _canvas = canvasObject.GetComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -157,7 +158,7 @@ namespace NagaRace.Presentation.Race
             if (_speedButton == null)
             {
                 var anchor = new Vector2(1f, 1f);
-                var image = UiFactory.Panel("SpeedButton", _playRoot, anchor, anchor, new Vector2(-28f, -408f), new Vector2(170f, 56f), Glass);
+                var image = UiFactory.Panel("SpeedButton", _playRoot, anchor, anchor, new Vector2(-28f, -420f), new Vector2(170f, 56f), Glass);
                 image.gameObject.AddComponent<TapTag>().Kind = TapKind.Back;
                 image.raycastTarget = true;
                 _speedButton = image.gameObject.AddComponent<Button>();
@@ -180,7 +181,7 @@ namespace NagaRace.Presentation.Race
             _riskPanel.SetActive(true);
             _riskImage.color = new Color(1f, 1f, 1f, 0.97f);
             _riskText.text = $"<size=30>出走前の危険度</size>\n<size=64><b><color=#{ColorUtility.ToHtmlStringRGB(color)}>{label}</color></b></size>\n{reasons}"
-                + (needsConfirm ? "\n\n<size=26>ロストの可能性があります。Space / クリックで出走</size>" : string.Empty);
+                + (needsConfirm ? "\n\n<size=26>ロストの可能性があります。タップ / Space で出走</size>" : string.Empty);
         }
 
         /// <summary>説明パネル（初めてのレースのチュートリアル）。クリック / Space で閉じる。</summary>
@@ -188,7 +189,7 @@ namespace NagaRace.Presentation.Race
         {
             _riskPanel.SetActive(true);
             _riskImage.color = new Color(0.94f, 0.98f, 0.94f, 0.97f);
-            _riskText.text = text + "\n\n<size=24>Space / クリックで次へ</size>";
+            _riskText.text = text + "\n\n<size=24>タップ / Space で次へ</size>";
         }
 
         public void HideRisk()
@@ -292,7 +293,7 @@ namespace NagaRace.Presentation.Race
             _pullGauge.fillAmount = progress;
             float beat = emphasize ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3f) : 0f;
             _pullBack.color = emphasize ? Color.Lerp(new Color(0.55f, 0.3f, 0.1f, 0.75f), new Color(0.85f, 0.45f, 0.12f, 0.85f), beat) : new Color(0.04f, 0.1f, 0.13f, 0.55f);
-            _pullText.text = progress > 0f ? "<b>引き上げ…</b>" : "<b>引き上げる</b>\n<size=16>長押し / R</size>";
+            _pullText.text = progress > 0f ? "<b>引き上げ…</b>" : "<b>引き上げる</b>\n<size=17>長押し / R</size>";
         }
 
         /// <summary>
@@ -369,6 +370,8 @@ namespace NagaRace.Presentation.Race
             }
 
             _noticeTexts[0].text = $"<b>{text}</b>";
+            // 押し出された行は早めに消す（新しい行が主役）
+            for (int i = 1; i < _noticeTexts.Count; i++) _noticeTimers[i] = Mathf.Min(_noticeTimers[i], 1.2f);
             _noticeTexts[0].color = color;
             _noticeTimers[0] = 2.2f;
         }
@@ -392,7 +395,7 @@ namespace NagaRace.Presentation.Race
             RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 (RectTransform)_canvas.transform, screenPosition, null, out var local);
             var rect = (RectTransform)_playerLabel.transform;
-            rect.anchoredPosition = local + new Vector2(0f, 70f);
+            rect.anchoredPosition = local + new Vector2(0f, 34f);
         }
 
         public void ShowResult(IReadOnlyList<string> lines, string buttonLabel = null, System.Action onButton = null)
@@ -457,7 +460,7 @@ namespace NagaRace.Presentation.Race
                 float appear = Mathf.Clamp01((2.6f - _hintTimer) / 0.2f);
                 float bob = Mathf.Sin(Time.unscaledTime * 5f) * 4f;
                 _hint.localScale = Vector3.one * Mathf.Lerp(0.6f, 1f, 1f - (1f - appear) * (1f - appear));
-                _hint.anchoredPosition = new Vector2(-150f, 236f + bob);
+                _hint.anchoredPosition = new Vector2(-170f, 262f + bob);
                 if (_hintTimer <= 0f) _hint.gameObject.SetActive(false);
             }
         }
@@ -512,10 +515,12 @@ namespace NagaRace.Presentation.Race
             clock.raycastTarget = false;
             _timeText = UiFactory.Label("Time", timer.transform, _font, 36, TextAnchor.MiddleLeft, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(70f, 0f), new Vector2(220f, 60f), Color.white);
             Object.Destroy(_timeText.GetComponent<Outline>());
-            _speedText = UiFactory.Label("Speed", _playRoot, _font, 24, TextAnchor.UpperRight, anchor, anchor, new Vector2(-40f, -96f), new Vector2(240f, 32f), Color.white);
+            var speedPill = UiFactory.Panel("SpeedPill", _playRoot, anchor, anchor, new Vector2(-28f, -96f), new Vector2(170f, 36f), Glass);
+            _speedText = UiFactory.Label("Speed", speedPill.transform, _font, 24, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(170f, 36f), Color.white);
+            Object.Destroy(_speedText.GetComponent<Outline>());
 
             // ミニマップ（景色が透ける薄い板）
-            var panel = UiFactory.Panel("MinimapPanel", _playRoot, anchor, anchor, new Vector2(-28f, -132f), new Vector2(420f, 260f), new Color(0.04f, 0.12f, 0.16f, 0.32f));
+            var panel = UiFactory.Panel("MinimapPanel", _playRoot, anchor, anchor, new Vector2(-28f, -144f), new Vector2(420f, 260f), new Color(0.04f, 0.12f, 0.16f, 0.32f));
             _minimapRoot = panel.rectTransform;
         }
 
@@ -524,7 +529,7 @@ namespace NagaRace.Presentation.Race
             var anchor = new Vector2(0.5f, 1f);
             for (int i = 0; i < 3; i++)
             {
-                var notice = UiFactory.Label($"Notice{i}", _playRoot, _font, i == 0 ? 46 : 30, TextAnchor.MiddleCenter, anchor, new Vector2(0.5f, 0.5f), new Vector2(0f, -70f - i * 52f), new Vector2(900f, 56f), Color.white);
+                var notice = UiFactory.Label($"Notice{i}", _playRoot, _font, i == 0 ? 46 : 28, TextAnchor.MiddleCenter, anchor, new Vector2(0.5f, 0.5f), new Vector2(0f, i == 0 ? -64f : -76f - i * 44f), new Vector2(760f, i == 0 ? 60f : 40f), Color.white);
                 var outline = notice.GetComponent<Outline>();
                 if (outline != null)
                 {
@@ -611,7 +616,7 @@ namespace NagaRace.Presentation.Race
         private void BuildHint()
         {
             var anchor = new Vector2(1f, 0f);
-            var bubble = UiFactory.Panel("Hint", _playRoot, anchor, new Vector2(0.5f, 0f), new Vector2(-150f, 236f), new Vector2(300f, 68f), Color.white);
+            var bubble = UiFactory.Panel("Hint", _playRoot, anchor, new Vector2(0.5f, 0f), new Vector2(-170f, 262f), new Vector2(300f, 68f), Color.white);
             bubble.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0.1f, 0.2f, 0.3f);
             // しっぽ（45度回した小さな四角）
             var tail = UiFactory.Panel("Tail", bubble.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(40f, 2f), new Vector2(22f, 22f), Color.white);
@@ -620,7 +625,7 @@ namespace NagaRace.Presentation.Race
             tail.transform.SetAsFirstSibling();
             _hintText = UiFactory.Label("Text", bubble.transform, _font, 30, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(270f, 64f), new Color(0.12f, 0.42f, 0.78f));
             _hint = bubble.rectTransform;
-            _hint.localRotation = Quaternion.Euler(0f, 0f, 4f);
+            _hint.localRotation = Quaternion.Euler(0f, 0f, 2f);
             _hint.gameObject.SetActive(false);
         }
 

@@ -23,6 +23,13 @@ namespace NagaRace.Presentation.Race
         private float _glowLevel;
         /// <summary>【Q-31】引き上げの演出の経過秒（負なら演出なし）。</summary>
         private float _lift = -1f;
+        /// <summary>くるっと回る演出（体勢を崩した・ぶつかった）。</summary>
+        private float _spinTime = -1f;
+        private float _spinDuration;
+        private float _spinTurns;
+        private float _spinDirection = 1f;
+        /// <summary>ぐらつき（左右に揺れて立て直す）。1 で最大、時間で減る。</summary>
+        private float _wobble;
 
         public bool IsPlayer { get; private set; }
         /// <summary>UI（順位表・ミニマップ）で使うキャラの色。</summary>
@@ -87,6 +94,36 @@ namespace NagaRace.Presentation.Race
         public void SetExpression(FaceExpression expression)
         {
             if (Rig != null) Rig.SetExpression(expression);
+        }
+
+        /// <summary>
+        /// 舟ごとくるっと回る（体勢を崩した・ぶつかった・渦に巻かれた）。回っている間に顔が見える。
+        /// 見た目だけの演出で、順位や進路（シミュレーション）には影響しない。
+        /// </summary>
+        /// <param name="turns">回る回数（1 = 1周）。</param>
+        /// <param name="direction">回る向き（+1 / -1）。</param>
+        public void Spin(float turns, float duration, float direction = 1f)
+        {
+            if (_lift >= 0f) return;
+            // 回っている途中なら、残りに足して続けて回す
+            if (_spinTime >= 0f && _spinTime < _spinDuration) turns += _spinTurns * (1f - Ease(_spinTime / _spinDuration));
+            _spinTurns = turns;
+            _spinDuration = Mathf.Max(0.1f, duration);
+            _spinDirection = direction >= 0f ? 1f : -1f;
+            _spinTime = 0f;
+        }
+
+        /// <summary>左右にぐらつく（strength 0〜1）。</summary>
+        public void Wobble(float strength)
+        {
+            _wobble = Mathf.Max(_wobble, Mathf.Clamp01(strength));
+        }
+
+        /// <summary>速く回り始めて、ゆっくり止まる。</summary>
+        private static float Ease(float t)
+        {
+            t = Mathf.Clamp01(t);
+            return 1f - (1f - t) * (1f - t) * (1f - t);
         }
 
         /// <summary>水面に残る白い引き波（06 §13）。</summary>
@@ -242,8 +279,21 @@ namespace NagaRace.Presentation.Race
 
             if (_float != null)
             {
-                _float.localPosition = new Vector3(0f, 0.06f + Mathf.Sin(s) * 0.07f, 0f);
-                _float.localRotation = Quaternion.Euler(Mathf.Sin(s * 0.8f) * 4f, 0f, Mathf.Cos(s) * 5f);
+                float yaw = 0f;
+                if (_spinTime >= 0f)
+                {
+                    _spinTime += Time.deltaTime;
+                    yaw = _spinDirection * 360f * _spinTurns * Ease(_spinTime / _spinDuration);
+                    if (_spinTime >= _spinDuration) _spinTime = -1f;
+                }
+
+                // ぐらつき: 大きく傾いてから、だんだん立て直す
+                float roll = Mathf.Sin(Time.time * 17f) * 22f * _wobble;
+                float pitch = Mathf.Cos(Time.time * 13f) * 9f * _wobble;
+                _wobble = Mathf.MoveTowards(_wobble, 0f, Time.deltaTime * 1.1f);
+                float hop = _wobble * 0.18f * Mathf.Abs(Mathf.Sin(Time.time * 9f));
+                _float.localPosition = new Vector3(0f, 0.06f + Mathf.Sin(s) * 0.07f + hop, 0f);
+                _float.localRotation = Quaternion.Euler(Mathf.Sin(s * 0.8f) * 4f + pitch, yaw, Mathf.Cos(s) * 5f + roll);
             }
         }
 

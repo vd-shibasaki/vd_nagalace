@@ -14,6 +14,7 @@ namespace NagaRace.Presentation.Main
     /// SC-06 Training（03 §4）。
     /// 1. カードを選ぶ（おすすめが最初から選ばれている）→ 2. 右のパネルで効果を確認 → 3.「このならしをする」で1日進む。
     /// 結果も同じ画面に出し、続けて育成するかホームへ戻るかを選べる。危険度が高い場合のみ確認ダイアログ。
+    /// 左上の枠には育成中のキャラ（3D）を映し、選んだならしに合わせて動かす（TrainingPerformer）。
     /// </summary>
     public sealed class TrainingScreen : UiScreen
     {
@@ -28,6 +29,9 @@ namespace NagaRace.Presentation.Main
         private TrainingDefinition _selected;
         private string _recommendedId;
         private bool _showingResult;
+        /// <summary>育成中のキャラを映す枠（3D が透けて見える）。</summary>
+        private RectTransform _stageWindow;
+        private Text _stageCaption;
 
         public TrainingScreen(MainUi ui) : base(ui)
         {
@@ -37,6 +41,12 @@ namespace NagaRace.Presentation.Main
 
         /// <summary>おすすめのならし（テスト用）。</summary>
         public string RecommendedId => _recommendedId;
+
+        /// <summary>3D の池を見せる（白い背景を敷かない）。</summary>
+        public override bool ShowBackground => false;
+
+        /// <summary>キャラの下のひとこと（テスト用）。</summary>
+        public string StageCaption => _stageCaption != null ? _stageCaption.text : string.Empty;
 
         protected override void OnBuild(RectTransform root)
         {
@@ -48,13 +58,32 @@ namespace NagaRace.Presentation.Main
             top.offsetMax = Vector2.zero;
             _status = UiKit.Label(top, string.Empty, 28);
 
+            // 左上: 育成中のキャラを映す枠（中は透明。カメラがこの枠の中央にキャラを映す）
+            _stageWindow = UiKit.Rect("StageWindow", root);
+            _stageWindow.anchorMin = new Vector2(0, 0);
+            _stageWindow.anchorMax = new Vector2(0.58f, 1);
+            _stageWindow.offsetMin = new Vector2(0, 330);
+            _stageWindow.offsetMax = new Vector2(-10, -90);
+            var caption = UiKit.Panel("Caption", _stageWindow, new Color(0.04f, 0.1f, 0.13f, 0.6f));
+            caption.rectTransform.anchorMin = new Vector2(0, 0);
+            caption.rectTransform.anchorMax = new Vector2(0, 0);
+            caption.rectTransform.pivot = new Vector2(0, 0);
+            caption.rectTransform.anchoredPosition = new Vector2(8, 10);
+            caption.rectTransform.sizeDelta = new Vector2(560, 54);
+            _stageCaption = UiKit.Text("Text", caption.transform, string.Empty, 26, TextAnchor.MiddleLeft);
+            _stageCaption.color = Color.white;
+            UiKit.Stretch(_stageCaption.rectTransform, 18, 4, 12, 4);
+
+            // 左下: ならしのカード（5列 × 2段）
             var gridRect = UiKit.Rect("Grid", root);
             gridRect.anchorMin = new Vector2(0, 0);
-            gridRect.anchorMax = new Vector2(0.58f, 1);
+            gridRect.anchorMax = new Vector2(0.58f, 0);
+            gridRect.pivot = new Vector2(0.5f, 0);
             gridRect.offsetMin = new Vector2(0, 0);
-            gridRect.offsetMax = new Vector2(-10, -90);
+            gridRect.offsetMax = new Vector2(-10, 320);
             var grid = gridRect.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(205, 190);
+            grid.childAlignment = TextAnchor.LowerLeft;
+            grid.cellSize = new Vector2(205, 150);
             grid.spacing = new Vector2(10, 10);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 5;
@@ -123,6 +152,19 @@ namespace NagaRace.Presentation.Main
             Highlight();
             if (!_showingResult) ShowDetail();
             SetMode(_showingResult);
+            UpdateStage(c);
+        }
+
+        /// <summary>育成中のキャラを池のほとりに出し、選んだならしの動きをさせる。</summary>
+        private TrainingPerformer UpdateStage(CharacterState c)
+        {
+            var stage = Ui.Stage;
+            if (stage == null || c == null || _selected == null) return null;
+            var performer = stage.ShowTraining(c, _stageWindow);
+            performer.Weary = c.Fatigue >= 60;
+            performer.SetTraining(_selected.Id);
+            if (!_showingResult) _stageCaption.text = _selected.Growth.Count == 0 ? $"<b>{c.Name}</b>　のんびりひと休み" : $"<b>{c.Name}</b>　{_selected.Name}の練習中";
+            return performer;
         }
 
         private void BuildCard(TrainingDefinition def, TrainingPreview preview)
@@ -140,13 +182,13 @@ namespace NagaRace.Presentation.Main
             _cardImages[def.Id] = card;
 
             var text = new StringBuilder();
-            text.AppendLine($"<size=30><b>{def.Name}</b></size>");
+            text.AppendLine($"<size=28><b>{def.Name}</b></size>");
             text.AppendLine(MainEffect(def, preview));
             if (def.Id == _recommendedId) text.AppendLine("<color=#e0761a><b>★ おすすめ</b></color>");
             else if (preview.WeatherMultiplier > 1.05) text.AppendLine("<color=#e0761a>天気◎</color>");
             if (preview.Risk >= RiskLevel.Danger) text.AppendLine(RiskLabel(preview.Risk));
-            var label = UiKit.Text("Text", card.transform, text.ToString(), 23, TextAnchor.UpperLeft);
-            UiKit.Stretch(label.rectTransform, 12, 10, 12, 8);
+            var label = UiKit.Text("Text", card.transform, text.ToString(), 22, TextAnchor.UpperLeft);
+            UiKit.Stretch(label.rectTransform, 12, 8, 10, 6);
         }
 
         /// <summary>カードを選ぶ（まだ実行しない）。</summary>
@@ -157,6 +199,7 @@ namespace NagaRace.Presentation.Main
             Highlight();
             ShowDetail();
             SetMode(result: false);
+            UpdateStage(Ui.SelectedCharacter);
         }
 
         private void Highlight()
@@ -270,6 +313,33 @@ namespace NagaRace.Presentation.Main
             _showingResult = true;
             Rebuild();
             _detail.text = text.ToString();
+
+            // 3D のキャラが張り切って動き、結果に合わせて反応する
+            var reaction = ReactionOf(def, result);
+            _stageCaption.text = $"<b>{c.Name}</b>　{ReactionLine(reaction)}";
+            UpdateStage(c)?.PlayAction(reaction);
+        }
+
+        /// <summary>ならしの結果 → 3D のキャラの反応。</summary>
+        public static TrainingReaction ReactionOf(TrainingDefinition def, TrainingResult result)
+        {
+            if (result.Injury > 0) return TrainingReaction.Hurt;
+            if (def.Growth.Count == 0) return TrainingReaction.Rested;
+            if (result.FatigueAfter >= 80) return TrainingReaction.Tired;
+            return result.StatDeltas.Count > 0 ? TrainingReaction.Grew : TrainingReaction.NoGain;
+        }
+
+        private static string ReactionLine(TrainingReaction reaction)
+        {
+            switch (reaction)
+            {
+                case TrainingReaction.Grew: return "ぐんと伸びた！";
+                case TrainingReaction.NoGain: return "今日はいまいち…";
+                case TrainingReaction.Tired: return "へとへと…休ませてあげよう";
+                case TrainingReaction.Hurt: return "いたた…ケガをしてしまった";
+                case TrainingReaction.Rested: return "すっかり元気になった！";
+                default: return string.Empty;
+            }
         }
 
         private void SetMode(bool result)
