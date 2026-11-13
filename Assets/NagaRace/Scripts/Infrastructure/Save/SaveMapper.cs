@@ -94,7 +94,7 @@ namespace NagaRace.Infrastructure.Save
                 Status = c.Status.ToString(),
                 EndedDay = c.EndedDay,
                 EndReason = c.EndReason,
-                Growth = new GrowthDto { Type = c.Growth.Type.ToString(), PhaseDays = c.Growth.PhaseDays.ToArray() },
+                Growth = new GrowthDto { Type = c.Growth.Type.ToString(), PhaseDays = c.Growth.PhaseDays.ToArray(), LifespanLossDays = c.LifespanLossDays },
                 BodyAccumulation = c.BodyAccumulation.ToDictionary(p => p.Key, p => p.Value),
                 BodyTraits = c.BodyTraits.ToList(),
                 Traits = c.Traits.ToList(),
@@ -146,10 +146,13 @@ namespace NagaRace.Infrastructure.Save
                 Appearance = FromDto(d.Appearance),
             };
 
-            if (d.Growth?.PhaseDays != null && d.Growth.PhaseDays.Length == 4)
+            if (d.Growth?.PhaseDays != null && d.Growth.PhaseDays.Length >= 4)
             {
                 var p = d.Growth.PhaseDays;
-                c.Growth = new GrowthProfile(ParseEnum(d.Growth.Type, GrowthType.Normal), p[0], p[1], p[2], p[3]);
+                // v1.2 より前のセーブは枯葉期の日数を持たない（既定の日数を入れる）
+                int withered = p.Length >= 5 ? p[4] : GrowthProfile.DefaultWitheredDays;
+                c.Growth = new GrowthProfile(ParseEnum(d.Growth.Type, GrowthType.Normal), p[0], p[1], p[2], p[3], withered);
+                c.RestoreLifespanLoss(d.Growth.LifespanLossDays);
             }
 
             var history = (d.Record?.History ?? new List<RaceHistoryDto>())

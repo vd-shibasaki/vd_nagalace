@@ -1,4 +1,6 @@
 using System;
+using NagaRace.Application.Game;
+using NagaRace.Application.Lineage;
 using NagaRace.Application.Race;
 using NagaRace.Domain.Characters;
 using NagaRace.Domain.Training;
@@ -18,11 +20,14 @@ namespace NagaRace.Application.Training
     {
         private readonly IBalanceRepository _balance;
         private readonly ITrainingCatalogRepository _catalog;
+        private readonly ILineageCatalogRepository _lineage;
 
-        public TrainingUseCase(IBalanceRepository balance, ITrainingCatalogRepository catalog)
+        /// <param name="lineage">寿命で散った個体を親木に登録するのに使う。null なら登録しない（テスト用）。</param>
+        public TrainingUseCase(IBalanceRepository balance, ITrainingCatalogRepository catalog, ILineageCatalogRepository lineage = null)
         {
             _balance = balance ?? throw new ArgumentNullException(nameof(balance));
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+            _lineage = lineage;
         }
 
         public TrainingPreview Preview(GameSession session, string characterId, string trainingId)
@@ -42,9 +47,10 @@ namespace NagaRace.Application.Training
             var catalog = _catalog.Load();
             var character = RequireActive(session, characterId);
             var weather = session.TodayConditions(balance).Weather;
+            var definition = catalog.Get(trainingId);
             var result = TrainingResolver.Apply(
                 character,
-                catalog.Get(trainingId),
+                definition,
                 weather,
                 character.PhaseOn(session.Day),
                 catalog,
@@ -56,8 +62,21 @@ namespace NagaRace.Application.Training
             {
                 session.Roster.MarkLost(characterId, session.Day, "LostTraining");
             }
+            else if (definition.Fatigue > 0 && result.FatigueBefore >= balance.Lifespan.HighFatigueThreshold)
+            {
+                // 【v1.2】高疲労（70以上）での調教は寿命を縮める（02 §6.3）。休養など疲れが減るメニューは対象外
+                result.LifespanLostDays = LifespanRules.ApplyLoss(character, balance.Lifespan.HighFatigue, session.Day, balance);
+            }
 
-            session.AdvanceDay(balance);
+            var changes = session.AdvanceDay(balance);
+            var fallen = LifespanEnd.RegisterFallen(session, changes, _lineage?.Load(), balance);
+            foreach (var change in changes)
+            {
+                if (change.CharacterId != characterId || !change.Fallen) continue;
+                result.Fallen = true;
+                result.FallenTree = fallen.TryGetValue(characterId, out var tree) ? tree : null;
+            }
+
             return result;
         }
 

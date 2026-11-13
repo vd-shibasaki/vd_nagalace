@@ -14,6 +14,7 @@ namespace NagaRace.Domain.Race
         private readonly RaceConditions _conditions;
         private readonly double _waterLevelModifier;
         private readonly double _roughnessAdd;
+        private readonly double _stumbleMultiplier;
         private readonly AffinityType _distanceAffinity;
 
         public SpeedCalculator(BalanceConfig balance, RaceConditions conditions, RaceCourse course)
@@ -22,11 +23,19 @@ namespace NagaRace.Domain.Race
             _conditions = conditions;
             _waterLevelModifier = Lookup(balance.Conditions.WaterLevelFlowModifier, conditions.WaterLevel.ToString(), 1.0);
             _roughnessAdd = conditions.WaterLevel == WaterLevel.High ? balance.Conditions.HighWaterRoughnessAdd : 0.0;
+            // 【16 B-01】天候: 雨で水面が荒れ（浮力・安定が効く）、風であおられて姿勢を崩しやすい（安定が効く）
+            string weather = conditions.Weather.ToString();
+            _roughnessAdd += Lookup(balance.Conditions.WeatherRoughnessAdd, weather, 0.0);
+            _stumbleMultiplier = Lookup(balance.Conditions.WeatherStumbleMultiplier, weather, 1.0);
+            JitterMultiplier = Lookup(balance.Conditions.WeatherJitterMultiplier, weather, 1.0);
             _distanceAffinity = DistanceAffinityOf(course.Distance, balance.Affinity.DistanceBands);
             Flow = new FlowField(balance, conditions);
         }
 
         public AffinityType DistanceAffinity => _distanceAffinity;
+
+        /// <summary>【16 B-01】天候による、区間ごとの速さのゆらぎの倍率。</summary>
+        public double JitterMultiplier { get; }
 
         /// <summary>【Q-17】流れの地図の計算。</summary>
         public FlowField Flow { get; }
@@ -84,7 +93,7 @@ namespace NagaRace.Domain.Race
         public double StumbleHazardPerSecond(RaceEntrant entrant, FlowSegment segment, double extraRoughness = 0)
         {
             double roughness = MathUtil.Clamp01(segment.Roughness + _roughnessAdd + extraRoughness);
-            return roughness * _balance.Stats.StumbleRatePerSecond
+            return roughness * _balance.Stats.StumbleRatePerSecond * _stumbleMultiplier
                 * MathUtil.LerpByStat(_balance.Stats.StumbleHazardByStability, entrant.Stats.Stability);
         }
 

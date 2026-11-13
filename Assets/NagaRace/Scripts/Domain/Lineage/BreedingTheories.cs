@@ -268,8 +268,7 @@ namespace NagaRace.Domain.Lineage
         private static void ScaleLateLife(CharacterState child, double factor)
         {
             var g = child.Growth;
-            var d = g.PhaseDays;
-            child.Growth = new GrowthProfile(g.Type, d[0], d[1], d[2], Math.Max(1, (int)Math.Round(d[3] * factor)));
+            child.Growth = g.WithAutumnDays(Math.Max(1, (int)Math.Round(g.PhaseDays[3] * factor)));
         }
 
         private static string StripTreeSuffix(string name)

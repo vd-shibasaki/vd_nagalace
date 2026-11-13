@@ -23,6 +23,12 @@ namespace NagaRace.Domain.Characters
         public Condition ConditionBefore { get; set; }
         public Condition ConditionAfter { get; set; }
         public int Rank { get; set; }
+        /// <summary>
+        /// 【v1.2/Q-7】このレースで実際に縮んだ寿命（日）。画面には数値で出さず、0 より大きければ語り手が必ず伝える（02 §6.3, 03 §8）。
+        /// </summary>
+        public int LifespanLostDays { get; set; }
+        /// <summary>寿命が縮んだ原因に OVER FLOW が入っている（語り手のひとことの出し分けに使う）。</summary>
+        public bool LifespanLostByOverflow { get; set; }
     }
 
     /// <summary>
@@ -67,6 +73,15 @@ namespace NagaRace.Domain.Characters
                 var f = character.Furnace;
                 report.FurnaceDurabilityLoss = Math.Min(f.Durability, d.FurnaceDurabilityLossOnDamage);
                 character.Furnace = new FurnaceStats(f.Output, f.Startup, f.CriticalDuration, f.Cooling, f.Durability - report.FurnaceDurabilityLoss);
+            }
+
+            // 【v1.2/Q-7/Q-36】寿命の縮み。RiskZone の合計秒・大怪我・高疲労での出走（04 §9.3）。
+            // 引き上げても OVER FLOW 済みの分は残る（04 §9.4）。ロストした個体は縮める意味がないので縮めない
+            if (!placing.Lost)
+            {
+                int loss = LifespanRules.RaceLossDays(placing.OverflowSeconds, report.Injured, report.FatigueBefore, balance);
+                report.LifespanLostDays = LifespanRules.ApplyLoss(character, loss, day, balance);
+                report.LifespanLostByOverflow = report.LifespanLostDays > 0 && placing.OverflowSeconds > 1e-9;
             }
 
             // 【Q-31】引き上げの代償: 調子が1段階下がる（悔しい思いをする）。戦績には「競走中止」として残る

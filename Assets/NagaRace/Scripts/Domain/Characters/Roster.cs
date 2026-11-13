@@ -38,6 +38,11 @@ namespace NagaRace.Domain.Characters
                         : $"{Name}は最後まで流れに挑み続けた。";
                 }
 
+                if (Status == CharacterStatus.Fallen)
+                {
+                    return $"{Record.Starts}戦{Record.Wins}勝。いのちを走りきった{Name}は、静かに散った。";
+                }
+
                 return Record.Wins > 0
                     ? $"{Record.Starts}戦{Record.Wins}勝。{Name}の流れは次の世代へ。"
                     : $"{Record.Starts}戦を走り抜いた{Name}。おつかれさま。";
@@ -82,6 +87,14 @@ namespace NagaRace.Domain.Characters
         {
             var character = RequireActive(id);
             character.Retire(day);
+            return MoveToAlbum(character);
+        }
+
+        /// <summary>【v1.2】寿命で散る（02 §6.3）。</summary>
+        public AlbumEntry Fall(string id, int day)
+        {
+            var character = RequireActive(id);
+            character.Fall(day);
             return MoveToAlbum(character);
         }
 

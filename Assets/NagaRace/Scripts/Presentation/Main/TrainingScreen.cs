@@ -31,7 +31,17 @@ namespace NagaRace.Presentation.Main
         private bool _showingResult;
         /// <summary>育成中のキャラを映す枠（3D が透けて見える）。</summary>
         private RectTransform _stageWindow;
+        private Text _menuNote;
         private Text _stageCaption;
+
+        /// <summary>カードの大きさ（絵は 3:2。幅 205 なら絵は 193×129）。</summary>
+        private const float CardWidth = 205f;
+        private const float CardHeight = 202f;
+        private const float GridHeight = CardHeight * 2 + 10f;
+        private const float CardNameHeight = 34f;
+        private const float CardEffectHeight = 32f;
+        /// <summary>カードの上の見出し帯（「ならしメニュー」と天気のひとこと）の高さ。</summary>
+        private const float MenuHeaderHeight = 46f;
 
         public TrainingScreen(MainUi ui) : base(ui)
         {
@@ -62,7 +72,7 @@ namespace NagaRace.Presentation.Main
             _stageWindow = UiKit.Rect("StageWindow", root);
             _stageWindow.anchorMin = new Vector2(0, 0);
             _stageWindow.anchorMax = new Vector2(0.58f, 1);
-            _stageWindow.offsetMin = new Vector2(0, 330);
+            _stageWindow.offsetMin = new Vector2(0, GridHeight + MenuHeaderHeight + 14);
             _stageWindow.offsetMax = new Vector2(-10, -90);
             var caption = UiKit.Panel("Caption", _stageWindow, new Color(0.04f, 0.1f, 0.13f, 0.6f));
             caption.rectTransform.anchorMin = new Vector2(0, 0);
@@ -74,16 +84,31 @@ namespace NagaRace.Presentation.Main
             _stageCaption.color = Color.white;
             UiKit.Stretch(_stageCaption.rectTransform, 18, 4, 12, 4);
 
-            // 左下: ならしのカード（5列 × 2段）
+            // カードの上の見出し帯: 「ならしメニュー」と、今日の天気で効果が変わること
+            var header = UiKit.Panel("MenuHeader", root, new Color(0.08f, 0.3f, 0.2f, 0.88f));
+            var headerRect = header.rectTransform;
+            headerRect.anchorMin = new Vector2(0, 0);
+            headerRect.anchorMax = new Vector2(0.58f, 0);
+            headerRect.pivot = new Vector2(0.5f, 0);
+            headerRect.offsetMin = new Vector2(0, GridHeight + 6);
+            headerRect.offsetMax = new Vector2(-10, GridHeight + 6 + MenuHeaderHeight);
+            var headerTitle = UiKit.Text("Title", header.transform, "<b>ならしメニュー</b>", 27, TextAnchor.MiddleLeft);
+            headerTitle.color = Color.white;
+            UiKit.Stretch(headerTitle.rectTransform, 18, 2, 18, 2);
+            _menuNote = UiKit.Text("Note", header.transform, string.Empty, 21, TextAnchor.MiddleRight);
+            _menuNote.color = new Color(0.86f, 0.96f, 0.9f);
+            UiKit.Stretch(_menuNote.rectTransform, 200, 2, 18, 2);
+
+            // 左下: ならしのカード（5列 × 2段。上に名前・まん中に絵・下に主な効果）
             var gridRect = UiKit.Rect("Grid", root);
             gridRect.anchorMin = new Vector2(0, 0);
             gridRect.anchorMax = new Vector2(0.58f, 0);
             gridRect.pivot = new Vector2(0.5f, 0);
             gridRect.offsetMin = new Vector2(0, 0);
-            gridRect.offsetMax = new Vector2(-10, 320);
+            gridRect.offsetMax = new Vector2(-10, GridHeight);
             var grid = gridRect.gameObject.AddComponent<GridLayoutGroup>();
-            grid.childAlignment = TextAnchor.LowerLeft;
-            grid.cellSize = new Vector2(205, 150);
+            grid.childAlignment = TextAnchor.LowerCenter;
+            grid.cellSize = new Vector2(CardWidth, CardHeight);
             grid.spacing = new Vector2(10, 10);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 5;
@@ -139,6 +164,7 @@ namespace NagaRace.Presentation.Main
             _status.text = $"<b>{c.Name}</b>　{GrowthProfile.Label(c.PhaseOn(session.Day))}期　疲れ <b>{ResultScreen.FatigueLabel(c.Fatigue)}</b>　様子 {EntryScreen.WoundLabel(c.Durability, c.MaxDurability)}　" +
                 $"今日の天気 <b>{WeatherForecast.WeatherLabel(weather)}</b>　{(daysToRace == 0 ? "<color=#e0761a>今日はレースの日</color>" : $"レースまで {daysToRace}日")}";
 
+            _menuNote.text = $"今日の天気（<b>{WeatherForecast.WeatherLabel(weather)}</b>）で効果が変わります";
             var catalog = Services.Trainings.Load();
             _previews = catalog.Trainings.Select(t => (def: t, preview: Services.Training.Preview(session, c.Id, t.Id))).ToList();
             _recommendedId = _previews.OrderByDescending(p => Score(p.def, p.preview, c)).First().def.Id;
@@ -181,14 +207,66 @@ namespace NagaRace.Presentation.Main
             button.onClick.AddListener(() => Select(def.Id));
             _cardImages[def.Id] = card;
 
-            var text = new StringBuilder();
-            text.AppendLine($"<size=28><b>{def.Name}</b></size>");
-            text.AppendLine(MainEffect(def, preview));
-            if (def.Id == _recommendedId) text.AppendLine("<color=#e0761a><b>★ おすすめ</b></color>");
-            else if (preview.WeatherMultiplier > 1.05) text.AppendLine("<color=#e0761a>天気◎</color>");
-            if (preview.Risk >= RiskLevel.Danger) text.AppendLine(RiskLabel(preview.Risk));
-            var label = UiKit.Text("Text", card.transform, text.ToString(), 22, TextAnchor.UpperLeft);
-            UiKit.Stretch(label.rectTransform, 12, 8, 10, 6);
+            // 上: 名前
+            var title = UiKit.Text("Name", card.transform, $"<size=25><b>{def.Name}</b></size>", 25, TextAnchor.MiddleCenter);
+            var nameRect = title.rectTransform;
+            nameRect.anchorMin = new Vector2(0, 1);
+            nameRect.anchorMax = new Vector2(1, 1);
+            nameRect.pivot = new Vector2(0.5f, 1);
+            nameRect.offsetMin = new Vector2(6, -CardNameHeight - 2);
+            nameRect.offsetMax = new Vector2(-6, -2);
+            title.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            // まん中: ならしの絵（UiArtCatalog。なければ淡い色の板）と札
+            var thumb = UiKit.Rect("Thumb", card.transform);
+            UiKit.Stretch(thumb, 6, CardNameHeight + 2, 6, CardEffectHeight);
+            var sprite = UiSprites.Training(def.Id);
+            if (sprite != null)
+            {
+                var image = thumb.gameObject.AddComponent<Image>();
+                image.sprite = sprite;
+                image.preserveAspect = true;
+                image.raycastTarget = false;
+            }
+            else
+            {
+                var plate = UiKit.Panel("Plate", thumb, new Color(0.86f, 0.94f, 0.9f, 1f));
+                UiKit.Stretch(plate.rectTransform);
+            }
+
+            if (def.Id == _recommendedId) CardTag(thumb, "★ おすすめ", UiKit.Warning, null, new Vector2(1, 1));
+            else if (preview.WeatherMultiplier > 1.05) CardTag(thumb, "天気◎", UiKit.Accent, null, new Vector2(1, 1));
+            if (preview.Risk >= RiskLevel.Danger)
+            {
+                CardTag(thumb, preview.Risk >= RiskLevel.Extreme ? "極危険" : "危険", preview.Risk >= RiskLevel.Extreme ? UiKit.Danger : UiKit.Warning,
+                    UiSprites.Risk((int)preview.Risk), new Vector2(0, 0));
+            }
+
+            // 下: 主な効果
+            var effect = UiKit.Text("Effect", card.transform, MainEffect(def, preview), 19, TextAnchor.MiddleCenter, UiKit.TextColor);
+            var effectRect = effect.rectTransform;
+            effectRect.anchorMin = new Vector2(0, 0);
+            effectRect.anchorMax = new Vector2(1, 0);
+            effectRect.pivot = new Vector2(0.5f, 0);
+            effectRect.offsetMin = new Vector2(4, 1);
+            effectRect.offsetMax = new Vector2(-4, CardEffectHeight);
+            effect.resizeTextForBestFit = true;
+            effect.resizeTextMinSize = 13;
+            effect.resizeTextMaxSize = 19;
+        }
+
+        /// <summary>カードの絵の角に置く小さな札（おすすめ・天気・危険度）。corner は (0,0) 左下 / (1,1) 右上。</summary>
+        private static void CardTag(RectTransform parent, string text, Color color, Sprite icon, Vector2 corner)
+        {
+            var tag = UiKit.Tag(parent, text, color, 19);
+            if (icon != null) UiKit.TagIcon(tag, icon, 24f);
+            var rect = tag.rectTransform;
+            rect.anchorMin = corner;
+            rect.anchorMax = corner;
+            rect.pivot = corner;
+            rect.anchoredPosition = new Vector2(corner.x > 0.5f ? -5 : 5, corner.y > 0.5f ? -5 : 5);
+            rect.sizeDelta = new Vector2(rect.sizeDelta.x, 30);
+            UiKit.AddShadow(tag.gameObject, 2f, 0.25f);
         }
 
         /// <summary>カードを選ぶ（まだ実行しない）。</summary>
@@ -282,6 +360,14 @@ namespace NagaRace.Presentation.Main
                 return;
             }
 
+            if (result.Fallen)
+            {
+                // 【v1.2】寿命で散る。ロストとは演出を分け、走りきった葉っぱとして見送る（02 §11.1）
+                string tree = result.FallenTree != null ? $"\n「{result.FallenTree.Name}」が親木園に加わった。" : string.Empty;
+                Ui.Notify($"<b>{c.Name}</b> は、いのちを走りきって静かに散った。\n\n{c.Record.Starts}戦{c.Record.Wins}勝。おつかれさま。{tree}", () => Ui.ShowRoot<HomeScreen>());
+                return;
+            }
+
             var text = new StringBuilder();
             text.AppendLine($"<size=40><b>{def.Name}</b> をした！</size>");
             text.AppendLine();
@@ -307,8 +393,11 @@ namespace NagaRace.Presentation.Main
             }
 
             if (result.PersonalityChanged) text.AppendLine($"<color=#e0761a>性格が「{CharacterDetailScreen.PersonalityLabel(c.Personality)}」に変わった</color>");
+            // 【v1.2】高疲労での調教で寿命が縮んだら、語り手が必ず伝える（02 §6.3）
+            string lifespan = ResultScreen.LifespanLine(result.LifespanLostDays, false);
+            if (lifespan != null) text.AppendLine(lifespan);
             text.AppendLine();
-            text.AppendLine(Services.RaceDay.IsRaceDay(Services.Session) ? "<color=#e0761a><b>今日はレースの日！</b> ホームから大会に出よう</color>" : "1日が過ぎた。");
+            text.AppendLine(Services.RaceDay.IsRaceDay(Services.Session) ?"<color=#e0761a><b>今日はレースの日！</b> ホームから大会に出よう</color>" : "1日が過ぎた。");
 
             _showingResult = true;
             Rebuild();
@@ -359,9 +448,17 @@ namespace NagaRace.Presentation.Main
             var best = def.Growth.OrderByDescending(p => p.Value).Take(2).Select(p =>
             {
                 preview.ExpectedGains.TryGetValue(p.Key.Key, out double expected);
-                return $"{p.Key.Label}{UiKit.Plus(expected)}";
+                return $"<color={StatColor(p.Key.Label)}>◆</color>{p.Key.Label}{UiKit.Plus(expected)}";
             });
             return string.Join(" ", best);
+        }
+
+        /// <summary>能力の印の色（炉 = 橙、水の適性・流れ = 青、体 = 緑）。参考画像の効果アイコンの色分けに合わせる。</summary>
+        private static string StatColor(string label)
+        {
+            if (label.Contains("炉")) return "#e8742a";
+            if (label.Contains("適性") || label.Contains("流") || label.Contains("浮") || label.Contains("渦")) return "#2a8fd8";
+            return "#3aa05a";
         }
 
         /// <summary>おすすめ度: 期待される伸びの合計。疲れていれば休養、危険なものは下げる。</summary>

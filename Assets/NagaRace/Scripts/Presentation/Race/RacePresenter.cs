@@ -43,6 +43,8 @@ namespace NagaRace.Presentation.Race
         [SerializeField] private float _playbackSpeed = 1f;
         [SerializeField] private Camera _camera;
         [SerializeField] private Font _font;
+        /// <summary>太字（HUD の数字・見出し）。NagaText 参照。</summary>
+        [SerializeField] private Font _boldFont;
         [SerializeField] private Material _waterMaterial;
         [SerializeField] private Material _bankMaterial;
         [SerializeField] private Material _lineMaterial;
@@ -59,6 +61,10 @@ namespace NagaRace.Presentation.Race
         [SerializeField] private Material _faceMaterial;
         /// <summary>種族ごとの見た目（顔・アイコン・色）。</summary>
         [SerializeField] private CharacterVisualCatalog _characters;
+        /// <summary>UI 素材（パネル・ボタン・アイコン）。なければコードで描いた仮素材。</summary>
+        [SerializeField] private UiArtCatalog _uiArt;
+        /// <summary>背景モジュール（岩・木・鳥居・橋など）のモデル。なければコードで作った仮の形。</summary>
+        [SerializeField] private NagaRace.Presentation.Environment.EnvironmentArtCatalog _environmentArt;
         [SerializeField] private RaceCourseGeometry.Settings _geometrySettings = new RaceCourseGeometry.Settings();
         [SerializeField] private bool _showDebugPanel = true;
         [SerializeField] private bool _autoFurnace;
@@ -81,6 +87,8 @@ namespace NagaRace.Presentation.Race
         private Vector3[] _previousPositions;
         private Vector3[] _currentPositions;
         private Vector3[] _interpolated;
+        /// <summary>ゴール後に止まるまでの距離（着順が決まるたびに少しずつ寄せる。急に飛ばないように）。</summary>
+        private float[] _restDistances;
         private Vector3[] _previousForwards;
         private Vector3[] _currentForwards;
         private readonly List<Vector3> _packPositions = new List<Vector3>();
@@ -88,6 +96,8 @@ namespace NagaRace.Presentation.Race
         private RaceHud _hud;
         private RaceVfxController _vfx;
         private RaceCameraController _cameraController;
+        /// <summary>カメラの演出に渡すレースの様子（毎フレーム詰め直す。見た目だけに使う）。</summary>
+        private readonly RaceCameraContext _cameraContext = new RaceCameraContext();
         private FurnaceHud _furnaceHud;
         private RaceInputController _input;
         private RiskReport _risk;
@@ -116,7 +126,28 @@ namespace NagaRace.Presentation.Race
         private bool _resultShown;
         private double _postFinishSeconds;
 
+        // ---- 【Q-15】スタート前の予熱（03 §7, 04 §8.6） ----
+        private enum PreheatPhase { None, Rising, Result }
+        /// <summary>ゲージが満タンになるまでの秒（実時間）。終わりほど速く上がる。</summary>
+        private const float PreheatFillSeconds = 2.0f;
+        /// <summary>押さなければこの秒数で自動で止まる（押さなかった扱い）。</summary>
+        private const float PreheatAutoStopSeconds = 3.0f;
+        /// <summary>止めた結果を見せてからスタートするまでの秒。</summary>
+        private const float PreheatResultSeconds = 1.1f;
+        private PreheatGaugeView _preheatView;
+        private PreheatPhase _preheatPhase;
+        private float _preheatTime;
+        private float _preheatLevel;
+        private float _preheatResultRemaining;
+
         public RaceSimulator Simulator => _simulator;
+
+        /// <summary>【Q-15】予熱ゲージが出ている（ゲージが上がっている間、または結果の表示中）。</summary>
+        public bool IsPreheating => _preheatPhase != PreheatPhase.None;
+        /// <summary>予熱ゲージが上がっている（押して止められる）。</summary>
+        public bool IsPreheatRising => _preheatPhase == PreheatPhase.Rising;
+        /// <summary>今の予熱ゲージの高さ（0〜1）。</summary>
+        public float PreheatLevel => _preheatLevel;
         public RaceHud Hud => _hud;
         public Camera RaceCamera => _camera;
         public int PlayerIndex => _playerIndex;
@@ -152,6 +183,8 @@ namespace NagaRace.Presentation.Race
 
         private void Awake()
         {
+            if (_uiArt != null) UiSprites.Art = _uiArt;
+            NagaRace.Presentation.Environment.EnvironmentArt.Catalog = _environmentArt;
             _balance = JsonBalanceParser.Parse(_balanceJson.text);
             _useCase = new RunRaceUseCase(new JsonBalanceRepository(_balanceJson.text));
             _species = new JsonSpeciesRepository(_speciesJson.text).GetAll();
@@ -172,6 +205,8 @@ namespace NagaRace.Presentation.Race
                 _playbackSpeed = GameServices.Instance.Settings.PlaybackSpeed;
             }
 
+            if (_boldFont != null) UiKit.BoldFont = _boldFont;
+            if (UiKit.Font == null) UiKit.Font = _font;
             _hud = new GameObject("RaceHud").AddComponent<RaceHud>();
             _hud.transform.SetParent(transform, false);
             _hud.Build(_font, _gameRace != null ? _gameRace.Request.Entrants[0].Name : "アカネ", _balance.Race.EntrantCount);
@@ -184,6 +219,7 @@ namespace NagaRace.Presentation.Race
             _furnaceHud = _hud.gameObject.AddComponent<FurnaceHud>();
             _furnaceHud.Build(_hud.SafeRoot, _font);
             _furnaceHud.FurnacePressed += PressFurnace;
+            _preheatView = new PreheatGaugeView(_hud.SafeRoot, _font);
             _input = gameObject.AddComponent<RaceInputController>();
             _input.FurnacePressed += PressFurnace;
             _hud.PanelClicked += ConfirmPanel;
@@ -244,6 +280,15 @@ namespace NagaRace.Presentation.Race
                 CompleteGameRace();
                 return;
             }
+
+            // 【Q-15】予熱: 炉ボタンを1回押して止める（連打・押す速さは関係ない）
+            if (_preheatPhase == PreheatPhase.Rising)
+            {
+                StopPreheat(pressed: true);
+                return;
+            }
+
+            if (_preheatPhase == PreheatPhase.Result) return;
 
             if (_simulator == null || _simulator.IsFinished) return;
             var me = _simulator.Racers[_playerIndex];
@@ -314,6 +359,15 @@ namespace NagaRace.Presentation.Race
             _hud.HideLost();
             _hud.ClearNotices();
 
+            // 【Q-15】手動の炉なら、スタート前に予熱する（おまかせ炉は AI が作戦どおりに止める）
+            var playerState = _simulator.Racers[_playerIndex];
+            _preheatPhase = playerState.AutoControl ? PreheatPhase.None : PreheatPhase.Rising;
+            _preheatTime = 0f;
+            _preheatLevel = 0f;
+            _preheatResultRemaining = 0f;
+            if (_preheatPhase == PreheatPhase.Rising) _preheatView.Show((float)playerState.PreheatSafeLine, playerState.Entrant.Name);
+            else _preheatView.Hide();
+
             // 出走前の危険度（H-03）。Lost の可能性があるレースは確認してから始める
             _risk = RiskAssessment.Evaluate(course, conditions, entrants[0], _balance);
             _riskReasons = _risk.Reasons.Count > 0 ? string.Join(" / ", _risk.Reasons) : "特に問題なし";
@@ -337,7 +391,7 @@ namespace NagaRace.Presentation.Race
             BuildCourse(course, conditions);
             BuildRacers();
             UpdateHud();
-            _cameraController.Snap(_currentPositions[_playerIndex], _currentForwards[_playerIndex]);
+            _cameraController.Snap(BuildCameraContext());
         }
 
         private void BuildCourse(RaceCourse course, RaceConditions conditions)
@@ -414,9 +468,11 @@ namespace NagaRace.Presentation.Race
             _previousPositions = new Vector3[count];
             _currentPositions = new Vector3[count];
             _interpolated = new Vector3[count];
+            _restDistances = new float[count];
+            for (int i = 0; i < count; i++) _restDistances[i] = -1f;
             _previousForwards = new Vector3[count];
             _currentForwards = new Vector3[count];
-            var materials = new CharacterMaterials(_racerMaterial, _leafMaterial, _faceMaterial);
+            var materials = new CharacterMaterials(_racerMaterial, _leafMaterial, _faceMaterial, _characters);
             for (int i = 0; i < count; i++)
             {
                 var racer = _simulator.Racers[i];
@@ -456,7 +512,17 @@ namespace NagaRace.Presentation.Race
                 if (_riskBannerRemaining <= 0f) _hud.HideRisk();
             }
 
-            _accumulator += Time.deltaTime * _playbackSpeed;
+            if (_preheatPhase != PreheatPhase.None)
+            {
+                // スタート前なのでレースは進めない（予熱は最初の Step の前の入力だけが有効: 04 §8.6）
+                UpdatePreheat(Time.deltaTime);
+                UpdateHud();
+                UpdateCamera();
+                return;
+            }
+
+            // PlaybackScale: 接戦のゴール前のスロー（見た目の再生を遅くするだけ。固定 Tick なので結果は変わらない）
+            _accumulator += Time.deltaTime * _playbackSpeed * _cameraController.PlaybackScale;
             while (_accumulator >= _simulator.DeltaTime && !_simulator.IsFinished)
             {
                 _accumulator -= _simulator.DeltaTime;
@@ -493,6 +559,38 @@ namespace NagaRace.Presentation.Race
             }
         }
 
+        /// <summary>予熱ゲージを進める（実時間。再生倍率は掛けない: 倍速でもタイミングの難しさを変えない）。</summary>
+        private void UpdatePreheat(float deltaTime)
+        {
+            if (_preheatPhase == PreheatPhase.Rising)
+            {
+                _preheatTime += deltaTime;
+                // 終わりほど速く上がる（安全ラインの手前で止める判断に緊張感を出す）
+                _preheatLevel = Mathf.Pow(Mathf.Clamp01(_preheatTime / PreheatFillSeconds), 1.25f);
+                _preheatView.SetLevel(_preheatLevel);
+                if (_preheatTime >= PreheatAutoStopSeconds) StopPreheat(pressed: false);
+                return;
+            }
+
+            _preheatView.SetLevel(_preheatLevel);
+            _preheatResultRemaining -= deltaTime;
+            if (_preheatResultRemaining <= 0f)
+            {
+                _preheatPhase = PreheatPhase.None;
+                _preheatView.Hide();
+            }
+        }
+
+        /// <summary>予熱ゲージを止める。押さなかったときは入力を送らない（Domain が「押さなかった」倍率を使う）。</summary>
+        public void StopPreheat(bool pressed)
+        {
+            if (_preheatPhase != PreheatPhase.Rising) return;
+            if (pressed) _simulator.SubmitPreheat(_playerIndex, _preheatLevel);
+            _preheatView.ShowResult(_preheatLevel, pressed);
+            _preheatPhase = PreheatPhase.Result;
+            _preheatResultRemaining = PreheatResultSeconds;
+        }
+
         private void Capture(Vector3[] positions, Vector3[] forwards, double extraSeconds = 0)
         {
             float racerWidth = (float)_balance.Lane.RacerWidthMeters;
@@ -500,9 +598,40 @@ namespace NagaRace.Presentation.Race
             {
                 var racer = _simulator.Racers[i];
                 double sinceFinish = racer.IsFinished ? _simulator.ElapsedSeconds + extraSeconds - racer.FinishTimeSeconds : 0;
-                positions[i] = _geometry.RacerPosition(racer, racerWidth, sinceFinish);
+                float rest = RestDistance(racer);
+                // 初回はそのまま、以後は1回あたり 0.3m まで寄せる（自キャラのゴールで並びが変わっても滑らかに動く）
+                _restDistances[i] = _restDistances[i] < 0f ? rest : Mathf.MoveTowards(_restDistances[i], rest, 0.3f);
+                positions[i] = _geometry.RacerPosition(racer, racerWidth, sinceFinish, _restDistances[i]);
                 forwards[i] = _geometry.Tangent(racer.Progress);
             }
+        }
+
+        /// <summary>ゴール後に自キャラが止まる位置（ゴール線から m）。</summary>
+        private const float PlayerRestDistance = 30f;
+        /// <summary>ゴール後に止まった葉っぱの前後の間隔（m）。体の長さ＋すき間。</summary>
+        private const float RestSpacing = 3.4f;
+        /// <summary>自キャラより先にゴールした葉っぱは、リザルトのカメラ（自キャラの 5.2m 前）より先に止める。</summary>
+        private const float RestAheadOfCamera = 9f;
+        /// <summary>自キャラより後にゴールした葉っぱは、リザルトで自キャラのすぐ後ろに重なって見えないよう少し離して止める。</summary>
+        private const float RestBehindPlayer = 6f;
+
+        /// <summary>
+        /// ゴール後に止まるまでに流れる距離。着順で前後に並べ、止まった後に重ならないようにする。
+        /// 自キャラより先着の葉っぱはリザルトのカメラの向こうへ、後着の葉っぱは自キャラの後ろへ並ぶ（リザルトで自キャラに重ならない）。
+        /// </summary>
+        private float RestDistance(RacerState racer)
+        {
+            var player = _simulator.Racers[_playerIndex];
+            if (!player.IsFinished)
+            {
+                // 自キャラがゴールしていない（リタイア・引き上げ）: 着順どおりに並べるだけ
+                return PlayerRestDistance + (_simulator.Racers.Count - racer.Rank) * RestSpacing;
+            }
+
+            int diff = racer.Rank - player.Rank;
+            if (diff == 0) return PlayerRestDistance;
+            if (diff < 0) return PlayerRestDistance + RestAheadOfCamera + (-diff - 1) * RestSpacing;
+            return Mathf.Max(0f, PlayerRestDistance - RestBehindPlayer - (diff - 1) * RestSpacing);
         }
 
         private void ApplyPoses(float alpha)
@@ -522,21 +651,70 @@ namespace NagaRace.Presentation.Race
                 _cameraController.Mode = RaceCameraMode.Finish;
             }
 
+            // カメラの追従はレース時間（倍速再生でも自キャラを見失わないように）、ショットの保持・切替は実時間
+            float cameraDelta = Time.deltaTime * Mathf.Max(1f, _playbackSpeed) * _cameraController.PlaybackScale;
+            _cameraController.UpdateCamera(BuildCameraContext(), cameraDelta, Time.deltaTime);
+            if (_camera != null)
+            {
+                _hud.UpdatePlayerLabel(_camera.WorldToScreenPoint(_interpolated[_playerIndex] + Vector3.up * 2.5f));
+            }
+        }
+
+        /// <summary>
+        /// カメラの演出に必要なレースの様子を詰める（進行度・区間・相手との差・葉脈炉の判断中か）。
+        /// 演出の判断はカメラ側で行い、シミュレーションの状態は読むだけ。
+        /// </summary>
+        private RaceCameraContext BuildCameraContext()
+        {
+            var player = _simulator.Racers[_playerIndex];
             _packPositions.Clear();
             for (int i = 0; i < _simulator.Racers.Count; i++)
             {
                 if (!_simulator.Racers[i].IsFinished) _packPositions.Add(_interpolated[i]);
             }
 
-            var goal = _simulator.Course.GoalSegment;
-            var goalPosition = _geometry.Point(goal, goal.Length, 0f);
-            // カメラはレース時間で追従させる（倍速再生でも自キャラを見失わないように）
-            float cameraDelta = Time.deltaTime * Mathf.Max(1f, _playbackSpeed);
-            _cameraController.UpdateCamera(_interpolated[_playerIndex], _currentForwards[_playerIndex], _packPositions, goalPosition, cameraDelta);
-            if (_camera != null)
+            // 一番近い相手（ラストスパートの競り合い・ゴール前のスロー）
+            double distance = _simulator.Course.Distance;
+            int rival = -1;
+            double rivalGap = 0;
+            for (int i = 0; i < _simulator.Racers.Count; i++)
             {
-                _hud.UpdatePlayerLabel(_camera.WorldToScreenPoint(_interpolated[_playerIndex] + Vector3.up * 2.5f));
+                var r = _simulator.Racers[i];
+                if (i == _playerIndex || r.IsOut) continue;
+                double gap = (r.Progress - player.Progress) * distance;
+                if (rival < 0 || System.Math.Abs(gap) < System.Math.Abs(rivalGap))
+                {
+                    rival = i;
+                    rivalGap = gap;
+                }
             }
+
+            // 葉脈炉の判断中: 勝負所で始動できる（ぴったり始動を狙う）・立ち上がり中・稼働中（止めどきを見る）。おまかせ炉なら判断しない
+            bool attention = !player.IsOut && !player.AutoControl
+                && (player.FurnacePhase == FurnacePhase.Ignition || player.IsFurnaceActive
+                    || (player.Segment != null && player.Segment.FurnaceZone == FurnaceZone.Prime && _simulator.CanActivateFurnace(_playerIndex)));
+
+            var goal = _simulator.Course.GoalSegment;
+            var c = _cameraContext;
+            c.Geometry = _geometry;
+            c.Segment = player.Segment;
+            c.SegmentOffset = (float)player.Offset;
+            c.Progress = (float)player.Progress;
+            c.CourseLength = (float)distance;
+            c.PlayerPosition = _interpolated[_playerIndex];
+            c.PlayerForward = _currentForwards[_playerIndex];
+            c.PlayerSpeed = (float)player.CurrentSpeed;
+            c.HasStarted = _simulator.Tick > 0 && !IsWaitingPanel;
+            c.RaceSeconds = (float)_simulator.ElapsedSeconds;
+            c.PlayerOut = player.IsOut;
+            c.FurnaceAttention = attention;
+            c.HasRival = rival >= 0;
+            c.RivalPosition = rival >= 0 ? _interpolated[rival] : _interpolated[_playerIndex];
+            c.RivalGapMeters = (float)rivalGap;
+            c.PackPositions = _packPositions;
+            c.GoalPosition = _geometry.Point(goal, goal.Length, 0f);
+            c.PlaybackSpeed = _playbackSpeed;
+            return c;
         }
 
         /// <summary>
@@ -733,7 +911,8 @@ namespace NagaRace.Presentation.Race
                         if (isPlayer)
                         {
                             _hud.ShowNotice("OVER FLOW!!", new Color(1f, 0.25f, 0.2f));
-                            _hud.ShowHint("止めどきだ！");
+                            // 【Q-7】いのちを削っていることをその場で伝える（縮む日数は出さない）
+                            _hud.ShowHint("「削れてるぞ…！」 長いほど晩年が短くなる");
                         }
 
                         break;
@@ -810,6 +989,14 @@ namespace NagaRace.Presentation.Race
 
             var me = _simulator.Racers[_playerIndex];
             _cameraController.Mode = RaceCameraMode.Result;
+            // リザルトはキャラの顔が主役: 足元の輪を消し、日をカメラ側（キャラの正面やや上）から当てる
+            if (_playerIndex < _views.Count)
+            {
+                _views[_playerIndex].SetMarkerVisible(false);
+                var flat = new Vector3(_currentForwards[_playerIndex].x, 0f, _currentForwards[_playerIndex].z).normalized;
+                var side = -Vector3.Cross(Vector3.up, flat);
+                SceneAtmosphere.LightFrom(flat + side * 0.5f + Vector3.up * 1.1f);
+            }
             // 【Q-31】引き上げたときは着順の代わりに「競走中止」。語り手は責めず、判断をねぎらう
             string placeOverride = me.IsPulledOut ? "競走中止" : null;
             string comment = me.IsPulledOut ? "よく止めたね。この子はまた走れる" : null;

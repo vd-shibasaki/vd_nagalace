@@ -11,6 +11,8 @@ namespace NagaRace.Domain.Characters
         Active,
         Retired,
         Lost,
+        /// <summary>【v1.2】寿命で散った（枯葉期の最終日を過ぎた）。後天因子の扱いは引退と同じ（08 §1）。</summary>
+        Fallen,
     }
 
     /// <summary>1レース分の戦績。</summary>
@@ -186,7 +188,16 @@ namespace NagaRace.Domain.Characters
         /// <summary>生まれてからの日数（0始まり）。</summary>
         public int AgeDays(int today) => Math.Max(0, today - BornDay);
 
-        public GrowthPhase PhaseOn(int today) => Growth.PhaseAt(AgeDays(today));
+        /// <summary>【v1.2/Q-7】これまでに縮んだ寿命の合計日数（08 §1 lifespanLossDays）。戻らない。<see cref="LifespanRules.ApplyLoss"/> で増やす。</summary>
+        public int LifespanLossDays { get; internal set; }
+
+        public GrowthPhase PhaseOn(int today) => Growth.PhaseAt(AgeDays(today), LifespanLossDays);
+
+        /// <summary>【v1.2】寿命が尽きた（散る）。</summary>
+        public bool IsLifespanOver(int today) => Growth.IsLifespanOver(AgeDays(today), LifespanLossDays);
+
+        /// <summary>今のフェーズの残り日数（枯葉は -1）。</summary>
+        public int DaysLeftInPhase(int today) => Growth.DaysLeftInPhase(AgeDays(today), LifespanLossDays);
 
         // ---- 育成（M5） ----
 
@@ -376,6 +387,21 @@ namespace NagaRace.Domain.Characters
             Status = CharacterStatus.Retired;
             EndedDay = day;
             EndReason = "Retired";
+        }
+
+        /// <summary>【v1.2】寿命で散る（02 §6.3, §11.1）。</summary>
+        public void Fall(int day)
+        {
+            if (!IsActive) return;
+            Status = CharacterStatus.Fallen;
+            EndedDay = day;
+            EndReason = "Fallen";
+        }
+
+        /// <summary>保存データからの復元用。</summary>
+        public void RestoreLifespanLoss(int days)
+        {
+            LifespanLossDays = Math.Max(0, days);
         }
 
         public void MarkLost(int day, string reason)

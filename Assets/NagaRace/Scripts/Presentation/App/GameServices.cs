@@ -61,7 +61,7 @@ namespace NagaRace.Presentation.App
             Pedigrees = assets.Pedigree != null ? new JsonPedigreeCatalogRepository(assets.Pedigree.text) : null;
 
             NewGame = new NewGameUseCase(BalanceRepository, Species, Pedigrees);
-            Training = new TrainingUseCase(BalanceRepository, Trainings);
+            Training = new TrainingUseCase(BalanceRepository, Trainings, Lineage);
             RaceDay = new RaceDayUseCase(BalanceRepository, Courses, Species, Tournaments, Lineage, Pedigrees);
             RunRace = new RunRaceUseCase(BalanceRepository);
             Grafting = new GraftingUseCase(BalanceRepository, Species, Lineage, Pedigrees);

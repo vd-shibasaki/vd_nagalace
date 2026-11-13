@@ -101,6 +101,8 @@ namespace NagaRace.Presentation.Main
         private RawImage _playerFace;
         private Text _player;
         private Image _riskTag;
+        /// <summary>危険度の盾のアイコン（UI 素材がなければ null）。</summary>
+        private Image _riskIcon;
         private Text _riskText;
         private RectTransform _entrants;
         private Button _styleButton;
@@ -144,6 +146,7 @@ namespace NagaRace.Presentation.Main
             UiKit.Text("RiskLabel", riskRow, "<b>危険度</b>", 26).gameObject.AddComponent<LayoutElement>().preferredWidth = 100;
             _riskTag = UiKit.Tag(riskRow, "安全", UiKit.Accent, 26);
             _riskText = _riskTag.GetComponentInChildren<Text>();
+            _riskIcon = UiKit.TagIcon(_riskTag, UiSprites.Risk(0), 38f);
 
             // 右: 出走表（顔アイコンつき）
             var right = UiKit.CardBox("Entrants", root, null, 22, 4);
@@ -192,7 +195,7 @@ namespace NagaRace.Presentation.Main
             _course.text = $"{request.Course.Name}　{request.Course.Distance:0}m";
 
             // コースの特徴のタグ
-            UiKit.Tag(_tags, $"天気 {WeatherForecast.WeatherLabel(request.Conditions.Weather)}", new Color(0.3f, 0.62f, 0.9f));
+            UiKit.TagIcon(UiKit.Tag(_tags, $"天気 {WeatherForecast.WeatherLabel(request.Conditions.Weather)}", new Color(0.3f, 0.62f, 0.9f)), UiSprites.Weather((int)request.Conditions.Weather));
             UiKit.Tag(_tags, $"水量 {WeatherForecast.WaterLabel(request.Conditions.WaterLevel)}", new Color(0.24f, 0.55f, 0.75f));
             int prime = 0;
             bool rapid = false, whirl = false, branch = false;
@@ -204,7 +207,7 @@ namespace NagaRace.Presentation.Main
                 branch |= s.HasTag(NagaRace.Domain.Race.SegmentTags.Shortcut);
             }
 
-            UiKit.Tag(_tags, $"{_prepared.Tournament.GradeLabel}　1着 {_prepared.Tournament.Prize:N0}コイシ", new Color(0.85f, 0.55f, 0.15f));
+            UiKit.TagIcon(UiKit.Tag(_tags, $"{_prepared.Tournament.GradeLabel}　1着 {_prepared.Tournament.Prize:N0}コイシ", new Color(0.85f, 0.55f, 0.15f)), UiSprites.Grade(_prepared.Tournament.Grade - 1));
             if (prime > 0) UiKit.Tag(_tags, $"勝負所 {prime}", new Color(0.92f, 0.62f, 0.12f));
             if (rapid) UiKit.Tag(_tags, "急流", new Color(0.35f, 0.7f, 0.9f));
             if (whirl) UiKit.Tag(_tags, "渦", new Color(0.45f, 0.4f, 0.75f));
@@ -217,6 +220,7 @@ namespace NagaRace.Presentation.Main
                 + $"\n適性: 激流 {UiKit.Rank(c.Affinities[AffinityType.Rapid], b)}　渦 {UiKit.Rank(c.Affinities[AffinityType.Whirlpool], b)}　狭所 {UiKit.Rank(c.Affinities[AffinityType.Narrow], b)}";
             _riskText.text = $"<b>{TrainingScreen.RiskLabel(risk.Level)}</b>";
             _riskTag.color = RiskColor(risk.Level);
+            if (_riskIcon != null) _riskIcon.sprite = UiSprites.Risk((int)risk.Level);
 
             for (int i = 0; i < request.Entrants.Count; i++)
             {
@@ -341,6 +345,20 @@ namespace NagaRace.Presentation.Main
     /// <summary>SC-10 Race Result（03 §8）。ロスト時の演出は Race シーン側で済ませてから来る。</summary>
     public sealed class ResultScreen : UiScreen
     {
+        /// <summary>
+        /// 【v1.2/Q-7】寿命が縮んだときの語り手のひとこと（02 §6.3）。縮んでいなければ null。
+        /// 日数は出さず、縮んだ量と固定で対応させる（嘘をつかない。13 v1.2）。
+        /// </summary>
+        public static string LifespanLine(int lostDays, bool byOverflow)
+        {
+            if (lostDays <= 0) return null;
+            string line;
+            if (lostDays >= 4) line = byOverflow ? "「炉を回しすぎた…。この子の晩年は、ずいぶん短くなってしまった」" : "「大きな無理をさせた。この子の晩年は、ずいぶん短くなってしまった」";
+            else if (lostDays >= 2) line = byOverflow ? "「OVER FLOW で、いのちを削ってしまったね。晩年が短くなった」" : "「無理がたたって、晩年が少し短くなった」";
+            else line = byOverflow ? "「少しだけ、いのちを削った。晩年がほんの少し短くなった」" : "「疲れたまま走らせた分、晩年がほんの少し短くなった」";
+            return $"<color=#b5651d>{line}</color>";
+        }
+
         /// <summary>疲れの様子（Q-22: 数値は出さない）。</summary>
         public static string FatigueLabel(int fatigue)
         {
@@ -409,6 +427,10 @@ namespace NagaRace.Presentation.Main
             text.AppendLine($"疲れ {FatigueLabel(a.FatigueBefore)} → {FatigueLabel(a.FatigueAfter)}");
             if (a.FurnaceDurabilityLoss > 0) text.AppendLine($"<color=#e07a1f>炉耐久 -{a.FurnaceDurabilityLoss}</color>");
             if (o.Placing.MaxFurnaceSeconds > 0) text.AppendLine($"葉脈炉 最長 {o.Placing.MaxFurnaceSeconds:0.0}秒");
+            // 【v1.2/Q-7】寿命が縮んだときは語り手が必ず伝える（日数は出さない。02 §6.3）
+            string lifespan = LifespanLine(a.LifespanLostDays, a.LifespanLostByOverflow);
+            if (lifespan != null) text.AppendLine(lifespan);
+            if (o.Fallen) text.AppendLine("\n<color=#b5651d><b>レースを終えた夜、いのちを走りきって静かに散った</b></color>");
             if (o.ParentTree != null) text.AppendLine($"\n「{o.ParentTree.Name}」が親木園に加わった");
             _text.text = text.ToString();
             var next = Guide.Next(Ui);

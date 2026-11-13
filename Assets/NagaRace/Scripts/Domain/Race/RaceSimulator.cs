@@ -12,6 +12,7 @@ namespace NagaRace.Domain.Race
     ///   0. 入力反映（プレイヤー入力を Tick 番号付きで記録）
     ///   A. 判断（葉力・葉脈炉の更新、Tick開始時点の位置・速度だけを見て目標速度・接触・横移動先を決める）
     ///   B. 移動（全員を同時に動かす。Segment の乗り換え・ゴール判定）
+    ///   B2. 重なり解消（体が重なった組を押し離す。出走者番号の順に処理）
     ///   C. 進路計画（新しく分岐Segmentに入った出走者のルートを決める）
     ///   D. 順位更新
     /// A と C は他の出走者の「この Tick で更新された値」を見ないため、出走者の処理順で結果が変わらない。
@@ -28,6 +29,9 @@ namespace NagaRace.Domain.Race
         private readonly FlowSegment[] _newPlans;
         private readonly int[] _rankOrder;
         private readonly double _timeoutSeconds;
+
+        /// <summary>体の長さに加えて、接触とみなす距離の余裕（m）。</summary>
+        private const double ContactReachMeters = 0.3;
 
         public RaceSimulator(RaceCourse course, IReadOnlyList<RaceEntrant> entrants, RaceConditions conditions, BalanceConfig balance, ulong seed)
         {
@@ -136,6 +140,9 @@ namespace NagaRace.Domain.Race
                 Move(racer, _pendingSpeed[i], tick, dt);
             }
 
+            // B2. 重なり解消
+            ResolveOverlaps();
+
             // C. 進路計画
             PlanRoutes(tick);
 
@@ -218,7 +225,7 @@ namespace NagaRace.Domain.Race
                 if (racer.IsOut) return;
             }
 
-            int blockerIndex = FindBlocker(racer);
+            int blockerIndex = FindBlocker(racer, out double blockerGap);
             if (blockerIndex < 0)
             {
                 racer.IsBlocked = false;
@@ -238,7 +245,8 @@ namespace NagaRace.Domain.Race
             racer.BlockedSeconds += dt;
 
             double speedDiff = racer.CurrentSpeed - blocker.CurrentSpeed;
-            if (racer.StunRemaining <= 0 && speedDiff > lane.ContactSpeedDiffThreshold)
+            // 接触は体が触れる距離まで詰めたときだけ（ブロックは手前から感じ取って速さを合わせる）
+            if (racer.StunRemaining <= 0 && speedDiff > lane.ContactSpeedDiffThreshold && blockerGap <= lane.RacerLengthMeters + ContactReachMeters)
             {
                 // 接触: 安定が高いほど減速・スタンが小さい（04 §6）
                 double slowdown = MathUtil.LerpByStat(stats.ContactSlowdownByStability, racer.Entrant.Stats.Stability);
@@ -255,6 +263,8 @@ namespace NagaRace.Domain.Race
 
             double reaction = MathUtil.LerpByStat(stats.BlockReactionSecondsByJudgement, racer.Entrant.Stats.Judgement);
             if (racer.MudRemaining > 0) reaction += _balance.Obstruction.Mud.ReactionAddSeconds;
+            // 炉の稼働中は詰まりからすばやく抜けにかかる（04 §8「一部妨害耐性」）
+            if (racer.IsFurnaceActive) reaction *= _furnace.BlockReactionMultiplier;
             if (racer.BlockedSeconds >= reaction && Math.Abs(racer.Lateral - racer.TargetLateral) < 0.05)
             {
                 TryDodge(racer, tick);
@@ -312,7 +322,7 @@ namespace NagaRace.Domain.Race
         {
             racer.Segment = segment;
             // 判断が高いほど良い流れを見つけやすい（一様乱数を指数で偏らせる）
-            double jitter = _balance.Race.SegmentSpeedJitter;
+            double jitter = _balance.Race.SegmentSpeedJitter * _speed.JitterMultiplier;
             double skew = MathUtil.LerpByStat(_balance.Stats.GoodFlowSkewByJudgement, racer.Entrant.Stats.Judgement);
             double roll = Math.Pow(racer.MovementRandom.NextDouble(), skew);
             racer.SegmentJitter = 1.0 + (roll * 2.0 - 1.0) * jitter;
@@ -355,7 +365,7 @@ namespace NagaRace.Domain.Race
         }
 
         /// <summary>同じ Segment（または予定している次Segmentの入口）で、すぐ前を同じ横位置で流れている相手。</summary>
-        private int FindBlocker(RacerState racer)
+        private int FindBlocker(RacerState racer, out double blockerGap)
         {
             var lane = _balance.Lane;
             int blocker = -1;
@@ -395,6 +405,7 @@ namespace NagaRace.Domain.Race
                 }
             }
 
+            blockerGap = nearestGap;
             return blocker;
         }
 
@@ -432,7 +443,8 @@ namespace NagaRace.Domain.Race
             {
                 if (other == racer || other.IsOut || other.Segment != racer.Segment) continue;
                 double gap = other.Offset - racer.Offset;
-                if (gap <= -lane.RacerWidthMeters || gap >= lane.ClearLookAheadMeters) continue;
+                // 後ろは体の長さぶんまで見る（真横〜斜め後ろの相手に寄せて重ならないように）
+                if (gap <= -lane.RacerLengthMeters || gap >= lane.ClearLookAheadMeters) continue;
                 if (Math.Abs(LateralMeters(other.Segment, other.Lateral) - candidateMeters) < lane.RacerWidthMeters) return false;
             }
 

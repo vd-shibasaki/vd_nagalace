@@ -231,13 +231,16 @@ namespace NagaRace.Application.Race
                     if (!IsNotable(e.EntrantIndex)) return null;
                     return Line(t, Pick($"{name}が葉脈炉を始動！", $"{name}も炉に火を入れた！"), CommentaryPriority.Normal, false, Key("furnace", e.EntrantIndex));
                 case RaceEventType.FurnaceOverflow:
-                    if (isPlayer) return Line(t, $"OVER FLOW！ {name}、まだ引っ張るのか！？", CommentaryPriority.High, true);
+                    // 【Q-7】OVER FLOW に入った瞬間に、いのちを削っていることを伝える（日数は出さない。03 §7）
+                    if (isPlayer) return Line(t, $"OVER FLOW！ {name}、いのちを削って引っ張るのか！？", CommentaryPriority.High, true);
                     if (!IsNotable(e.EntrantIndex)) return null;
                     return Line(t, $"{name}の炉がOVER FLOW！ 危ないぞ！", CommentaryPriority.Normal, false, Key("overflow", e.EntrantIndex));
                 case RaceEventType.FurnaceRelease:
                     if (!isPlayer) return null;
                     return Line(t, $"{name}、炉を解除。{e.Value:0.0}秒の加速だった！", CommentaryPriority.Normal, true);
                 case RaceEventType.FurnaceFailureOccurred:
+                    // 炉停止以上は競走中止になる（続けて Retire の実況が出る）
+                    if ((int)e.Value >= (int)FurnaceFailure.FurnaceDamage) return Line(t, $"{name}の葉脈炉が故障！", CommentaryPriority.High, isPlayer);
                     return Line(t, $"{name}の葉脈炉にトラブル発生！", isPlayer ? CommentaryPriority.High : CommentaryPriority.Normal, isPlayer);
                 case RaceEventType.CourseAccident:
                     return Line(t, $"事故だ！ {name}が大きく流された！", CommentaryPriority.High, isPlayer);

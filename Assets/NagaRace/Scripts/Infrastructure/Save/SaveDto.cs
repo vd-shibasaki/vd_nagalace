@@ -99,7 +99,10 @@ namespace NagaRace.Infrastructure.Save
     public sealed class GrowthDto
     {
         public string Type { get; set; }
+        /// <summary>若葉・成長・最盛・紅葉・枯葉の日数（v1.2 より前のセーブは枯葉なしの4つ）。</summary>
         public int[] PhaseDays { get; set; }
+        /// <summary>【v1.2】これまでに縮んだ寿命の合計日数（08 §1 lifespanLossDays）。</summary>
+        public int LifespanLossDays { get; set; }
     }
 
     public sealed class FactorDto

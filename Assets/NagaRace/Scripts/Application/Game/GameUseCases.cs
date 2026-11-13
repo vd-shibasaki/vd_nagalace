@@ -140,6 +140,8 @@ namespace NagaRace.Application.Game
         /// <summary>【Q-19】このレースで借りられるようになった名木の名前。</summary>
         public List<string> UnlockedFamousTrees { get; } = new List<string>();
         public bool Lost { get; set; }
+        /// <summary>【v1.2】レースの翌朝に寿命が尽きて散った（ParentTree に登録済み）。</summary>
+        public bool Fallen { get; set; }
         public ParentTree ParentTree { get; set; }
     }
 
@@ -284,8 +286,39 @@ namespace NagaRace.Application.Game
                 session.AddParentTree(outcome.ParentTree);
             }
 
-            session.AdvanceDay(balance);
+            var fallen = LifespanEnd.RegisterFallen(session, session.AdvanceDay(balance), _lineage.Load(), balance);
+            if (fallen.TryGetValue(character.Id, out var fallenTree))
+            {
+                outcome.Fallen = true;
+                outcome.ParentTree = fallenTree;
+            }
+
             return outcome;
+        }
+    }
+
+    /// <summary>
+    /// 【v1.2】寿命で散った個体を親木に登録する（02 §6.3: 後天因子は引退と同じく残る）。
+    /// <see cref="GameSession.AdvanceDay"/> の後に呼ぶ。
+    /// </summary>
+    public static class LifespanEnd
+    {
+        /// <summary>散った個体 Id → 登録した親木。</summary>
+        public static Dictionary<string, ParentTree> RegisterFallen(GameSession session, IReadOnlyList<DailyChange> changes, LineageCatalog lineage, BalanceConfig balance)
+        {
+            var trees = new Dictionary<string, ParentTree>();
+            if (changes == null || lineage == null) return trees;
+            foreach (var change in changes)
+            {
+                if (!change.Fallen) continue;
+                var character = session.Roster.Find(change.CharacterId);
+                if (character == null) continue;
+                var tree = ParentTree.FromCharacter(character, lineage, balance, session.Day);
+                session.AddParentTree(tree);
+                trees[change.CharacterId] = tree;
+            }
+
+            return trees;
         }
     }
 

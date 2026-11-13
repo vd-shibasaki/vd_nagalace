@@ -71,15 +71,17 @@ namespace NagaRace.Tests.EditMode
         [Test]
         public void 妨害を受けると遅くなる()
         {
+            // 区間ごとのゆらぎ（16 B-01 で ±8%）に埋もれないよう、回数を多めにとる（600回で 0.5〜0.8 秒遅くなる）
+            const int seeds = 600;
             double withObstruction = 0, without = 0;
-            for (ulong seed = 1; seed <= 200; seed++)
+            for (ulong seed = 1; seed <= seeds; seed++)
             {
                 var player = new RaceEntrant("p", "p", "test", CharacterStats.Uniform(60), isPlayer: true, autoFurnace: true);
                 withObstruction += TestData.Run(TestData.StandardCourse, Field("bad_leaf", player), seed).PlacingOf(0).FinishTimeSeconds;
                 without += TestData.Run(TestData.StandardCourse, Field("test", player), seed).PlacingOf(0).FinishTimeSeconds;
             }
 
-            TestContext.WriteLine($"平均タイム 妨害あり {withObstruction / 200:0.00} / なし {without / 200:0.00}");
+            TestContext.WriteLine($"平均タイム 妨害あり {withObstruction / seeds:0.00} / なし {without / seeds:0.00}");
             Assert.Greater(withObstruction, without);
         }
     }

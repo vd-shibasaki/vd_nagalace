@@ -24,6 +24,12 @@ namespace NagaRace.Domain.Training
         public List<string> NewBodyTraits { get; } = new List<string>();
         public bool PersonalityChanged { get; set; }
         public bool Lost { get; set; }
+        /// <summary>【v1.2】高疲労での調教で縮んだ寿命（日）。数値は出さず、0 より大きければ語り手が伝える（02 §6.3）。</summary>
+        public int LifespanLostDays { get; set; }
+        /// <summary>【v1.2】この日の終わりに寿命が尽きて散った。</summary>
+        public bool Fallen { get; set; }
+        /// <summary>散ったときに登録した親木（後天因子は引退と同じく残る）。</summary>
+        public NagaRace.Domain.Lineage.ParentTree FallenTree { get; set; }
         /// <summary>効率（全倍率の積）。UI の「本日 BONUS」などに使う。</summary>
         public double Efficiency { get; set; }
     }

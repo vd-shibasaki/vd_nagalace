@@ -18,6 +18,8 @@ namespace NagaRace.Domain.Training
         public StatType? Declined { get; set; }
         public GrowthPhase PhaseBefore { get; set; }
         public GrowthPhase PhaseAfter { get; set; }
+        /// <summary>【v1.2】寿命が尽きて散った（02 §6.3）。アルバムへ移した後。</summary>
+        public bool Fallen { get; set; }
     }
 
     /// <summary>
@@ -119,10 +121,12 @@ namespace NagaRace.Domain.Training
 
         /// <summary>
         /// 1日進める。全現役個体の自然回復と、紅葉・枯葉期の衰えを処理する。
+        /// 【v1.2】枯葉期の最終日を過ぎた個体は散る（アルバムへ移す。親木への登録は Application 側で行う）。
         /// </summary>
         public List<DailyChange> AdvanceDay(BalanceConfig balance)
         {
             var changes = new List<DailyChange>();
+            var fallen = new List<CharacterState>();
             int today = Day;
             Day++;
             foreach (var c in Roster.Active)
@@ -143,9 +147,17 @@ namespace NagaRace.Domain.Training
                 change.FatigueRecovered = fatigue - c.Fatigue;
 
                 change.Declined = GrowthRules.DailyDecline(c, change.PhaseAfter, balance, RandomFor("decline", c.Id));
+                if (c.IsLifespanOver(Day))
+                {
+                    change.Fallen = true;
+                    fallen.Add(c);
+                }
+
                 changes.Add(change);
             }
 
+            // 現役一覧を回している間は移さない
+            foreach (var c in fallen) Roster.Fall(c.Id, Day);
             return changes;
         }
 

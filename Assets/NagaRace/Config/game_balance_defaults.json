@@ -13,7 +13,7 @@
     ],
     "tickRate": 20,
     "timeoutSeconds": 240,
-    "segmentSpeedJitter": 0.04,
+    "segmentSpeedJitter": 0.08,
     "collisionBaseDurabilityDamage": 1,
     "startSpeedRatio": 0.3,
     "progressEpsilon": 1e-09,
@@ -30,8 +30,8 @@
       "D": 30
     },
     "flowRateRange": [
-      0.945,
-      1.055
+      0.94,
+      1.06
     ],
     "accelRateRange": [
       1.5,
@@ -87,20 +87,21 @@
   },
   "condition": {
     "speedModifier": {
-      "Excellent": 1.03,
-      "Good": 1.015,
+      "Excellent": 1.012,
+      "Good": 1.006,
       "Normal": 1.0,
-      "Poor": 0.985,
-      "Terrible": 0.97
+      "Poor": 0.994,
+      "Terrible": 0.988
     }
   },
   "fatigue": {
     "speedPenaltyStart": 50,
-    "speedPenaltyAtMax": 0.05
+    "speedPenaltyAtMax": 0.025
   },
   "lane": {
     "racerWidthMeters": 1.2,
-    "blockDistanceMeters": 1.5,
+    "racerLengthMeters": 2.4,
+    "blockDistanceMeters": 2.6,
     "lateralSpeedPerSecond": 0.8,
     "contactSpeedDiffThreshold": 2.0,
     "clearLookAheadMeters": 6.0,
@@ -178,7 +179,20 @@
       "High": 1.08
     },
     "highWaterRoughnessAdd": 0.15,
-    "heavyRainDangerAdd": 1
+    "heavyRainDangerAdd": 1,
+    "_comment": "【16 B-01】天候で水面の荒れ（浮力・安定が効く）・姿勢の崩しやすさ（安定が効く）・区間ごとのゆらぎを変える。調子・疲労の速度への効きは小さくし、勝敗をレース中の出来事と能力で決める（2026-11-13 調整）",
+    "weatherRoughnessAdd": {
+      "Rain": 0.12,
+      "HeavyRain": 0.2
+    },
+    "weatherStumbleMultiplier": {
+      "Wind": 2.0
+    },
+    "weatherJitterMultiplier": {
+      "Wind": 1.4,
+      "Rain": 1.15,
+      "HeavyRain": 1.25
+    }
   },
   "personality": {
     "cautious": {
@@ -258,7 +272,7 @@
     },
     "zoneBoostMultiplier": {
       "Prime": 1.4,
-      "Normal": 0.85,
+      "Normal": 0.75,
       "Poor": 0.6
     },
     "poorZoneStumbleMultiplier": 1.5,
@@ -296,6 +310,7 @@
     },
     "accelMultiplier": 1.5,
     "contactSlowdownMultiplier": 0.5,
+    "blockReactionMultiplier": 0.2,
     "minorSlowdown": 0.2,
     "minorStunSeconds": 0.6,
     "blowSlowdown": 0.5,
@@ -396,6 +411,16 @@
     "fatiguePerFurnaceSecond": 0.8,
     "fatiguePerOverflowSecond": 3.0
   },
+  "lifespan": {
+    "_comment": "【v1.2/Q-7/Q-36】寿命の縮み（02 §6.3, 04 §9.3）。OVER FLOW は RiskZone の合計秒で数える（予熱オーバーは含めない）。枯葉期→紅葉期の順に削り、最盛期以前は削らない",
+    "overflowDaysPerSecond": 1,
+    "overflowMaxDays": 3,
+    "majorInjury": 4,
+    "highFatigue": 1,
+    "highFatigueThreshold": 70,
+    "autumnMinDays": 4,
+    "minRemainingDays": 4
+  },
   "risk": {
     "cautionFatigueMin": 70,
     "extremeFactorCount": 2
@@ -458,6 +483,10 @@
           "Autumn": [
             12,
             18
+          ],
+          "Withered": [
+            8,
+            12
           ]
         }
       },
@@ -478,6 +507,10 @@
           "Autumn": [
             12,
             20
+          ],
+          "Withered": [
+            12,
+            16
           ]
         }
       },
@@ -498,6 +531,10 @@
           "Autumn": [
             12,
             20
+          ],
+          "Withered": [
+            12,
+            20
           ]
         }
       },
@@ -516,6 +553,10 @@
             45
           ],
           "Autumn": [
+            16,
+            24
+          ],
+          "Withered": [
             16,
             24
           ]

@@ -43,10 +43,14 @@ namespace NagaRace.Tests.PlayMode
             var presenter = Object.FindFirstObjectByType<RacePresenter>();
             Assert.IsNotNull(presenter, "Race シーンに RacePresenter がありません");
 
+            // NAGARACE_SCREENSHOT_COURSES=kotogawa,minatooka のように絞れる（見た目の調整を早く回すため）
+            string only = Environment.GetEnvironmentVariable("NAGARACE_SCREENSHOT_COURSES");
             for (int course = 0; course < presenter.CourseIds.Count; course++)
             {
+                if (!string.IsNullOrEmpty(only) && Array.IndexOf(only.Split(','), presenter.CourseIds[course]) < 0) continue;
                 presenter.StartRace(course, 3);
                 presenter.ConfirmPanel();
+                yield return FinishPreheat(presenter);
                 presenter.PlaybackSpeed = 4f;
                 int frames = 0;
                 int outOfView = 0;
@@ -75,6 +79,7 @@ namespace NagaRace.Tests.PlayMode
             var presenter = Object.FindFirstObjectByType<RacePresenter>();
             presenter.StartRace(0, 5);
             presenter.ConfirmPanel();
+            yield return FinishPreheat(presenter);
             presenter.PlaybackSpeed = 4f;
             presenter.CameraController.Mode = RaceCameraMode.WidePack;
             for (int i = 0; i < 30; i++) yield return null;
@@ -97,6 +102,7 @@ namespace NagaRace.Tests.PlayMode
             var presenter = Object.FindFirstObjectByType<RacePresenter>();
             presenter.StartRace(0, 7);
             presenter.ConfirmPanel();
+            yield return FinishPreheat(presenter);
             presenter.PlaybackSpeed = 4f;
             var sim = presenter.Simulator;
             var me = sim.Racers[presenter.PlayerIndex];
@@ -140,6 +146,7 @@ namespace NagaRace.Tests.PlayMode
             var presenter = Object.FindFirstObjectByType<RacePresenter>();
             presenter.StartRace(0, 7);
             presenter.ConfirmPanel();
+            yield return FinishPreheat(presenter);
             presenter.PlaybackSpeed = 4f;
             var sim = presenter.Simulator;
             var me = sim.Racers[presenter.PlayerIndex];
@@ -196,6 +203,7 @@ namespace NagaRace.Tests.PlayMode
             Assert.AreEqual(0, presenter.Simulator.Tick, "確認前にレースが始まっている");
 
             presenter.PressFurnace(); // Space と同じ操作で出走を確定
+            yield return FinishPreheat(presenter);
             for (int i = 0; i < 30; i++) yield return null;
             Assert.Greater(presenter.Simulator.Tick, 0);
             Assert.IsFalse(presenter.Hud.IsRiskPanelVisible);
@@ -207,8 +215,48 @@ namespace NagaRace.Tests.PlayMode
             Assert.IsFalse(presenter.IsWaitingRiskConfirm);
             Assert.IsFalse(presenter.Risk.LostPossible);
             Assert.IsTrue(presenter.Hud.IsRiskPanelVisible);
+            yield return FinishPreheat(presenter);
             for (int i = 0; i < 10; i++) yield return null;
             Assert.Greater(presenter.Simulator.Tick, 0);
+        }
+
+        [UnityTest]
+        public IEnumerator 予熱は炉ボタン1回で止まり_ラインを超えると熱いままスタートする()
+        {
+            var presenter = Object.FindFirstObjectByType<RacePresenter>();
+            int straight = presenter.CourseIds.ToList().IndexOf("test_straight");
+            presenter.SetPlayerCondition(100, 0);
+            presenter.StartRace(straight, 2);
+            Assert.IsTrue(presenter.IsPreheatRising, "手動の炉なのに予熱ゲージが出ない");
+            var me = presenter.Simulator.Racers[presenter.PlayerIndex];
+
+            // ゲージが安全ラインを超えるまで待ってから、炉ボタンで止める
+            int frames = 0;
+            while (presenter.PreheatLevel <= me.PreheatSafeLine + 0.05 && frames++ < MaxFrames) yield return null;
+            Assert.AreEqual(0, presenter.Simulator.Tick, "予熱の間にレースが始まっている");
+            presenter.PressFurnace();
+            Assert.IsFalse(presenter.IsPreheatRising, "1回押しても止まらない");
+            Assert.AreEqual(FurnacePhase.Ready, me.FurnacePhase, "予熱を止める操作で炉が始動している");
+
+            frames = 0;
+            while (presenter.IsPreheating && frames++ < MaxFrames) yield return null;
+            for (int i = 0; i < 5; i++) yield return null;
+            Assert.Greater(presenter.Simulator.Tick, 0);
+            Assert.IsTrue(me.IsHotStart, "ラインを超えたのに熱いままスタートしない");
+        }
+
+        [UnityTest]
+        public IEnumerator 予熱は押さなければ3秒で自動で止まる()
+        {
+            var presenter = Object.FindFirstObjectByType<RacePresenter>();
+            int straight = presenter.CourseIds.ToList().IndexOf("test_straight");
+            presenter.SetPlayerCondition(100, 0);
+            presenter.StartRace(straight, 2);
+            // 1フレーム = 1/30 秒。3秒 + 結果表示 1.1 秒より少し長く待つ
+            for (int i = 0; i < 140; i++) yield return null;
+            Assert.IsFalse(presenter.IsPreheating);
+            Assert.Greater(presenter.Simulator.Tick, 0);
+            Assert.IsFalse(presenter.Simulator.Racers[presenter.PlayerIndex].IsHotStart, "押していないのに熱いまま");
         }
 
         [UnityTest]
@@ -236,6 +284,7 @@ namespace NagaRace.Tests.PlayMode
             var presenter = Object.FindFirstObjectByType<RacePresenter>();
             presenter.StartRace(0, 5);
             presenter.ConfirmPanel();
+            yield return FinishPreheat(presenter);
             presenter.PlaybackSpeed = 2f;
             for (int i = 0; i < 90; i++) yield return null;
 
@@ -274,13 +323,19 @@ namespace NagaRace.Tests.PlayMode
 
             Directory.CreateDirectory(dir);
             var presenter = Object.FindFirstObjectByType<RacePresenter>();
+            // NAGARACE_SCREENSHOT_COURSES=kotogawa,minatooka のように絞れる（見た目の調整を早く回すため）
+            string only = Environment.GetEnvironmentVariable("NAGARACE_SCREENSHOT_COURSES");
             for (int course = 0; course < presenter.CourseIds.Count; course++)
             {
+                if (!string.IsNullOrEmpty(only) && Array.IndexOf(only.Split(','), presenter.CourseIds[course]) < 0) continue;
                 presenter.StartRace(course, 3);
                 yield return null;
                 Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_0_risk.png"));
                 presenter.ConfirmPanel();
                 presenter.PlaybackSpeed = 1f;
+                for (int i = 0; i < 40 && presenter.IsPreheatRising; i++) yield return null;
+                Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_0b_preheat.png"));
+                yield return FinishPreheat(presenter);
                 for (int i = 0; i < 120; i++) yield return null;
                 Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_1_start.png"));
 
@@ -321,6 +376,77 @@ namespace NagaRace.Tests.PlayMode
             }
         }
 
+        /// <summary>
+        /// カメラの演出ショット（コーナー・見せ場・ラストスパート・ゴール）を、それぞれ初めて出たときに撮る（目視確認用）。
+        /// 手動の炉では勝負所で横・前のショットを控えるので、おまかせ炉で走らせる。
+        /// </summary>
+        [UnityTest]
+        [Timeout(900000)]
+        public IEnumerator カメラショットのスクリーンショットを保存する()
+        {
+            string dir = Environment.GetEnvironmentVariable("NAGARACE_SCREENSHOT_DIR");
+            if (string.IsNullOrEmpty(dir) || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                Assert.Ignore("NAGARACE_SCREENSHOT_DIR 未設定、またはグラフィックスなしのためスキップ");
+            }
+
+            Directory.CreateDirectory(dir);
+            var presenter = Object.FindFirstObjectByType<RacePresenter>();
+            string only = Environment.GetEnvironmentVariable("NAGARACE_SCREENSHOT_COURSES");
+            presenter.AutoFurnace = true;
+            for (int course = 0; course < presenter.CourseIds.Count; course++)
+            {
+                string id = presenter.CourseIds[course];
+                if (!string.IsNullOrEmpty(only) && Array.IndexOf(only.Split(','), id) < 0) continue;
+                presenter.StartRace(course, 3);
+                presenter.ConfirmPanel();
+                presenter.PlaybackSpeed = 2f;
+                var shot = presenter.CameraController.Shot;
+                var taken = new System.Collections.Generic.HashSet<RaceShotKind>();
+                int frames = 0;
+                bool goalTaken = false;
+                while (frames++ < 20000 && !(presenter.Simulator.Racers[presenter.PlayerIndex].IsFinished && goalTaken))
+                {
+                    yield return null;
+                    var now = presenter.CameraController.Shot;
+                    if (now != shot && !taken.Contains(now))
+                    {
+                        taken.Add(now);
+                        // 切り替わった直後と、少し流れたところ
+                        for (int i = 0; i < 8; i++) yield return null;
+                        Capture(presenter, Path.Combine(dir, $"{id}_cam_{now}_a.png"));
+                        for (int i = 0; i < 24; i++) yield return null;
+                        Capture(presenter, Path.Combine(dir, $"{id}_cam_{now}_b.png"));
+                        if (now == RaceShotKind.GoalSide || now == RaceShotKind.Finish) goalTaken = true;
+                    }
+
+                    shot = now;
+                }
+
+                TestContext.WriteLine($"{id}: 出たショット = {string.Join(", ", taken)}");
+            }
+
+            presenter.AutoFurnace = false;
+        }
+
+        /// <summary>
+        /// 【Q-15】予熱ゲージを安全ラインの手前で止めて、スタートするまで待つ（おまかせ炉なら何もしない）。
+        /// </summary>
+        private static IEnumerator FinishPreheat(RacePresenter presenter)
+        {
+            double line = presenter.Simulator.Racers[presenter.PlayerIndex].PreheatSafeLine;
+            int frames = 0;
+            while (presenter.IsPreheatRising && frames++ < MaxFrames)
+            {
+                if (presenter.PreheatLevel >= line - 0.03) presenter.StopPreheat(pressed: true);
+                yield return null;
+            }
+
+            frames = 0;
+            while (presenter.IsPreheating && frames++ < MaxFrames) yield return null;
+            Assert.IsFalse(presenter.IsPreheating, "予熱が終わらない");
+        }
+
         private static bool IsInView(Camera camera, Vector3 world)
         {
             var viewport = camera.WorldToViewportPoint(world);
@@ -331,38 +457,18 @@ namespace NagaRace.Tests.PlayMode
         private static void Capture(RacePresenter presenter, string path)
         {
             Capture(presenter, path, 1600, 900);
-            Capture(presenter, path.Replace(".png", "_4x3.png"), 1440, 1080);
-            Capture(presenter, path.Replace(".png", "_21x9.png"), 2100, 900);
+            if (!ScreenshotUtil.WideOnly)
+            {
+                Capture(presenter, path.Replace(".png", "_4x3.png"), 1440, 1080);
+                Capture(presenter, path.Replace(".png", "_21x9.png"), 2100, 900);
+            }
+
             ScreenshotUtil.Rescale();
         }
 
         private static void Capture(RacePresenter presenter, string path, int width, int height)
         {
-            var camera = presenter.RaceCamera;
-            var canvas = presenter.Hud.Canvas;
-            var rt = new RenderTexture(width, height, 24);
-            var previousMode = canvas.renderMode;
-
-            canvas.renderMode = RenderMode.ScreenSpaceCamera;
-            canvas.worldCamera = camera;
-            canvas.planeDistance = 1f;
-            camera.targetTexture = rt;
-            ScreenshotUtil.Rescale();
-            camera.Render();
-
-            var previousActive = RenderTexture.active;
-            RenderTexture.active = rt;
-            var texture = new Texture2D(width, height, TextureFormat.RGB24, false);
-            texture.ReadPixels(new Rect(0, 0, width, height), 0, 0);
-            texture.Apply();
-            File.WriteAllBytes(path, texture.EncodeToPNG());
-
-            RenderTexture.active = previousActive;
-            camera.targetTexture = null;
-            canvas.renderMode = previousMode;
-            Object.Destroy(texture);
-            rt.Release();
-            Object.Destroy(rt);
+            ScreenshotUtil.Render(presenter.RaceCamera, new[] { presenter.Hud.Canvas }, width, height, path);
         }
     }
 }

@@ -1,13 +1,12 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace NagaRace.Presentation.Race
 {
     public enum RaceCameraMode
     {
-        /// <summary>自キャラの後方から追う（既定）。</summary>
+        /// <summary>自キャラを中心にした演出カメラ（既定）。後方追従を基本に、カーブ・見せ場・ラストスパート・ゴールでショットを切り替える。</summary>
         PlayerFollow,
-        /// <summary>集団全体が入るように引く。</summary>
+        /// <summary>集団全体が入るように引く（プレイヤーが選ぶ固定カメラ。演出ショットは出さない）。</summary>
         WidePack,
         /// <summary>自キャラのゴール後。ゴール付近を見下ろす。</summary>
         Finish,
@@ -16,35 +15,53 @@ namespace NagaRace.Presentation.Race
     }
 
     /// <summary>
-    /// レースカメラ（07 §13）。MVP は簡易追従。演出過多で順位が見えなくならないよう、
-    /// どのモードでも自キャラを画面内に収めることを優先する。
+    /// レースカメラ（07 §13）。ショットの選択は <see cref="RaceShotDirector"/>、絵作りは <see cref="RaceShotComposer"/> に任せ、
+    /// ここではショット間のつなぎ（カット / なめらかなブレンド）・追従の遅れ・葉脈炉の寄りと視野角・自キャラを画面に収める保険を受け持つ。
+    /// 演出過多で順位が見えなくならないよう、どのショットでも自キャラを画面内に収めることを優先する。
     /// </summary>
     public sealed class RaceCameraController : MonoBehaviour
     {
         [SerializeField] private Camera _camera;
-        // 低く近いほど、岸の草木が後ろへ流れていく速さを感じやすい（スピード感）
-        [SerializeField] private float _followDistance = 8.8f;
-        [SerializeField] private float _followHeight = 4.6f;
-        [SerializeField] private float _lookAhead = 9f;
-        /// <summary>追従カメラの最低視野角（度）。広いほど速く感じる。</summary>
-        [SerializeField] private float _minFov = 64f;
-        [SerializeField] private float _smoothing = 4f;
-        /// <summary>葉脈炉で加速している間に広げる視野角（度）。スピード感を出す。</summary>
-        [SerializeField] private float _boostFovAdd = 13f;
+        [SerializeField] private RaceShotSettings _shots = new RaceShotSettings();
 
-        private Vector3 _velocity;
+        private RaceShotDirector _director;
         private float _baseFov = -1f;
         private float _boostSmoothed;
         private float _punchRemaining;
         private float _punchDuration;
+        private float _playbackScale = 1f;
+
+        private Vector3 _position;
+        private Vector3 _lookAt;
+        private Vector3 _positionVelocity;
+        private Vector3 _lookVelocity;
+        private float _roll;
+        private float _poseFov;
+        private bool _hasPose;
+        /// <summary>ブレンド元の絵（自キャラからの相対）。自キャラが動いても置いていかれないように相対で持つ。</summary>
+        private CameraPose _blendFrom;
+        private float _blendElapsed;
+        private float _blendDuration;
 
         public RaceCameraMode Mode { get; set; } = RaceCameraMode.PlayerFollow;
         public Camera Camera => _camera;
+        public RaceShotSettings Shots => _shots;
 
-        /// <summary>自キャラの加速の強さ（0: なし、1: 葉脈炉、1.2: OVER FLOW）。視野角に反映する。</summary>
+        /// <summary>今のショット（デバッグ・スクショ確認用）。</summary>
+        public RaceShotKind Shot => Director.Current;
+
+        /// <summary>自キャラの加速の強さ（0: なし、1: 葉脈炉、1.2: OVER FLOW）。後方からのショットの視野角に反映する。</summary>
         public float Boost { get; set; }
 
-        /// <summary>葉脈炉始動時の短いカメラ寄り（03 §7）。</summary>
+        /// <summary>
+        /// 見た目の再生倍率（接戦のゴール前のスローで 1 未満になる）。RacePresenter が再生速度に掛ける。
+        /// シミュレーションは固定 Tick のままなので、結果は変わらない。
+        /// </summary>
+        public float PlaybackScale => _playbackScale;
+
+        private RaceShotDirector Director => _director ?? (_director = new RaceShotDirector(_shots));
+
+        /// <summary>葉脈炉始動時などの短いカメラ寄り（03 §7）。後方からのショットだけに効かせる。</summary>
         public void Punch(float duration)
         {
             _punchDuration = duration;
@@ -56,80 +73,145 @@ namespace NagaRace.Presentation.Race
             _camera = camera;
         }
 
-        /// <summary>即座にカメラを目標位置へ移す（レース開始時など）。</summary>
-        public void Snap(Vector3 playerPosition, Vector3 playerForward)
+        /// <summary>レース開始時: 演出をはじめからにして、カメラをスタートの俯瞰へ即座に置く。</summary>
+        public void Snap(RaceCameraContext context)
         {
-            if (_camera == null) return;
-            ComputeFollow(playerPosition, playerForward, out var position, out var lookAt);
-            _camera.transform.position = position;
-            _camera.transform.LookAt(lookAt);
-            _velocity = Vector3.zero;
+            Director.Reset();
+            _playbackScale = 1f;
+            _boostSmoothed = 0f;
+            _punchRemaining = 0f;
+            _blendDuration = 0f;
+            _hasPose = false;
+            if (_camera == null || context == null) return;
+            UpdateCamera(context, 0f, 0f);
         }
 
-        public void UpdateCamera(Vector3 playerPosition, Vector3 playerForward, IReadOnlyList<Vector3> packPositions, Vector3 goalPosition, float deltaTime)
+        /// <param name="raceDelta">レース時間の経過（倍速再生でも自キャラを見失わないよう、追従はレース時間で行う）。</param>
+        /// <param name="realDelta">実時間の経過（ショットの保持・切替・ロールは実時間。倍速でも切替が慌ただしくならないように）。</param>
+        public void UpdateCamera(RaceCameraContext context, float raceDelta, float realDelta)
         {
-            if (_camera == null) return;
-            _punchRemaining = Mathf.Max(0f, _punchRemaining - deltaTime);
+            if (_camera == null || context == null) return;
+            if (_baseFov < 0f) _baseFov = Mathf.Max(_camera.fieldOfView, _shots.MinFov);
+            _punchRemaining = Mathf.Max(0f, _punchRemaining - raceDelta);
 
-            Vector3 position;
-            Vector3 lookAt;
-            switch (Mode)
+            RaceShotComposer.Analyze(context, _shots);
+            var director = Director;
+            director.Update(context, Mode, realDelta);
+            var player = context.PlayerPosition;
+            bool cut = !_hasPose || director.Cut;
+            if (director.Switched && !director.Cut && _hasPose)
             {
-                case RaceCameraMode.WidePack:
-                    ComputeWide(playerPosition, playerForward, packPositions, out position, out lookAt);
-                    break;
-                case RaceCameraMode.Result:
-                {
-                    var flat = new Vector3(playerForward.x, 0f, playerForward.z).normalized;
-                    var side = Vector3.Cross(Vector3.up, flat);
-                    // キャラの正面やや右から見る。注視点をキャラの右にずらして、キャラが画面の左に来るようにする
-                    position = playerPosition + flat * 5.2f + side * 1.6f + Vector3.up * 1.9f;
-                    lookAt = playerPosition + Vector3.up * 0.9f + side * 2.3f;
-                    break;
-                }
-                case RaceCameraMode.Finish:
-                    position = goalPosition + Vector3.up * 14f - playerForward * 6f + Vector3.Cross(Vector3.up, playerForward) * 10f;
-                    lookAt = Vector3.Lerp(goalPosition, playerPosition, 0.5f);
-                    break;
-                default:
-                    ComputeFollow(playerPosition, playerForward, out position, out lookAt);
-                    break;
+                // 今映っている絵からなめらかに移る
+                _blendFrom = new CameraPose(_position, _lookAt, _poseFov, _roll).Offset(-player);
+                _blendElapsed = 0f;
+                _blendDuration = director.BlendDuration;
+            }
+            else if (cut)
+            {
+                _blendDuration = 0f;
             }
 
-            if (_baseFov < 0f) _baseFov = Mathf.Max(_camera.fieldOfView, _minFov);
-            _boostSmoothed = Mathf.Lerp(_boostSmoothed, Mode == RaceCameraMode.PlayerFollow ? Boost : 0f, 1f - Mathf.Exp(-3f * deltaTime));
-            _camera.fieldOfView = _baseFov + _boostFovAdd * _boostSmoothed;
+            _blendElapsed += realDelta;
+            var kind = director.Current;
+            var pose = RaceShotComposer.Compose(kind, context, _shots, director.Anchor, director.ShotSeconds, _baseFov);
+            float blend = 1f;
+            if (_blendDuration > 0f && _blendElapsed < _blendDuration)
+            {
+                blend = Mathf.SmoothStep(0f, 1f, _blendElapsed / _blendDuration);
+                pose = CameraPose.Lerp(_blendFrom.Offset(player), pose, blend);
+            }
 
-            float smoothTime = 1f / Mathf.Max(0.01f, _smoothing);
-            _camera.transform.position = Vector3.SmoothDamp(_camera.transform.position, position, ref _velocity, smoothTime, Mathf.Infinity, deltaTime);
-            var targetRotation = Quaternion.LookRotation(lookAt - _camera.transform.position, Vector3.up);
-            _camera.transform.rotation = Quaternion.Slerp(_camera.transform.rotation, targetRotation, 1f - Mathf.Exp(-_smoothing * 1.5f * deltaTime));
+            bool rear = RaceShotKinds.IsRear(kind) && Mode == RaceCameraMode.PlayerFollow;
+            if (rear) pose = ApplyPunch(pose, player);
+
+            ApplyPose(pose, kind, context, cut, raceDelta, realDelta);
+
+            _boostSmoothed = Mathf.Lerp(_boostSmoothed, rear ? Boost : 0f, 1f - Mathf.Exp(-3f * raceDelta));
+            _camera.fieldOfView = _poseFov + _shots.BoostFovAdd * _boostSmoothed;
+            KeepPlayerInView(context);
+            UpdatePlaybackScale(realDelta);
         }
 
-        private void ComputeFollow(Vector3 player, Vector3 forward, out Vector3 position, out Vector3 lookAt)
+        private CameraPose ApplyPunch(CameraPose pose, Vector3 player)
         {
-            var flatForward = new Vector3(forward.x, 0f, forward.z).normalized;
+            if (_punchDuration <= 0f) return pose;
             // 寄りは最大 30%。キャラを見失わないよう距離を詰めるだけにする
-            float punch = _punchDuration > 0 ? Mathf.Sin(Mathf.Clamp01(_punchRemaining / _punchDuration) * Mathf.PI) * 0.3f : 0f;
-            position = player - flatForward * _followDistance * (1f - punch) + Vector3.up * _followHeight * (1f - punch * 0.5f);
-            lookAt = player + flatForward * _lookAhead;
+            float punch = Mathf.Sin(Mathf.Clamp01(_punchRemaining / _punchDuration) * Mathf.PI) * 0.3f;
+            var offset = pose.Position - player;
+            var closer = new Vector3(offset.x * (1f - punch), offset.y * (1f - punch * 0.5f), offset.z * (1f - punch));
+            return new CameraPose(player + closer, pose.LookAt, pose.Fov, pose.Roll);
         }
 
-        private void ComputeWide(Vector3 player, Vector3 forward, IReadOnlyList<Vector3> pack, out Vector3 position, out Vector3 lookAt)
+        private void ApplyPose(CameraPose pose, RaceShotKind kind, RaceCameraContext context, bool cut, float raceDelta, float realDelta)
         {
-            // 隊列が長く伸びても自キャラを見失わないよう、自キャラの周りの集団だけを入れる（H-01）
-            var bounds = new Bounds(player, Vector3.one);
-            foreach (var p in pack)
+            if (cut)
             {
-                if ((p - player).sqrMagnitude <= 60f * 60f) bounds.Encapsulate(p);
+                _position = pose.Position;
+                _lookAt = pose.LookAt;
+                _positionVelocity = Vector3.zero;
+                _lookVelocity = Vector3.zero;
+                _roll = pose.Roll;
+            }
+            else
+            {
+                float smoothTime = RaceShotComposer.SmoothTime(kind, context, _shots);
+                if (smoothTime > 0f && raceDelta > 0f)
+                {
+                    _position = Vector3.SmoothDamp(_position, pose.Position, ref _positionVelocity, smoothTime, Mathf.Infinity, raceDelta);
+                    _lookAt = Vector3.SmoothDamp(_lookAt, pose.LookAt, ref _lookVelocity, smoothTime * 0.6f, Mathf.Infinity, raceDelta);
+                }
+                else if (smoothTime <= 0f)
+                {
+                    _position = pose.Position;
+                    _lookAt = pose.LookAt;
+                    _positionVelocity = Vector3.zero;
+                    _lookVelocity = Vector3.zero;
+                }
+
+                _roll = Mathf.Lerp(_roll, pose.Roll, 1f - Mathf.Exp(-3f * realDelta));
             }
 
-            var flatForward = new Vector3(forward.x, 0f, forward.z).normalized;
-            float spread = Mathf.Max(bounds.size.x, bounds.size.z);
-            float distance = Mathf.Clamp(spread * 0.6f + 14f, 20f, 60f);
-            // 注視点は自キャラ寄りにする（カメラの追従が遅れても自キャラが画面から外れないように）
-            lookAt = Vector3.Lerp(bounds.center, player, 0.45f);
-            position = lookAt - flatForward * distance * 0.85f + Vector3.up * distance * 0.55f;
+            _poseFov = pose.Fov;
+            _hasPose = true;
+
+            // 近すぎると画面が葉っぱで埋まるので離す
+            var focus = context.PlayerPosition + Vector3.up * 0.6f;
+            var away = _position - focus;
+            float min = _shots.MinCameraDistance;
+            if (away.sqrMagnitude < min * min)
+            {
+                var direction = away.sqrMagnitude > 1e-4f ? away.normalized : (-context.Forward + Vector3.up * 0.5f).normalized;
+                _position = focus + direction * min;
+            }
+
+            var look = _lookAt - _position;
+            if (look.sqrMagnitude < 1e-4f) look = context.Forward;
+            _camera.transform.position = _position;
+            _camera.transform.rotation = Quaternion.LookRotation(look, Vector3.up) * Quaternion.Euler(0f, 0f, _roll);
+        }
+
+        /// <summary>保険: どのショット・つなぎの途中でも、自キャラが画面の端から外れそうなら自キャラへ向け直す（H-01）。</summary>
+        private void KeepPlayerInView(RaceCameraContext context)
+        {
+            var focus = context.PlayerPosition + Vector3.up * 0.6f;
+            var viewport = _camera.WorldToViewportPoint(focus);
+            float m = _shots.ViewMargin;
+            if (viewport.z > 0.5f && viewport.x >= m && viewport.x <= 1f - m && viewport.y >= m && viewport.y <= 1f - m) return;
+
+            var look = focus - _camera.transform.position;
+            if (look.sqrMagnitude < 1e-4f) return;
+            _camera.transform.rotation = Quaternion.LookRotation(look, Vector3.up) * Quaternion.Euler(0f, 0f, _roll);
+            // 次のフレームから注視点を自キャラ寄りにして、向け直しが続かないようにする
+            _lookAt = Vector3.Lerp(_lookAt, focus, 0.5f);
+            _lookVelocity = Vector3.zero;
+        }
+
+        private void UpdatePlaybackScale(float realDelta)
+        {
+            float target = Mode == RaceCameraMode.PlayerFollow && Director.WantsSlowMotion ? _shots.SlowScale : 1f;
+            // 0.25 秒ほどで落とし、0.35 秒ほどで戻す（急に止まった・急に飛んだように見せない）
+            float rate = target < _playbackScale ? 2.4f : 1.8f;
+            _playbackScale = realDelta > 0f ? Mathf.MoveTowards(_playbackScale, target, rate * realDelta) : target;
         }
     }
 }

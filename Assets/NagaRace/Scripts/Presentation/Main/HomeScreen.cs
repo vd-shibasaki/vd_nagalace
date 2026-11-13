@@ -130,15 +130,14 @@ namespace NagaRace.Presentation.Main
         private Text _character;
         private Text _characterDetail;
         private Text _date;
-        private Image _statusCard;
-        private Image _statusIcon;
+        private Image _weatherIcon;
+        private Text _raceDays;
+        private Text _coins;
         private RawImage _statusFace;
         private RectTransform _week;
         private Text _actionTitle;
         private Text _actionDescription;
         private Button _actionButton;
-        private Image _actionCard;
-        private Text _summary;
         private GuidedAction _action;
 
         public HomeScreen(MainUi ui) : base(ui)
@@ -153,60 +152,87 @@ namespace NagaRace.Presentation.Main
         /// <summary>現在の「今日やること」（テスト用）。</summary>
         public GuidedAction CurrentAction => _action;
 
+        /// <summary>
+        /// 主役は池のほとりの葉っぱ（HomeStage が画面の中央やや左に大きく映す）。
+        /// UI は四隅に寄せ、小さなピル・アイコン＋短い文字にする（参考: race_ui_design.png のレース前画面、控えめな HUD）。
+        /// 能力の詳しい数値・戦績は「詳しく見る」（葉っぱの詳細）へ。
+        /// </summary>
         protected override void OnBuild(RectTransform root)
         {
-            // 左: 葉っぱの切り替えタブと状態
-            var left = UiKit.VStack("Left", root, 14);
-            left.anchorMin = new Vector2(0, 0);
-            left.anchorMax = new Vector2(0, 1);
-            left.pivot = new Vector2(0, 1);
-            left.sizeDelta = new Vector2(760, 0);
-            var dateCard = UiKit.CardBox("Date", left, UiKit.Card, 14);
-            _date = UiKit.Label(dateCard, string.Empty, 28);
-            UiKit.Label(left, "<b>育てる葉っぱ</b>（タップで切り替え）", 24, UiKit.TextColor);
-            _leafTabs = UiKit.HStack("LeafTabs", left, 10, 76);
-            var status = UiKit.CardBox("Status", left);
-            _statusCard = status.GetComponent<Image>();
-            var statusHead = UiKit.HStack("Head", status, 18, 120);
-            _statusIcon = UiKit.LeafIcon(statusHead, null, 104);
-            // 調子・疲れ・傷みは数値で出さず、顔の表情で見せる（Q-10, Q-22）
-            _statusFace = UiKit.FacePortrait(statusHead, 78);
-            _character = UiKit.Label(statusHead, string.Empty, 29, UiKit.TextColor, TextAnchor.MiddleLeft);
-            _characterDetail = UiKit.Label(status, string.Empty, 28);
-            var summaryCard = UiKit.CardBox("Summary", left, UiKit.Card, 14);
-            _summary = UiKit.Label(summaryCard, string.Empty, 24, UiKit.SubText);
+            // 左上: 日付と天気・レースまで・コイシのピル
+            var top = UiKit.HStack("TopPills", root, 10, 52);
+            top.anchorMin = top.anchorMax = new Vector2(0, 1);
+            top.pivot = new Vector2(0, 1);
+            top.anchoredPosition = Vector2.zero;
+            top.sizeDelta = new Vector2(1100, 52);
+            _date = UiKit.Pill(top, string.Empty, UiSprites.Weather(0), out _weatherIcon, 24, 52);
+            _raceDays = UiKit.Pill(top, string.Empty, null, out _, 24, 52);
+            _coins = UiKit.Pill(top, string.Empty, UiSprites.Koishi, out _, 24, 52);
 
-            // 右: 今週の流れ・今日やること・その他
-            var right = UiKit.VStack("Right", root, 16);
+            // その下: 育てる葉っぱの切り替え（小さな丸いタブ）
+            _leafTabs = UiKit.HStack("LeafTabs", root, 10, 60);
+            _leafTabs.anchorMin = _leafTabs.anchorMax = new Vector2(0, 1);
+            _leafTabs.pivot = new Vector2(0, 1);
+            _leafTabs.anchoredPosition = new Vector2(0, -66);
+            _leafTabs.sizeDelta = new Vector2(760, 60);
+
+            // 左下: 名札（ガラス）。名前・種族と時期・様子と疲れ、能力のランクは1行で小さく
+            var plate = UiKit.GlassPanel("NamePlate", root);
+            plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = new Vector2(0, 0);
+            plate.rectTransform.pivot = new Vector2(0, 0);
+            plate.rectTransform.anchoredPosition = Vector2.zero;
+            plate.rectTransform.sizeDelta = new Vector2(700, 206);
+            var faceHolder = UiKit.Rect("FaceHolder", plate.transform);
+            faceHolder.anchorMin = faceHolder.anchorMax = new Vector2(0, 1);
+            faceHolder.pivot = new Vector2(0, 1);
+            faceHolder.anchoredPosition = new Vector2(16, -14);
+            faceHolder.sizeDelta = new Vector2(88, 88);
+            // 調子・疲れ・傷みは数値で出さず、顔の表情で見せる（Q-10, Q-22）
+            _statusFace = UiKit.FacePortrait(faceHolder, 84);
+            var portrait = (RectTransform)_statusFace.transform.parent.parent;
+            portrait.anchorMin = Vector2.zero;
+            portrait.anchorMax = Vector2.one;
+            portrait.offsetMin = Vector2.zero;
+            portrait.offsetMax = Vector2.zero;
+            _character = UiKit.Text("Name", plate.transform, string.Empty, 25, TextAnchor.UpperLeft, Color.white);
+            Place(_character.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(120, -108), new Vector2(-170, -10));
+            _characterDetail = UiKit.Text("Detail", plate.transform, string.Empty, 24, TextAnchor.LowerLeft, new Color(0.92f, 0.96f, 1f));
+            Place(_characterDetail.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(20, 12), new Vector2(-16, 92));
+            var detail = UiKit.Button(plate.transform, "詳しく見る", () => Ui.Show<CharacterDetailScreen>(), UiKit.Muted, 150, 56, 22);
+            var detailRect = (RectTransform)detail.transform;
+            detailRect.anchorMin = detailRect.anchorMax = new Vector2(1, 1);
+            detailRect.pivot = new Vector2(1, 1);
+            detailRect.anchoredPosition = new Vector2(-14, -16);
+            detailRect.sizeDelta = new Vector2(150, 56);
+
+            // 右: 今週の流れ（小さな札）・今日やること・その他（狭い列にまとめる）
+            var right = UiKit.VStack("Right", root, 12);
             right.anchorMin = new Vector2(1, 0);
             right.anchorMax = new Vector2(1, 1);
             right.pivot = new Vector2(1, 1);
-            right.sizeDelta = new Vector2(820, 0);
+            right.sizeDelta = new Vector2(560, 0);
 
-            UiKit.Label(right, "<b>今週の流れ</b>", 24, UiKit.TextColor);
-            _week = UiKit.HStack("Week", right, 8, 84);
+            _week = UiKit.HStack("Week", right, 6, 56);
             _week.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
 
-            _actionCard = UiKit.Panel("TodayAction", right, UiKit.Card);
-            UiKit.AddShadow(_actionCard.gameObject, 6f, 0.16f);
-            var actionLayout = _actionCard.gameObject.AddComponent<VerticalLayoutGroup>();
-            actionLayout.padding = new RectOffset(26, 26, 22, 22);
-            actionLayout.spacing = 12;
-            actionLayout.childControlWidth = true;
-            actionLayout.childControlHeight = true;
-            actionLayout.childForceExpandHeight = false;
-            _actionCard.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            UiKit.Label(_actionCard.transform, "<b>★ 今日やること</b>", 28, new Color32(0xE0, 0x76, 0x1A, 0xFF));
-            _actionTitle = UiKit.Label(_actionCard.transform, string.Empty, 40);
-            _actionDescription = UiKit.Label(_actionCard.transform, string.Empty, 26, UiKit.SubText);
-            _actionButton = UiKit.Button(_actionCard.transform, "育成する", () => _action?.Run(), UiKit.Accent, 760, 104, 42);
+            var actionCard = UiKit.CardBox("TodayAction", right, UiKit.Card, 20, 8);
+            UiKit.Label(actionCard, "<b>★ 今日やること</b>", 24, new Color32(0xE0, 0x76, 0x1A, 0xFF));
+            _actionTitle = UiKit.Label(actionCard, string.Empty, 32);
+            _actionDescription = UiKit.Label(actionCard, string.Empty, 22, UiKit.SubText);
+            _actionButton = UiKit.Button(actionCard, "育成する", () => _action?.Run(), UiKit.Accent, 500, 92, 38);
 
-            UiKit.Label(right, "<b>ほかにできること</b>", 24, UiKit.TextColor);
-            var row1 = UiKit.HStack("Row1", right, 12, 76);
+            var row1 = UiKit.HStack("Row1", right, 10, 60);
             row1.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
-            UiKit.Button(row1, "休養", Rest, UiKit.Muted, 190, 76, 30);
-            UiKit.Button(row1, "詳しく見る", () => Ui.Show<CharacterDetailScreen>(), UiKit.Muted, 190, 76, 28);
-            UiKit.Button(row1, "設定", () => Ui.Show<SettingsScreen>(), UiKit.Muted, 160, 76, 28);
+            UiKit.Button(row1, "休養", Rest, UiKit.Muted, 160, 60, 26);
+            UiKit.Button(row1, "設定", () => Ui.Show<SettingsScreen>(), UiKit.Muted, 160, 60, 26);
+        }
+
+        private static void Place(RectTransform rect, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.offsetMin = offsetMin;
+            rect.offsetMax = offsetMax;
         }
 
         public override void OnShow()
@@ -215,33 +241,31 @@ namespace NagaRace.Presentation.Main
             BuildWeek();
             var c = Ui.SelectedCharacter;
             var b = Services.Balance;
-            _date.text = MainUi.DateLine(Services);
+            var session = Services.Session;
+            var weather = session.TodayConditions(b);
+            _date.text = $"{session.Date(b).Label}　{WeatherForecast.WeatherLabel(weather.Weather)}・水量{WeatherForecast.WaterLabel(weather.WaterLevel)}";
+            if (_weatherIcon != null) _weatherIcon.sprite = UiSprites.Weather((int)weather.Weather);
+            int nextRace = Services.RaceDay.NextRaceDay(session) - session.Day;
+            _raceDays.text = nextRace == 0 ? "<color=#ffd36a>今日はレースの日</color>" : $"レースまで <color=#ffe08a>{nextRace}日</color>";
+            _coins.text = $"{session.Coins:N0} コイシ";
             if (c == null)
             {
                 _character.text = "<b>現役の葉っぱがいません</b>";
                 _characterDetail.text = string.Empty;
-                _statusCard.color = UiKit.Card;
-                _statusIcon.color = UiKit.Line;
             }
             else
             {
-                var phase = c.PhaseOn(Services.Session.Day);
-                int left = c.Growth.DaysLeftInPhase(c.AgeDays(Services.Session.Day));
-                // キャラごとに UI の色を変える（愛着のため）
-                _statusCard.color = UiKit.SpeciesTint(c.SpeciesId, 0.16f);
-                UiKit.ApplyCharacterIcon(_statusIcon, c.SpeciesId, c.Id);
+                var phase = c.PhaseOn(session.Day);
+                // 紅葉期・枯葉期の残り日数は寿命の残りそのものなので出さない（Q-22。寿命は語り手で伝える）
+                int left = phase < GrowthPhase.Autumn ? c.DaysLeftInPhase(session.Day) : -1;
                 UiKit.SetFace(_statusFace, c.SpeciesId, c.Id, (int)MoodFace(c));
                 _character.text =
-                    $"<size=54><b>{c.Name}</b></size>\n{SpeciesName(c.SpeciesId)} / {c.Generation}世代　{GrowthProfile.Label(phase)}期{(left > 0 ? $"（あと{left}日）" : string.Empty)}";
+                    $"<size=44><b>{c.Name}</b></size>\n{SpeciesName(c.SpeciesId)} / {c.Generation}世代　{GrowthProfile.Label(phase)}期{(left > 0 ? $"（あと{left}日）" : string.Empty)}";
                 _characterDetail.text =
-                    $"様子 <b>{EntryScreen.WoundLabel(c.Durability, c.MaxDurability)}</b>　疲れ <b>{ResultScreen.FatigueLabel(c.Fatigue)}</b>\n" +
-                    $"流速 <b>{UiKit.Rank(c.Stats.FlowSpeed, b)}</b>  加速 <b>{UiKit.Rank(c.Stats.Acceleration, b)}</b>  浮力 <b>{UiKit.Rank(c.Stats.Buoyancy, b)}</b>\n" +
-                    $"安定 <b>{UiKit.Rank(c.Stats.Stability, b)}</b>  頑丈 <b>{UiKit.Rank(c.Stats.Toughness, b)}</b>  判断 <b>{UiKit.Rank(c.Stats.Judgement, b)}</b>";
+                    $"様子 <color=#ffe08a>{EntryScreen.WoundLabel(c.Durability, c.MaxDurability)}</color>　疲れ <color=#ffe08a>{ResultScreen.FatigueLabel(c.Fatigue)}</color>　{c.Record.Starts}戦{c.Record.Wins}勝\n" +
+                    $"<size=22>流速 <color=#ffe08a>{UiKit.Rank(c.Stats.FlowSpeed, b)}</color> 加速 <color=#ffe08a>{UiKit.Rank(c.Stats.Acceleration, b)}</color> 浮力 <color=#ffe08a>{UiKit.Rank(c.Stats.Buoyancy, b)}</color> " +
+                    $"安定 <color=#ffe08a>{UiKit.Rank(c.Stats.Stability, b)}</color> 頑丈 <color=#ffe08a>{UiKit.Rank(c.Stats.Toughness, b)}</color> 判断 <color=#ffe08a>{UiKit.Rank(c.Stats.Judgement, b)}</color></size>";
             }
-
-            var roster = Services.Session.Roster;
-            _summary.text = $"戦績 {(c != null ? $"{c.Record.Starts}戦{c.Record.Wins}勝　獲得賞金 {c.EarnedPrize:N0}コイシ" : "-")}　所持 <b>{Services.Session.Coins:N0}</b>コイシ\n" +
-                $"現役 {roster.Active.Count}枚 / アルバム {roster.Album.Count}枚 / 親木 {Services.Session.ParentTrees.Count}本";
 
             _action = Guide.Next(Ui);
             _actionTitle.text = $"<b>{_action.Title}</b>";
@@ -270,6 +294,13 @@ namespace NagaRace.Presentation.Main
             var result = Services.Training.Execute(Services.Session, c.Id, "rest");
             Services.SaveNow();
             Services.Log("training_choice", ("training", "rest"), ("character", c.Id), ("fatigueBefore", result.FatigueBefore));
+            if (result.Fallen)
+            {
+                // 【v1.2】寿命で散る（02 §6.3）
+                Ui.Notify($"<b>{c.Name}</b> は、いのちを走りきって静かに散った。\n\n{c.Record.Starts}戦{c.Record.Wins}勝。おつかれさま。", () => Ui.ShowRoot<HomeScreen>());
+                return;
+            }
+
             Ui.Toast($"{c.Name} はゆっくり休んだ　疲れ {ResultScreen.FatigueLabel(result.FatigueBefore)}→{ResultScreen.FatigueLabel(result.FatigueAfter)}");
             Ui.RefreshHeader();
             OnShow();
@@ -288,16 +319,17 @@ namespace NagaRace.Presentation.Main
                     Services.Settings.SelectedCharacterId = target.Id;
                     Services.SaveNow();
                     OnShow();
-                }, isSelected ? UiKit.SpeciesColor(c.SpeciesId) : UiKit.Muted, 230, 72, 28);
-                var icon = UiKit.LeafIcon(tab.transform, c.SpeciesId, 46, c.Id);
+                }, isSelected ? UiKit.SpeciesColor(c.SpeciesId) : UiKit.Muted, 200, 60, 24);
+                var icon = UiKit.LeafIcon(tab.transform, c.SpeciesId, 44, c.Id);
                 icon.GetComponent<LayoutElement>().ignoreLayout = true;
                 icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = new Vector2(0, 0.5f);
-                icon.rectTransform.anchoredPosition = new Vector2(34, 0);
+                icon.rectTransform.anchoredPosition = new Vector2(30, 0);
                 if (isSelected) icon.color = Color.white;
-                tab.GetComponentInChildren<Text>().rectTransform.offsetMin = new Vector2(56, 4);
+                tab.GetComponentInChildren<Text>().rectTransform.offsetMin = new Vector2(50, 4);
             }
         }
 
+        /// <summary>今週の流れ（小さな札。今日は緑、レースの日はオレンジの文字）。</summary>
         private void BuildWeek()
         {
             UiKit.Clear(_week);
@@ -308,14 +340,11 @@ namespace NagaRace.Presentation.Main
             {
                 bool today = d == date.DayOfWeek;
                 bool race = d == raceDay;
-                Color color = today ? UiKit.Accent : (d < date.DayOfWeek ? new Color(0.88f, 0.9f, 0.89f, 0.95f) : UiKit.Card);
-                var cell = UiKit.Panel($"Day{d}", _week, color);
-                UiKit.AddShadow(cell.gameObject, 3f, 0.1f);
-                cell.gameObject.AddComponent<LayoutElement>().preferredWidth = 180;
-                string label = $"{d}日目{(race ? "\n<color=#e0761a><b>レース</b></color>" : "\n育成・休養")}";
-                if (today) label = $"<b>今日</b>\n{(race ? "<b>レース！</b>" : "育成・休養")}";
-                var text = UiKit.Text("Label", cell.transform, label, 24, TextAnchor.MiddleCenter, today ? Color.white : UiKit.TextColor);
-                UiKit.Stretch(text.rectTransform, 4, 4, 4, 4);
+                var cell = today ? UiKit.Panel($"Day{d}", _week, UiKit.Accent) : UiKit.GlassPanel($"Day{d}", _week);
+                cell.gameObject.AddComponent<LayoutElement>().preferredWidth = 120;
+                string label = today ? (race ? "<b>今日 レース！</b>" : "<b>今日 育成</b>") : (race ? $"{d}日目 <color=#ffb347>レース</color>" : $"{d}日目");
+                var text = UiKit.Text("Label", cell.transform, label, 21, TextAnchor.MiddleCenter, Color.white);
+                UiKit.Stretch(text.rectTransform, 4, 2, 4, 2);
             }
         }
 

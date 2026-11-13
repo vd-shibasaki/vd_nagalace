@@ -49,7 +49,7 @@ namespace NagaRace.Presentation.Main
             UiKit.Label(_list, $"<b>思い出アルバム</b>（{session.Roster.Album.Count}枚）", 34);
             foreach (var entry in session.Roster.Album.Reverse())
             {
-                string status = entry.Status == CharacterStatus.Lost ? "<color=#3f72c4>ロスト</color>" : "引退";
+                string status = entry.Status == CharacterStatus.Lost ? "<color=#3f72c4>ロスト</color>" : entry.Status == CharacterStatus.Fallen ? "<color=#b5651d>散った</color>" : "引退";
                 var card = UiKit.CardBox($"Album {entry.Id}", _list, new Color(0.94f, 0.95f, 0.97f, 0.97f));
                 UiKit.Label(card, $"<b>{entry.Name}</b>　{status}　{entry.Record.Starts}戦{entry.Record.Wins}勝（{entry.BornDay}日目〜{entry.EndedDay}日目）\n<color=#8a9891>{entry.Comment}</color>", 24);
             }

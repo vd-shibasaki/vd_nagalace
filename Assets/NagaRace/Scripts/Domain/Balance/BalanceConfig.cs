@@ -33,6 +33,8 @@ namespace NagaRace.Domain.Balance
         public GradeBalance Grades { get; set; } = new GradeBalance();
         public WeatherBalance Weather { get; set; } = new WeatherBalance();
         public GrowthBalance Growth { get; set; } = new GrowthBalance();
+        /// <summary>【v1.2/Q-36】寿命の縮み（02 §6.3, 04 §9.3）。</summary>
+        public LifespanBalance Lifespan { get; set; } = new LifespanBalance();
         public GraftingBalance Grafting { get; set; } = new GraftingBalance();
         public ObstructionBalance Obstruction { get; set; } = new ObstructionBalance();
     }
@@ -109,6 +111,8 @@ namespace NagaRace.Domain.Balance
     public sealed class LaneBalance
     {
         public double RacerWidthMeters { get; set; }
+        /// <summary>出走者の体の長さ（m）。前後にこれより近づくと重なりとして押し離す。</summary>
+        public double RacerLengthMeters { get; set; }
         public double BlockDistanceMeters { get; set; }
         public double LateralSpeedPerSecond { get; set; }
         public double[] LateralSpeedMulByAgility { get; set; }
@@ -184,6 +188,14 @@ namespace NagaRace.Domain.Balance
         public Dictionary<string, double> WaterLevelFlowModifier { get; set; } = new Dictionary<string, double>();
         public double HighWaterRoughnessAdd { get; set; }
         public int HeavyRainDangerAdd { get; set; }
+        /// <summary>
+        /// 【16 B-01】天候ごとの水面の荒れの上乗せ（雨で荒れる → 浮力・安定が効く）。キーは Weather 名。
+        /// </summary>
+        public Dictionary<string, double> WeatherRoughnessAdd { get; set; } = new Dictionary<string, double>();
+        /// <summary>【16 B-01】天候ごとの、姿勢を崩す確率の倍率（風であおられる → 安定が効く）。</summary>
+        public Dictionary<string, double> WeatherStumbleMultiplier { get; set; } = new Dictionary<string, double>();
+        /// <summary>【16 B-01】天候ごとの、区間ごとの速さのゆらぎの倍率（風・雨で読みにくい流れになる）。</summary>
+        public Dictionary<string, double> WeatherJitterMultiplier { get; set; } = new Dictionary<string, double>();
     }
 
     public sealed class PersonalityBalance
@@ -234,6 +246,8 @@ namespace NagaRace.Domain.Balance
         public FailureSeverityWeights FailureSeverityWeights { get; set; } = new FailureSeverityWeights();
         public double AccelMultiplier { get; set; }
         public double ContactSlowdownMultiplier { get; set; }
+        /// <summary>炉の稼働中、前に詰まったときに横へ抜けるまでの反応時間の倍率（加速した葉っぱが集団の後ろで止まらないように）。</summary>
+        public double BlockReactionMultiplier { get; set; } = 1.0;
         public double MinorSlowdown { get; set; }
         public double MinorStunSeconds { get; set; }
         public double BlowSlowdown { get; set; }
@@ -300,6 +314,27 @@ namespace NagaRace.Domain.Balance
         public double RaceFatigue { get; set; }
         public double FatiguePerFurnaceSecond { get; set; }
         public double FatiguePerOverflowSecond { get; set; }
+    }
+
+    /// <summary>
+    /// 【v1.2/Q-7/Q-36】寿命の縮み（02 §6.3, 04 §9.3, 12 lifespanLoss）。既定値は仕様の暫定値。
+    /// </summary>
+    public sealed class LifespanBalance
+    {
+        /// <summary>RiskZone（OVER FLOW）合計1秒あたりの縮み日数（端数切り上げ）。</summary>
+        public double OverflowDaysPerSecond { get; set; } = 1;
+        /// <summary>OVER FLOW による1レースの縮みの上限（日）。</summary>
+        public int OverflowMaxDays { get; set; } = 3;
+        /// <summary>大怪我（最大耐久が下がる故障）1回の縮み（日）。</summary>
+        public int MajorInjury { get; set; } = 4;
+        /// <summary>高疲労での調教・出走1回の縮み（日）。</summary>
+        public int HighFatigue { get; set; } = 1;
+        /// <summary>高疲労とみなす疲労（以上）。</summary>
+        public int HighFatigueThreshold { get; set; } = 70;
+        /// <summary>紅葉期に必ず残す日数（引退か続けるかを選ぶ時間）。</summary>
+        public int AutumnMinDays { get; set; } = 4;
+        /// <summary>縮んだ時点から必ず残す寿命（日）。</summary>
+        public int MinRemainingDays { get; set; } = 4;
     }
 
     /// <summary>出走前の危険度表示（04 §9.2）。</summary>
