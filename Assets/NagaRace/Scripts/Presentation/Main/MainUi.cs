@@ -113,7 +113,9 @@ namespace NagaRace.Presentation.Main
         public void Initialize(params UiScreen[] screens)
         {
             var (_, safe) = UiKit.CreateCanvas("MainCanvas", 0, transform);
-            _background = UiKit.Panel("Background", safe, UiKit.Background, rounded: false);
+            _background = UiKit.Panel("Background", safe, Color.white, rounded: false);
+            // 上は空色がかった白、下は若葉色（のっぺりした一色にしない）
+            _background.gameObject.AddComponent<UiGradient>().Set(new Color(0.93f, 0.97f, 0.97f, 0.97f), new Color(0.86f, 0.94f, 0.85f, 0.98f));
             UiKit.Stretch(_background.rectTransform, -200, -200, -200, -200);
 
             foreach (var screen in screens)
@@ -200,7 +202,8 @@ namespace NagaRace.Presentation.Main
                 return;
             }
 
-            _headerInfo.text = DateLine(services);
+            // 緑の帯の上では、文中の色（オレンジ・茶）が沈むので明るい金色に置き換える
+            _headerInfo.text = System.Text.RegularExpressions.Regex.Replace(DateLine(services), "<color=[^>]+>", "<color=#ffe08a>");
         }
 
         /// <summary>日付・天気・レースまでの日数（ヘッダーとホームで共通）。</summary>
@@ -370,9 +373,14 @@ namespace NagaRace.Presentation.Main
             {
                 var (button, icon, text) = _navButtons[i];
                 bool active = i == _activeNav;
-                UiKit.SetButtonColor(button, active ? UiKit.Accent : UiKit.Muted);
-                text.color = active ? Color.white : UiKit.AccentDark;
-                icon.color = active ? Color.white : UiKit.Accent;
+                // 今いる画面はクリーム色の札、ほかは帯に溶け込む白い文字
+                UiKit.SetButtonColor(button, UiKit.Muted);
+                var image = button.GetComponent<Image>();
+                image.color = active ? new Color(1f, 0.97f, 0.86f, 1f) : new Color(1f, 1f, 1f, 0.1f);
+                var outline = button.GetComponent<Outline>();
+                if (outline != null) outline.enabled = false;
+                text.color = active ? UiKit.AccentDark : Color.white;
+                icon.color = active ? UiKit.Warning : new Color(1f, 1f, 1f, 0.92f);
                 icon.rectTransform.localScale = Vector3.one;
                 icon.rectTransform.localRotation = Quaternion.identity;
             }
@@ -403,17 +411,19 @@ namespace NagaRace.Presentation.Main
 
         private void BuildHeader(RectTransform safe)
         {
-            var bar = UiKit.Panel("Header", safe, new Color(1f, 1f, 1f, 0.97f), rounded: false);
+            // 深い緑のグラデーションの帯に、白い見出し（ゲームらしい帯。art_reference の画面サンプル）
+            var bar = UiKit.Panel("Header", safe, Color.white, rounded: false);
+            bar.gameObject.AddComponent<UiGradient>().Set(new Color(0.22f, 0.6f, 0.34f, 0.97f), new Color(0.12f, 0.42f, 0.24f, 0.97f));
             var rect = bar.rectTransform;
             rect.anchorMin = new Vector2(0, 1);
             rect.anchorMax = new Vector2(1, 1);
             rect.pivot = new Vector2(0.5f, 1);
             rect.sizeDelta = new Vector2(0, 92);
-            UiKit.AddShadow(bar.gameObject, 3f, 0.12f);
+            UiKit.AddShadow(bar.gameObject, 4f, 0.25f);
             _header = bar.gameObject;
 
-            // 緑の下線
-            var line = UiKit.Panel("Line", rect, UiKit.Accent, rounded: false).rectTransform;
+            // 金色の下線
+            var line = UiKit.Panel("Line", rect, new Color(1f, 0.8f, 0.3f), rounded: false).rectTransform;
             line.anchorMin = new Vector2(0, 0);
             line.anchorMax = new Vector2(1, 0);
             line.pivot = new Vector2(0.5f, 0);
@@ -426,13 +436,14 @@ namespace NagaRace.Presentation.Main
             backRect.anchoredPosition = new Vector2(28, 2);
             backRect.sizeDelta = new Vector2(170, 60);
 
-            _headerTitle = UiKit.Text("Title", rect, string.Empty, 40, TextAnchor.MiddleLeft, UiKit.AccentDark);
+            _headerTitle = UiKit.Text("Title", rect, string.Empty, 42, TextAnchor.MiddleLeft, Color.white);
+            UiKit.AddShadow(_headerTitle.gameObject, 3f, 0.35f);
             _headerTitle.rectTransform.anchorMin = new Vector2(0, 0);
             _headerTitle.rectTransform.anchorMax = new Vector2(0.45f, 1);
             _headerTitle.rectTransform.offsetMin = new Vector2(230, 0);
             _headerTitle.rectTransform.offsetMax = Vector2.zero;
 
-            _headerInfo = UiKit.Text("Info", rect, string.Empty, 26, TextAnchor.MiddleRight, UiKit.SubText);
+            _headerInfo = UiKit.Text("Info", rect, string.Empty, 26, TextAnchor.MiddleRight, new Color(0.93f, 0.98f, 0.92f));
             _headerInfo.rectTransform.anchorMin = new Vector2(0.45f, 0);
             _headerInfo.rectTransform.anchorMax = new Vector2(1, 1);
             _headerInfo.rectTransform.offsetMin = Vector2.zero;
@@ -442,7 +453,8 @@ namespace NagaRace.Presentation.Main
 
         private void BuildNavigation(RectTransform safe)
         {
-            var bar = UiKit.Panel("Navigation", safe, new Color(1f, 1f, 1f, 0.97f), rounded: false);
+            var bar = UiKit.Panel("Navigation", safe, Color.white, rounded: false);
+            bar.gameObject.AddComponent<UiGradient>().Set(new Color(0.2f, 0.56f, 0.32f, 0.97f), new Color(0.1f, 0.36f, 0.2f, 0.98f));
             var rect = bar.rectTransform;
             rect.anchorMin = new Vector2(0, 0);
             rect.anchorMax = new Vector2(1, 0);
@@ -457,12 +469,14 @@ namespace NagaRace.Presentation.Main
             layout.childForceExpandWidth = true;
             layout.childAlignment = TextAnchor.MiddleCenter;
 
-            foreach (var (label, screen) in NavigationItems)
+            Sprite[] icons = { UiSprites.House, UiSprites.Sprout, UiSprites.Trophy, UiSprites.NavLeaf, UiSprites.Tree };
+            for (int i = 0; i < NavigationItems.Length; i++)
             {
+                var (label, screen) = NavigationItems[i];
                 var target = screen;
-                var button = UiKit.Button(row, label, () => Navigate(target), UiKit.Muted, 300, NavigationHeight - 24, 28);
+                var button = UiKit.Button(row, label, () => Navigate(target), UiKit.Muted, 300, NavigationHeight - 24, 30);
                 var icon = UiKit.LeafIcon(button.transform, null, 54);
-                icon.sprite = UiSprites.Leaf;
+                icon.sprite = icons[i];
                 var iconRect = icon.rectTransform;
                 iconRect.anchorMin = iconRect.anchorMax = new Vector2(0.5f, 0.5f);
                 iconRect.anchoredPosition = new Vector2(-75, 0);

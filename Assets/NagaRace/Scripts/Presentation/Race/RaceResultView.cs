@@ -45,6 +45,9 @@ namespace NagaRace.Presentation.Race
         private readonly RectTransform _list;
         private readonly RectTransform _buttons;
         private readonly RectTransform _laurel;
+        /// <summary>語り手のひとことの吹き出し（UI 素材がなければ null）。</summary>
+        private readonly Image _comment;
+        private readonly Text _commentText;
         private float _age = -1f;
 
         public bool IsVisible => _root.activeSelf;
@@ -86,6 +89,26 @@ namespace NagaRace.Presentation.Race
             Gradient(_place, new Color(1f, 0.97f, 0.6f), new Color(0.95f, 0.6f, 0.08f), Ink);
             _player = UiFactory.Label("Player", root, font, 34, TextAnchor.MiddleCenter, left, new Vector2(0.5f, 0.5f), new Vector2(380f, -40f), new Vector2(520f, 110f), Color.white);
 
+            // 語り手のひとこと（白い吹き出し。素材がなければ名前の下に文字で）
+            if (UiSprites.Bubble != null)
+            {
+                _comment = UiFactory.Panel("Comment", root, left, new Vector2(0.5f, 1f), new Vector2(380f, -110f), new Vector2(560f, 96f), Color.white);
+                _comment.sprite = UiSprites.Bubble;
+                _comment.pixelsPerUnitMultiplier = 1.4f;
+                _comment.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0.1f, 0.2f, 0.3f);
+                if (UiSprites.BubbleTail != null)
+                {
+                    var tail = UiFactory.Rect("Tail", _comment.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(-60f, -3f), new Vector2(30f, 30f)).gameObject.AddComponent<Image>();
+                    tail.sprite = UiSprites.BubbleTail;
+                    tail.raycastTarget = false;
+                    tail.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);
+                }
+
+                _commentText = UiFactory.Label("Text", _comment.transform, font, 26, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(520f, 84f), new Color(0.12f, 0.3f, 0.55f));
+                _commentText.horizontalOverflow = HorizontalWrapMode.Wrap;
+                _comment.gameObject.SetActive(false);
+            }
+
             // 右: 着順表
             var right = new Vector2(1f, 0.5f);
             var listPanel = UiFactory.Panel("List", root, right, new Vector2(1f, 0.5f), new Vector2(-40f, 30f), new Vector2(640f, 600f), Glass);
@@ -110,7 +133,13 @@ namespace NagaRace.Presentation.Race
             _root.SetActive(true);
             _course.text = course;
             _place.text = placeOverride != null ? $"<size=84><b>{placeOverride}</b></size>" : $"<b>{playerRank}<size=80>{Suffix(playerRank)}</size></b>";
-            _player.text = $"<b>{playerName}</b>\n<size=30>{playerTime}</size>" + (comment != null ? $"\n<size=26>{comment}</size>" : string.Empty);
+            bool bubble = _comment != null && comment != null;
+            _player.text = $"<b>{playerName}</b>\n<size=30>{playerTime}</size>" + (comment != null && !bubble ? $"\n<size=26>{comment}</size>" : string.Empty);
+            if (_comment != null)
+            {
+                _comment.gameObject.SetActive(bubble);
+                if (bubble) _commentText.text = comment;
+            }
             _laurel.gameObject.SetActive(true);
             foreach (Transform child in _laurel)
             {
@@ -165,7 +194,17 @@ namespace NagaRace.Presentation.Race
                 row.gameObject.AddComponent<CanvasGroup>().alpha = 0.35f;
                 var badge = UiFactory.Panel("Badge", row.transform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(38f, 0f), new Vector2(48f, 48f), BadgeColor(r.Rank));
                 badge.sprite = UiSprites.Circle;
-                UiFactory.Label("Rank", badge.transform, _font, 28, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(48f, 48f), r.Rank <= 3 ? Ink : Color.white).text = $"<b>{r.Rank}</b>";
+                var medal = UiSprites.Medal(r.Rank);
+                if (medal != null)
+                {
+                    // 金・銀・銅のメダル（4着以下は白銀の丸）
+                    badge.sprite = medal;
+                    badge.type = Image.Type.Simple;
+                    badge.color = Color.white;
+                    badge.rectTransform.sizeDelta = new Vector2(54f, 54f);
+                }
+
+                UiFactory.Label("Rank", badge.transform, _font, 28, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(48f, 48f), r.Rank <= 3 || medal != null ? Ink : Color.white).text = $"<b>{r.Rank}</b>";
                 var icon = UiFactory.Rect("Icon", row.transform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(108f, 2f), new Vector2(64f, 64f)).gameObject.AddComponent<Image>();
                 icon.sprite = r.Icon != null ? r.Icon : UiSprites.Circle;
                 icon.color = r.Icon != null ? Color.white : r.Color;
@@ -188,7 +227,8 @@ namespace NagaRace.Presentation.Race
             {
                 var image = UiFactory.Panel(b.Label, _buttons, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(320f, 88f), b.Color);
                 image.raycastTarget = true;
-                image.gameObject.AddComponent<UiGradient>().Set(Color.white, new Color(0.8f, 0.8f, 0.8f));
+                // 塗り＋白い太縁と紺の縁取り（素材がなければ上下のグラデーション）
+                if (!UiKit.StyleButton(image, true, 88f)) image.gameObject.AddComponent<UiGradient>().Set(Color.white, new Color(0.8f, 0.8f, 0.8f));
                 image.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0.1f, 0.2f, 0.35f);
                 image.gameObject.GetComponent<Shadow>().effectDistance = new Vector2(0f, -5f);
                 image.gameObject.AddComponent<TapTag>().Kind = TapKind.Decide;
@@ -205,6 +245,15 @@ namespace NagaRace.Presentation.Race
         /// <summary>月桂樹（葉を左右の弧に並べる）。</summary>
         private static void BuildLaurel(RectTransform parent)
         {
+            if (UiSprites.Laurel != null)
+            {
+                // 1枚絵の月桂樹（名前を Leaf で始めて、着順の色で染める対象にする）
+                var wreath = UiFactory.Rect("LeafWreath", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(380f, 380f)).gameObject.AddComponent<Image>();
+                wreath.sprite = UiSprites.Laurel;
+                wreath.raycastTarget = false;
+                return;
+            }
+
             const int leaves = 9;
             for (int side = -1; side <= 1; side += 2)
             {
@@ -225,7 +274,8 @@ namespace NagaRace.Presentation.Race
 
         private static void Gradient(Text text, Color top, Color bottom, Color outlineColor)
         {
-            UnityEngine.Object.Destroy(text.GetComponent<Outline>());
+            // 縁取り・影（Outline は Shadow の派生）を外して、グラデーションのあとに付け直す
+            foreach (var effect in text.GetComponents<Shadow>()) UnityEngine.Object.DestroyImmediate(effect);
             text.gameObject.AddComponent<UiGradient>().Set(top, bottom);
             var outline = text.gameObject.AddComponent<Outline>();
             outline.effectColor = outlineColor;

@@ -22,7 +22,8 @@ namespace NagaRace.Presentation.Race
         private static readonly Color RiskColor = new Color(0.95f, 0.12f, 0.1f);
         private static readonly Color CooldownColor = new Color(0.36f, 0.55f, 0.66f);
         private static readonly Color BrokenColor = new Color(0.32f, 0.12f, 0.1f);
-        private static readonly Color Glass = new Color(0.04f, 0.1f, 0.13f, 0.55f);
+        // 後ろを流れるキャラや水しぶきが透けて文字が読みにくくならない濃さ
+        private static readonly Color Glass = new Color(0.04f, 0.1f, 0.13f, 0.74f);
 
         private RectTransform _buttonRoot;
         /// <summary>脈打つ部分（丸と炎）。文字の帯は拡大縮小しない（にじまないように）。</summary>
@@ -54,22 +55,56 @@ namespace NagaRace.Presentation.Race
             _buttonRoot = UiFactory.Rect("FurnaceButton", safeRoot, corner, corner, new Vector2(40f, 40f), new Vector2(190f, 190f));
             _pulse = UiFactory.Rect("Pulse", _buttonRoot, center, center, Vector2.zero, new Vector2(190f, 190f));
             _glow = Circle("Glow", _pulse, 290f, new Color(1f, 0.6f, 0.2f, 0.5f), UiSprites.SoftCircle);
-            Circle("Frame", _pulse, 190f, new Color(0.45f, 0.14f, 0.06f), UiSprites.Circle);
-            Circle("Rim", _pulse, 186f, new Color(1f, 0.8f, 0.32f), UiSprites.Ring);
-            _buttonImage = Circle("Face", _pulse, 152f, DisabledColor, UiSprites.Circle);
-            _buttonImage.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 1f, 1f), new Color(0.72f, 0.72f, 0.72f));
-            _cooldownFill = Circle("Cooldown", _pulse, 152f, new Color(0f, 0.08f, 0.15f, 0.55f), UiSprites.Circle);
+            bool art = UiSprites.FurnaceRing != null && UiSprites.FurnaceCore != null;
+            if (art)
+            {
+                // 金属の輪（ボルト付き）＋つやのある赤い玉＋炎の葉の印（race_ui_design.png ⑥）
+                _buttonImage = Circle("Face", _pulse, 204f, DisabledColor, UiSprites.FurnaceCore);
+                _cooldownFill = Circle("Cooldown", _pulse, 150f, new Color(0f, 0.08f, 0.15f, 0.55f), UiSprites.Circle);
+                Circle("Ring", _pulse, 204f, Color.white, UiSprites.FurnaceRing);
+                if (UiSprites.FurnaceGloss != null) Circle("Gloss", _pulse, 204f, Color.white, UiSprites.FurnaceGloss);
+            }
+            else
+            {
+                Circle("Frame", _pulse, 190f, new Color(0.45f, 0.14f, 0.06f), UiSprites.Circle);
+                Circle("Rim", _pulse, 186f, new Color(1f, 0.8f, 0.32f), UiSprites.Ring);
+                _buttonImage = Circle("Face", _pulse, 152f, DisabledColor, UiSprites.Circle);
+                _buttonImage.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 1f, 1f), new Color(0.72f, 0.72f, 0.72f));
+                _cooldownFill = Circle("Cooldown", _pulse, 152f, new Color(0f, 0.08f, 0.15f, 0.55f), UiSprites.Circle);
+            }
+
             _cooldownFill.type = Image.Type.Filled;
             _cooldownFill.fillMethod = Image.FillMethod.Radial360;
             _cooldownFill.fillOrigin = (int)Image.Origin360.Top;
             _cooldownFill.fillClockwise = false;
             _cooldownFill.fillAmount = 0f;
-            _flame = Circle("Flame", _pulse, 100f, Color.white, UiSprites.Flame);
-            _flame.rectTransform.anchoredPosition = new Vector2(0f, 16f);
-            _flame.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 0.95f, 0.55f), new Color(1f, 0.55f, 0.1f));
+            if (art && UiSprites.FurnaceEmblem != null)
+            {
+                _flame = Circle("Flame", _pulse, 112f, Color.white, UiSprites.FurnaceEmblem);
+                _flame.rectTransform.anchoredPosition = new Vector2(0f, 14f);
+            }
+            else
+            {
+                _flame = Circle("Flame", _pulse, 100f, Color.white, UiSprites.Flame);
+                _flame.rectTransform.anchoredPosition = new Vector2(0f, 16f);
+                _flame.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 0.95f, 0.55f), new Color(1f, 0.55f, 0.1f));
+            }
 
             var ribbon = UiFactory.Panel("Ribbon", _buttonRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 26f), new Vector2(150f, 46f), new Color(0.55f, 0.08f, 0.06f));
-            ribbon.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.8f, 0.32f);
+            if (UiSprites.FurnacePlate != null)
+            {
+                // 赤いリボンに金の縁の札
+                ribbon.sprite = UiSprites.FurnacePlate;
+                ribbon.color = Color.white;
+                ribbon.pixelsPerUnitMultiplier = 1.6f;
+                ribbon.rectTransform.sizeDelta = new Vector2(164f, 50f);
+                ribbon.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.35f);
+            }
+            else
+            {
+                ribbon.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.8f, 0.32f);
+            }
+
             _buttonText = UiFactory.Label("Label", ribbon.transform, font, 30, TextAnchor.MiddleCenter, center, center, new Vector2(0f, 1f), new Vector2(150f, 46f), Color.white);
             UnityEngine.Object.Destroy(_buttonText.GetComponent<Outline>());
 
@@ -89,7 +124,7 @@ namespace NagaRace.Presentation.Race
             var gauge = UiFactory.Panel("LeafGauge", safeRoot, corner, corner, new Vector2(246f, 52f), new Vector2(436f, 72f), Glass);
             _gaugeLabel = UiFactory.Label("LeafLabel", gauge.transform, font, 28, TextAnchor.LowerLeft, new Vector2(0f, 1f), new Vector2(0f, 0f), new Vector2(8f, 4f), new Vector2(320f, 38f), Color.white);
             var leaf = UiFactory.Rect("LeafIcon", gauge.transform, new Vector2(0f, 0.5f), center, new Vector2(40f, 0f), new Vector2(58f, 58f)).gameObject.AddComponent<Image>();
-            leaf.sprite = UiSprites.Leaf;
+            leaf.sprite = UiSprites.NavLeaf;
             leaf.color = new Color(0.4f, 0.85f, 0.35f);
             leaf.raycastTarget = false;
             leaf.transform.localRotation = Quaternion.Euler(0f, 0f, -35f);

@@ -76,6 +76,46 @@ namespace NagaRace.Presentation.Characters
             return mesh;
         }
 
+        /// <summary>
+        /// 正式モデルの頂点カラーに模様（Q-41）を重ねたメッシュ（元のメッシュは変えない。同じ組み合わせは使い回す）。
+        /// 葉の部分（uv0.x = 葉らしさ）にだけ掛ける。葉の中心は高さの 4 割あたりとみなす。
+        /// </summary>
+        public static Mesh PatternedModel(Mesh source, LeafPattern pattern, float strength)
+        {
+            strength = Mathf.Round(Mathf.Clamp01(strength) * 10f) / 10f;
+            if (source == null || pattern == LeafPattern.None || strength <= 0f || !source.isReadable) return source;
+            string key = $"model {source.GetInstanceID()} {pattern} {strength}";
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            var mesh = Object.Instantiate(source);
+            mesh.name = $"{source.name} {pattern}";
+            var vertices = mesh.vertices;
+            var colors = mesh.colors;
+            // テクスチャを焼いたモデルはマスクが uv1（uv0 はテクスチャの座標）
+            var uvs = mesh.uv2 != null && mesh.uv2.Length == vertices.Length ? mesh.uv2 : mesh.uv;
+            if (colors.Length != vertices.Length || uvs.Length != vertices.Length) return source;
+            var bounds = mesh.bounds;
+            var center = new Vector2(0f, bounds.min.y + bounds.size.y * 0.42f);
+            float radius = Mathf.Max(bounds.size.x, bounds.size.y) * 0.5f;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                float leaf = uvs[i].x;
+                if (leaf <= 0.01f) continue;
+                float x = vertices[i].x / radius;
+                float y = (vertices[i].y - center.y) / radius;
+                float t = Mathf.Clamp01(Mathf.Sqrt(x * x + y * y));
+                float angle = Mathf.Atan2(y, x);
+                var patterned = ApplyPattern(colors[i], pattern, strength, x, y, t, angle, uvs[i].y);
+                var c = Color.Lerp(colors[i], patterned, leaf);
+                c.a = colors[i].a;
+                colors[i] = c;
+            }
+
+            mesh.colors = colors;
+            Cache[key] = mesh;
+            return mesh;
+        }
+
         /// <summary>模様の色（Q-41）。x, y は葉の上の位置、t は中心 0〜ふち 1。</summary>
         private static Color ApplyPattern(Color c, LeafPattern pattern, float strength, float x, float y, float t, float angle, float vein)
         {

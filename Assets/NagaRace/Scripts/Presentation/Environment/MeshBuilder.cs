@@ -15,6 +15,9 @@ namespace NagaRace.Presentation.Environment
         private readonly List<Color> _colors = new List<Color>();
         private readonly List<Vector2> _uv0 = new List<Vector2>();
         private readonly List<Vector2> _uv1 = new List<Vector2>();
+        /// <summary>uv2 は使うときだけ（水面の岸からの距離など）。使わないメッシュでは書き出さない。</summary>
+        private readonly List<Vector2> _uv2 = new List<Vector2>();
+        private bool _hasUv2;
         private readonly List<int> _triangles = new List<int>();
 
         public int VertexCount => _vertices.Count;
@@ -26,7 +29,16 @@ namespace NagaRace.Presentation.Environment
             _colors.Add(color);
             _uv0.Add(uv0);
             _uv1.Add(uv1);
+            _uv2.Add(default);
             return _vertices.Count - 1;
+        }
+
+        public int AddVertex(Vector3 position, Vector3 normal, Color color, Vector2 uv0, Vector2 uv1, Vector2 uv2)
+        {
+            int i = AddVertex(position, normal, color, uv0, uv1);
+            _uv2[i] = uv2;
+            _hasUv2 = true;
+            return i;
         }
 
         public void AddTriangle(int a, int b, int c)
@@ -153,6 +165,61 @@ namespace NagaRace.Presentation.Environment
             }
         }
 
+        private sealed class MeshData
+        {
+            public Vector3[] Vertices;
+            public Vector3[] Normals;
+            public Color[] Colors;
+            public int[] Triangles;
+        }
+
+        private static readonly Dictionary<Mesh, MeshData> MeshCache = new Dictionary<Mesh, MeshData>();
+
+        /// <summary>
+        /// 読み込んだモデル（頂点カラーのメッシュ。Read/Write 可）を、matrix で置いて足す。
+        /// 色に tint を掛ける。同じモデルを何百回置いても1つのメッシュにまとまり、描画の回数は増えない。
+        /// </summary>
+        public void AddMesh(Mesh mesh, Matrix4x4 matrix, Color tint)
+        {
+            if (!MeshCache.TryGetValue(mesh, out var data))
+            {
+                data = new MeshData
+                {
+                    Vertices = mesh.vertices,
+                    Normals = mesh.normals,
+                    Colors = mesh.colors,
+                    Triangles = mesh.triangles,
+                };
+                MeshCache[mesh] = data;
+            }
+
+            int start = _vertices.Count;
+            bool hasNormals = data.Normals != null && data.Normals.Length == data.Vertices.Length;
+            bool hasColors = data.Colors != null && data.Colors.Length == data.Vertices.Length;
+            // 伸び縮みしても法線が正しく向くよう、逆転置行列で回す
+            var normalMatrix = matrix.inverse.transpose;
+            for (int i = 0; i < data.Vertices.Length; i++)
+            {
+                var n = hasNormals ? normalMatrix.MultiplyVector(data.Normals[i]).normalized : Vector3.up;
+                var c = hasColors ? data.Colors[i] : Color.white;
+                _vertices.Add(matrix.MultiplyPoint3x4(data.Vertices[i]));
+                _normals.Add(n);
+                _colors.Add(new Color(c.r * tint.r, c.g * tint.g, c.b * tint.b, 1f));
+                _uv0.Add(default);
+                _uv1.Add(default);
+                _uv2.Add(default);
+            }
+
+            // 裏返す変換（どれかの軸が負の大きさ）なら三角形の向きも反転する
+            bool flip = matrix.determinant < 0f;
+            var tris = data.Triangles;
+            for (int i = 0; i < tris.Length; i += 3)
+            {
+                if (flip) AddTriangle(start + tris[i], start + tris[i + 2], start + tris[i + 1]);
+                else AddTriangle(start + tris[i], start + tris[i + 1], start + tris[i + 2]);
+            }
+        }
+
         public Mesh Build(string name)
         {
             var mesh = new Mesh { name = name };
@@ -162,6 +229,7 @@ namespace NagaRace.Presentation.Environment
             mesh.SetColors(_colors);
             mesh.SetUVs(0, _uv0);
             mesh.SetUVs(1, _uv1);
+            if (_hasUv2) mesh.SetUVs(2, _uv2);
             mesh.SetTriangles(_triangles, 0);
             mesh.RecalculateBounds();
             return mesh;

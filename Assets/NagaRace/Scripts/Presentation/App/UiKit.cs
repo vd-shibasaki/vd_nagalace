@@ -62,6 +62,9 @@ namespace NagaRace.Presentation.App
         /// <summary>UI の文字に使うフォント（Bootstrap が設定する）。</summary>
         public static Font Font { get; set; }
 
+        /// <summary>太字のフォント（全体が &lt;b&gt; の文字に使う。NagaText 参照）。Bootstrap が設定する。</summary>
+        public static Font BoldFont { get; set; }
+
         /// <summary>種族ごとの見た目（顔アイコン）。AppBootstrap が設定する。null なら仮の葉っぱアイコン。</summary>
         public static NagaRace.Presentation.Characters.CharacterVisualCatalog Characters { get; set; }
 
@@ -136,7 +139,7 @@ namespace NagaRace.Presentation.App
         public static Text Text(string name, Transform parent, string text, int size, TextAnchor align = TextAnchor.MiddleLeft, Color? color = null)
         {
             var rect = Rect(name, parent);
-            var t = rect.gameObject.AddComponent<Text>();
+            var t = rect.gameObject.AddComponent<NagaText>();
             t.font = Font;
             t.fontSize = size;
             t.alignment = align;
@@ -175,10 +178,11 @@ namespace NagaRace.Presentation.App
             button.colors = colors;
             if (onClick != null) button.onClick.AddListener(() => onClick());
             AddShadow(image.gameObject, decide ? 6f : 4f, decide ? 0.25f : 0.16f);
+            bool art = StyleButton(image, decide, height);
             var outline = image.gameObject.AddComponent<Outline>();
             outline.effectColor = new Color(Accent.r, Accent.g, Accent.b, 0.55f);
             outline.effectDistance = new Vector2(2f, -2f);
-            outline.enabled = !decide;
+            outline.enabled = !decide && !art;
 
             image.gameObject.AddComponent<TapTag>().Kind = decide ? TapKind.Decide : TapKind.Back;
             var layout = image.gameObject.AddComponent<LayoutElement>();
@@ -186,8 +190,46 @@ namespace NagaRace.Presentation.App
             layout.preferredHeight = height;
             layout.minHeight = height;
             var text = Text("Text", image.transform, $"<b>{label}</b>", fontSize, TextAnchor.MiddleCenter, decide ? Color.white : AccentDark);
-            Stretch(text.rectTransform, 8, 4, 8, 4);
+            Stretch(text.rectTransform, 12, 4, 12, 6);
+            if (art) AddTextShadow(text, decide);
             return button;
+        }
+
+        /// <summary>
+        /// ボタンの見た目を UI 素材にする（塗り = この Image で染める・下 / 白い太縁と紺の縁取り = 子の Frame・上）。
+        /// 素材がなければ何もしないで false。参考: race_ui_design.png のリザルトのボタン。
+        /// </summary>
+        public static bool StyleButton(Image image, bool decide, float height)
+        {
+            var fill = UiSprites.ButtonFill;
+            var frame = decide ? UiSprites.ButtonFrame : UiSprites.ButtonFrameLight;
+            if (fill == null || frame == null) return false;
+            float ppu = ButtonPixelsPerUnit(height);
+            image.sprite = fill;
+            image.type = Image.Type.Sliced;
+            image.pixelsPerUnitMultiplier = ppu;
+            var rect = Rect("Frame", image.transform);
+            Stretch(rect);
+            var f = rect.gameObject.AddComponent<Image>();
+            f.sprite = frame;
+            f.type = Image.Type.Sliced;
+            f.pixelsPerUnitMultiplier = ppu;
+            f.raycastTarget = false;
+            return true;
+        }
+
+        /// <summary>ボタンの高さに合わせた角の丸み（高さのおよそ 36%）。</summary>
+        private static float ButtonPixelsPerUnit(float height)
+        {
+            return Mathf.Clamp(111f / Mathf.Max(1f, height), 1.05f, 3f);
+        }
+
+        /// <summary>塗りの上の文字に、紺の薄い影を付けて読みやすくする（白文字のときだけ）。</summary>
+        private static void AddTextShadow(Text text, bool decide)
+        {
+            var shadow = text.GetComponent<Shadow>() ?? text.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = decide ? new Color(0.05f, 0.14f, 0.3f, 0.45f) : new Color(0f, 0f, 0f, 0f);
+            shadow.effectDistance = new Vector2(0f, -2f);
         }
 
         /// <summary>
@@ -197,10 +239,12 @@ namespace NagaRace.Presentation.App
         {
             var image = Panel($"Button {label}", parent, Color.white);
             image.raycastTarget = true;
-            image.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 0.93f, 0.4f), new Color(1f, 0.68f, 0.12f));
+            image.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 0.95f, 0.45f), new Color(1f, 0.7f, 0.14f));
+            bool art = StyleButton(image, true, height);
             var outline = image.gameObject.AddComponent<Outline>();
             outline.effectColor = new Color(0.62f, 0.32f, 0.05f, 0.9f);
             outline.effectDistance = new Vector2(2.5f, -2.5f);
+            outline.enabled = !art;
             AddShadow(image.gameObject, 7f, 0.3f);
             var button = image.gameObject.AddComponent<Button>();
             if (onClick != null) button.onClick.AddListener(() => onClick());
@@ -232,6 +276,110 @@ namespace NagaRace.Presentation.App
             return image;
         }
 
+        /// <summary>HUD 風のガラス板の色（素材がないときの暗い半透明）。</summary>
+        public static readonly Color GlassColor = new Color(0.05f, 0.12f, 0.18f, 0.72f);
+
+        /// <summary>
+        /// ガラス風の板（暗い紺の半透明に明るい細い縁）。3D の景色の上に、景色を隠しすぎずに情報を置くときに使う。
+        /// 文字は白で置く。素材がなければ暗い半透明の角丸。
+        /// </summary>
+        public static Image GlassPanel(string name, Transform parent)
+        {
+            var image = Panel(name, parent, GlassColor);
+            if (UiSprites.Glass != null)
+            {
+                image.sprite = UiSprites.Glass;
+                image.color = Color.white;
+                image.pixelsPerUnitMultiplier = 2.2f;
+            }
+
+            return image;
+        }
+
+        /// <summary>
+        /// 小さな丸いピル（ガラス）にアイコン＋短い文字。ホームの上の帯など、控えめな情報表示に使う。
+        /// 戻り値の Text を後から書き換える。icon が null ならアイコンなし。
+        /// </summary>
+        public static Text Pill(Transform parent, string text, Sprite icon, out Image iconImage, int fontSize = 24, float height = 52)
+        {
+            var image = Panel("Pill", parent, GlassColor);
+            if (UiSprites.Pill != null)
+            {
+                image.sprite = UiSprites.Pill;
+                image.color = Color.white;
+                image.pixelsPerUnitMultiplier = 64f / height;
+            }
+
+            var layout = image.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.padding = new RectOffset(icon != null ? 8 : 20, 20, 4, 4);
+            layout.spacing = 8;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            iconImage = null;
+            if (icon != null)
+            {
+                iconImage = Rect("Icon", image.transform).gameObject.AddComponent<Image>();
+                iconImage.sprite = icon;
+                iconImage.preserveAspect = true;
+                iconImage.raycastTarget = false;
+                var ie = iconImage.gameObject.AddComponent<LayoutElement>();
+                ie.preferredWidth = height - 8;
+                ie.preferredHeight = height - 8;
+            }
+
+            var t = Text("Text", image.transform, text, fontSize, TextAnchor.MiddleLeft, Color.white);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            // 親が並べるときは親に任せ、単独で置くときだけ文字の幅に合わせる
+            if (parent.GetComponent<LayoutGroup>() == null) image.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var element = image.gameObject.AddComponent<LayoutElement>();
+            element.preferredHeight = height;
+            element.minHeight = height;
+            element.flexibleWidth = 0;
+            return t;
+        }
+
+        /// <summary>札の文字の前に小さなアイコンを入れる（天気・格・危険度など）。icon が null なら何もしない。戻り値はアイコンの Image。</summary>
+        public static Image TagIcon(Image tag, Sprite icon, float size = 34f)
+        {
+            if (icon == null) return null;
+            var rect = Rect("Icon", tag.transform);
+            rect.SetAsFirstSibling();
+            var image = rect.gameObject.AddComponent<Image>();
+            image.sprite = icon;
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+            var element = rect.gameObject.AddComponent<LayoutElement>();
+            element.preferredWidth = size;
+            element.preferredHeight = size;
+            var layout = tag.GetComponent<HorizontalLayoutGroup>();
+            layout.spacing = 6f;
+            layout.padding = new RectOffset(8, layout.padding.right, layout.padding.top, layout.padding.bottom);
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            var tagElement = tag.GetComponent<LayoutElement>();
+            if (tagElement != null) tagElement.preferredWidth += size + 6f - 8f;
+            return image;
+        }
+
+        /// <summary>
+        /// 見出しの札（濃い緑の角丸に白い文字）。3D の景色の上に置いても読めるように、文字だけの見出しの代わりに使う。
+        /// </summary>
+        public static Image SectionLabel(Transform parent, string text, int fontSize = 24)
+        {
+            var row = HStack("Section", parent, 0, fontSize + 18);
+            var tag = Tag(row, text, new Color(0.14f, 0.46f, 0.27f, 0.96f), fontSize);
+            if (UiSprites.Tab != null)
+            {
+                tag.sprite = UiSprites.Tab;
+                tag.pixelsPerUnitMultiplier = 1.4f;
+            }
+
+            AddShadow(tag.gameObject, 3f, 0.2f);
+            return tag;
+        }
+
         /// <summary>ボタンの見た目を決定 / 白に切り替える（状態で色が変わるボタン用）。</summary>
         public static void SetButtonColor(Button button, Color color)
         {
@@ -239,8 +387,16 @@ namespace NagaRace.Presentation.App
             button.GetComponent<Image>().color = decide ? color : Muted;
             var text = button.GetComponentInChildren<Text>();
             if (text != null) text.color = decide ? Color.white : AccentDark;
+            var frame = button.transform.Find("Frame");
+            bool art = frame != null && UiSprites.ButtonFrame != null;
+            if (art)
+            {
+                frame.GetComponent<Image>().sprite = decide ? UiSprites.ButtonFrame : UiSprites.ButtonFrameLight;
+                if (text != null) AddTextShadow(text, decide);
+            }
+
             var outline = button.GetComponent<Outline>();
-            if (outline != null) outline.enabled = !decide;
+            if (outline != null) outline.enabled = !decide && !art;
             var tag = button.GetComponent<TapTag>();
             if (tag != null) tag.Kind = decide ? TapKind.Decide : TapKind.Back;
         }
@@ -308,7 +464,13 @@ namespace NagaRace.Presentation.App
         public static RectTransform CardBox(string name, Transform parent, Color? color = null, int padding = 22, float spacing = 6)
         {
             var image = Panel(name, parent, color ?? Card);
-            AddShadow(image.gameObject, 4f, 0.12f);
+            if (UiSprites.Card != null)
+            {
+                image.sprite = UiSprites.Card;
+                image.pixelsPerUnitMultiplier = 2.4f;
+            }
+
+            AddShadow(image.gameObject, 5f, 0.16f);
             var layout = image.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = spacing;
             layout.padding = new RectOffset(padding, padding, padding, padding);

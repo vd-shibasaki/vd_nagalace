@@ -47,7 +47,8 @@ namespace NagaRace.Tests.EditMode
         public void C06_引き上げた次のTickから競走中止になり以後のダメージとLostは起きない()
         {
             int checkedRaces = 0;
-            for (ulong seed = 1; seed <= 40; seed++)
+            // 炉が止まる故障は競走中止になるため（04 §8.4）、引き上げる前に中止するレースもある。多めに走らせる
+            for (ulong seed = 1; seed <= 80; seed++)
             {
                 const int pullTick = 300;
                 var sim = Run(seed, pullTick);
@@ -74,12 +75,15 @@ namespace NagaRace.Tests.EditMode
         [Test]
         public void C06_同じSeedと同じ入力なら引き上げを含めて結果が同じ()
         {
-            var first = Run(7, 250);
+            // 引き上げる前に故障で競走中止にならなかった Seed を使う
+            ulong seed = 7;
+            var first = Run(seed, 250);
+            while (!first.Racers[Player].IsPulledOut && seed < 40) first = Run(++seed, 250);
             var result = first.BuildResult();
             Assert.IsTrue(result.Inputs.Any(i => i.Type == RaceInputType.PullOut && i.Tick == 250), "引き上げの Tick が入力に記録される");
 
             // 記録した入力だけでもう一度走らせる（リプレイ）
-            var replay = Run(7, -1, replay: result.Inputs);
+            var replay = Run(seed, -1, replay: result.Inputs);
             Assert.AreEqual(first.Events.Count, replay.Events.Count);
             Assert.IsTrue(first.Events.SequenceEqual(replay.Events));
             Assert.IsTrue(result.Placings.Select(p => p.EntrantId).SequenceEqual(replay.BuildResult().Placings.Select(p => p.EntrantId)));

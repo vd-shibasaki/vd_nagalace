@@ -6,11 +6,19 @@ namespace NagaRace.Presentation.Characters
     /// <summary>キャラクターの描画に使うマテリアル一式。</summary>
     public sealed class CharacterMaterials
     {
-        public CharacterMaterials(Material body, Material leaf, Material face)
+        public CharacterMaterials(Material body, Material leaf, Material face, Material model = null, GameObject boatModel = null)
         {
             Body = body;
             Leaf = leaf;
             Face = face;
+            Model = model;
+            BoatModel = boatModel;
+        }
+
+        /// <summary>見た目の一覧から、正式モデル用のマテリアルと舟のモデルを受け取る。</summary>
+        public CharacterMaterials(Material body, Material leaf, Material face, CharacterVisualCatalog catalog)
+            : this(body, leaf, face, catalog != null ? catalog.ModelMaterial : null, catalog != null ? catalog.BoatModel : null)
+        {
         }
 
         /// <summary>体（URP Lit。_BaseColor で色を付ける）。</summary>
@@ -19,6 +27,10 @@ namespace NagaRace.Presentation.Characters
         public Material Leaf { get; }
         /// <summary>顔（FaceDecal）。null なら顔を付けない。</summary>
         public Material Face { get; }
+        /// <summary>正式モデル（NagaRace/CharacterSoft）。null なら Leaf を使う。</summary>
+        public Material Model { get; }
+        /// <summary>葉の舟の正式モデル。null ならコードで作った舟。</summary>
+        public GameObject BoatModel { get; }
     }
 
     /// <summary>
@@ -32,6 +44,10 @@ namespace NagaRace.Presentation.Characters
         private static readonly int FaceTexId = Shader.PropertyToID("_FaceTex");
         private static readonly int CellId = Shader.PropertyToID("_Cell");
         private static readonly int TintId = Shader.PropertyToID("_Tint");
+        private static readonly int LeafTintId = Shader.PropertyToID("_LeafTint");
+        private static readonly int GlowId = Shader.PropertyToID("_Glow");
+        private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+        private static readonly int UseMapId = Shader.PropertyToID("_UseMap");
 
         private Transform _pivot;
         private Renderer _body;
@@ -45,6 +61,11 @@ namespace NagaRace.Presentation.Characters
         private bool _dimmed;
         /// <summary>葉っぱが頂点カラーのメッシュか（ドングリの帽子は単色の球）。</summary>
         private bool _leafIsVertexColored;
+        /// <summary>正式モデル（葉・体・足が1つのメッシュ。CharacterSoft で描く）か。</summary>
+        private bool _isModel;
+        /// <summary>正式モデルの葉に掛ける色（種族の色からの個体のずれ）。</summary>
+        private Color _modelLeafTint = Color.white;
+        private Animator _animator;
         private float _blinkTimer;
         private float _blinkRemaining;
         private float _yaw;
@@ -102,6 +123,13 @@ namespace NagaRace.Presentation.Characters
 
             _pivot = new GameObject("Pivot").transform;
             _pivot.SetParent(transform, false);
+
+            if (look != null && look.Model != null && BuildModel(look, materials, leafColor, appearance))
+            {
+                ApplyColors();
+                ApplyFace(true);
+                return;
+            }
 
             // 体: 少しつぶれた丸
             _body = Part(PrimitiveType.Sphere, "Body", _pivot, materials.Body, _skin);
@@ -166,6 +194,86 @@ namespace NagaRace.Presentation.Characters
             ApplyFace(true);
         }
 
+        /// <summary>
+        /// 正式モデルを組み立てる。モデルの子の "Body"（葉・体・足）と "Face"（顔の曲面）を使う。
+        /// 色は頂点カラーで、個体の色のずれは葉の部分にだけ掛ける（uv0.x が葉らしさ）。
+        /// </summary>
+        private bool BuildModel(CharacterLook look, CharacterMaterials materials, Color leafColor, LeafAppearance appearance)
+        {
+            var model = Instantiate(look.Model, _pivot, false);
+            model.name = "Model";
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            model.transform.localScale = Vector3.one * look.ModelScale;
+            Renderer body = null, face = null;
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer.name.StartsWith("Face")) face = renderer;
+                else if (body == null || renderer.name.StartsWith("Body")) body = renderer;
+            }
+
+            if (body == null)
+            {
+                Destroy(model);
+                return false;
+            }
+
+            var material = materials.Model != null ? materials.Model : materials.Leaf != null ? materials.Leaf : materials.Body;
+            body.sharedMaterial = material;
+            // 模様（Q-41）は頂点カラーに重ねる（骨つきのモデルは SkinnedMeshRenderer）
+            if (appearance.Pattern != LeafPattern.None)
+            {
+                var filter = body.GetComponent<MeshFilter>();
+                if (filter != null) filter.sharedMesh = CharacterMeshes.PatternedModel(filter.sharedMesh, appearance.Pattern, (float)appearance.PatternStrength);
+                if (body is SkinnedMeshRenderer skinned)
+                {
+                    skinned.sharedMesh = CharacterMeshes.PatternedModel(skinned.sharedMesh, appearance.Pattern, (float)appearance.PatternStrength);
+                }
+            }
+
+            // 体の動き（骨のアニメーション）。動きの指定がなければ骨は止まったまま
+            _animator = model.GetComponentInChildren<Animator>();
+            if (look.Motion != null)
+            {
+                if (_animator == null) _animator = model.AddComponent<Animator>();
+                _animator.runtimeAnimatorController = look.Motion;
+                _animator.applyRootMotion = false;
+                _animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+                // 同じ種族が並んでも動きがそろわないよう、始まりをずらす
+                _animator.Play(CharacterMotion.Idle.ToString(), 0, Mathf.Repeat(_seed * 0.173f, 1f));
+            }
+            else if (_animator != null)
+            {
+                _animator.enabled = false;
+            }
+            _leaf = body;
+            _isModel = materials.Model != null;
+            _leafIsVertexColored = !_isModel && materials.Leaf != null;
+            _limbs = new Renderer[0];
+            // 種族の色に対する個体の色の比（色のずれ・突然変異）
+            var baseLeaf = look.Leaf;
+            _modelLeafTint = new Color(Ratio(leafColor.r, baseLeaf.r), Ratio(leafColor.g, baseLeaf.g), Ratio(leafColor.b, baseLeaf.b), 1f);
+
+            if (face != null)
+            {
+                if (materials.Face != null && look.Face != null)
+                {
+                    face.sharedMaterial = materials.Face;
+                    face.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    face.receiveShadows = false;
+                    _face = face;
+                }
+                else
+                {
+                    face.gameObject.SetActive(false);
+                }
+            }
+
+            return true;
+        }
+
+        private static float Ratio(float value, float baseValue) => Mathf.Clamp(value / Mathf.Max(0.05f, baseValue), 0.2f, 2.5f);
+
         /// <summary>サクラの頭の花（小さな5枚の花びら）。</summary>
         private void AddFlower(CharacterMaterials materials, Material leafMaterial)
         {
@@ -192,7 +300,45 @@ namespace NagaRace.Presentation.Characters
             if (Expression == expression) return;
             Expression = expression;
             ApplyFace(false);
+            // 顔に合わせて体も動かす（いたた・ボロボロはつぶれて震える、にっこりは跳ねる）
+            if (!MotionFollowsExpression) return;
+            if (expression == FaceExpression.Hurt || expression == FaceExpression.Battered) PlayMotion(CharacterMotion.Hurt);
+            else if (expression == FaceExpression.Joy) PlayMotion(CharacterMotion.Happy);
         }
+
+        /// <summary>正式モデルの体の動きを切り替える（Happy / Hurt は終わると Idle に戻る）。仮モデルでは何もしない。</summary>
+        public void PlayMotion(CharacterMotion motion)
+        {
+            if (_animator == null || !_animator.enabled || _animator.runtimeAnimatorController == null) return;
+            Motion = motion;
+            _animator.CrossFadeInFixedTime(motion.ToString(), 0.15f);
+        }
+
+        /// <summary>
+        /// ふだんの動き。1回で終わる動き（Happy・Hurt・Tackle）が終わって Idle に戻ったら、この動きへ戻す。
+        /// 育成のように、ずっと同じ動きを続ける場面で使う。
+        /// </summary>
+        public CharacterMotion BaseMotion
+        {
+            get => _baseMotion;
+            set
+            {
+                if (_baseMotion == value) return;
+                _baseMotion = value;
+                PlayMotion(value);
+            }
+        }
+
+        /// <summary>表情を変えたときに体の動き（Happy・Hurt）も付けるか。動きを自分で決める場面では false にする。</summary>
+        public bool MotionFollowsExpression { get; set; } = true;
+
+        private CharacterMotion _baseMotion = CharacterMotion.Idle;
+
+        /// <summary>今の体の動き（最後に指定したもの）。</summary>
+        public CharacterMotion Motion { get; private set; } = CharacterMotion.Idle;
+
+        /// <summary>骨のアニメーションで動くモデルか。</summary>
+        public bool HasMotion => _animator != null && _animator.enabled && _animator.runtimeAnimatorController != null;
 
         /// <summary>葉っぱの明るさ（葉脈炉の光など）。白で元の色。HDR の明るさを渡すとブルームで光る。</summary>
         public void SetLeafTint(Color tint)
@@ -214,6 +360,15 @@ namespace NagaRace.Presentation.Characters
         {
             UpdateBlink(Time.deltaTime);
             UpdateFacing(Time.deltaTime);
+            ReturnToBaseMotion();
+        }
+
+        /// <summary>1回で終わる動きが Idle に戻ったら、ふだんの動き（BaseMotion）へつなぐ。</summary>
+        private void ReturnToBaseMotion()
+        {
+            if (_baseMotion == CharacterMotion.Idle || !HasMotion || _animator.IsInTransition(0)) return;
+            if (!_animator.GetCurrentAnimatorStateInfo(0).IsName(nameof(CharacterMotion.Idle))) return;
+            PlayMotion(_baseMotion);
         }
 
         private void UpdateBlink(float dt)
@@ -272,6 +427,27 @@ namespace NagaRace.Presentation.Characters
         private void ApplyLeafTint()
         {
             if (_leaf == null) return;
+            if (_isModel)
+            {
+                // 1 より明るい分は葉脈の光に、暗い分（故障）は全体の色に
+                var t = _leafTint;
+                var glow = new Color(Mathf.Max(0f, t.r - 1f), Mathf.Max(0f, t.g - 1f), Mathf.Max(0f, t.b - 1f), 1f) * 1.6f;
+                var baseColor = new Color(Mathf.Min(1f, t.r), Mathf.Min(1f, t.g), Mathf.Min(1f, t.b), 1f);
+                if (_dimmed) baseColor = new Color(0.55f, 0.55f, 0.55f, 1f);
+                _block.Clear();
+                _block.SetColor(BaseColorId, baseColor);
+                _block.SetColor(LeafTintId, _dimmed ? Color.Lerp(_modelLeafTint, Color.gray, 0.6f) : _modelLeafTint);
+                _block.SetColor(GlowId, _dimmed ? Color.black : glow);
+                if (Look != null && Look.ModelTexture != null)
+                {
+                    _block.SetTexture(BaseMapId, Look.ModelTexture);
+                    _block.SetFloat(UseMapId, 1f);
+                }
+
+                _leaf.SetPropertyBlock(_block);
+                return;
+            }
+
             if (_leafIsVertexColored)
             {
                 // 頂点カラーの葉っぱ: _BaseColor は明るさの掛け算

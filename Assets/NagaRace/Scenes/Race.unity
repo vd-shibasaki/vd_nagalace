@@ -165,6 +165,7 @@ MonoBehaviour:
   _playbackSpeed: 1
   _camera: {fileID: 1076707567}
   _font: {fileID: 12800000, guid: 35377ce6807da64479fa99e679ec4c20, type: 3}
+  _boldFont: {fileID: 12800000, guid: 1a1d88a64c5ff7b4699729dd84b74c6b, type: 3}
   _waterMaterial: {fileID: 2100000, guid: 8cfa484dfde6ebb428beceb311a38b9e, type: 2}
   _bankMaterial: {fileID: 2100000, guid: 8b650d1cf50fbe84db6d86ebc49aa83a, type: 2}
   _lineMaterial: {fileID: 2100000, guid: 16f6682d70c84d742961512813449c24, type: 2}
@@ -176,6 +177,8 @@ MonoBehaviour:
   _leafMaterial: {fileID: 2100000, guid: a8c0e2f4b6d84f7a9c1e3a5b7d9f1c36, type: 2}
   _faceMaterial: {fileID: 2100000, guid: d5f7b9c1e3a24b4d8f6c8e0a2b4d6f81, type: 2}
   _characters: {fileID: 11400000, guid: f7b9d1e3a5c74e6f8b2d4f6a8c0e2b45, type: 2}
+  _uiArt: {fileID: 11400000, guid: 09c154f4809e986449e99e94e2899191, type: 2}
+  _environmentArt: {fileID: 11400000, guid: 332e0006aa5edc246b5ab87eba2d0d31, type: 2}
   _geometrySettings:
     _meanderAmplitude: 26
     _meanderWavelength: 650

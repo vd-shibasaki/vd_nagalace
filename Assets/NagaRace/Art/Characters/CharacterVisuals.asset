@@ -15,65 +15,99 @@ MonoBehaviour:
   _looks:
   - _key: akane
     _speciesId: maple
-    _displayName: "アカネ"
+    _displayName: "\u30A2\u30AB\u30CD"
     _face: {fileID: 2800000, guid: ff8b0b082f6dd962bcde0baf14b2e101, type: 3}
     _icon: {fileID: 21300000, guid: c832e21b96f9016954f36a7967616863, type: 3}
-    _skin: {r: 0.980, g: 0.839, b: 0.675, a: 1}
+    _skin: {r: 0.98, g: 0.839, b: 0.675, a: 1}
     _leaf: {r: 0.898, g: 0.325, b: 0.239, a: 1}
     _shape: 0
+    _model: {fileID: 919132149155446097, guid: d7b296b755191cd499f2fb3295aba4f9, type: 3}
+    _modelScale: 1.5
+    _modelTexture: {fileID: 2800000, guid: 68f859eca0fe0784eb8fefd807e35550, type: 3}
+    _motion: {fileID: 9100000, guid: 3acedf2b46fd3f84ead519b7fb4d7c80, type: 2}
   - _key: ichousuke
     _speciesId: ginkgo
-    _displayName: "イチョウ助"
+    _displayName: "\u30A4\u30C1\u30E7\u30A6\u52A9"
     _face: {fileID: 2800000, guid: 9559177ad98f8350f2085e1d14b64aa8, type: 3}
     _icon: {fileID: 21300000, guid: e6acbc457714250c32b273c24a3b870a, type: 3}
     _skin: {r: 0.988, g: 0.871, b: 0.431, a: 1}
-    _leaf: {r: 0.914, g: 0.710, b: 0.184, a: 1}
+    _leaf: {r: 0.914, g: 0.71, b: 0.184, a: 1}
     _shape: 1
+    _model: {fileID: 919132149155446097, guid: 137d0b638d6d52147a6fe0a3734a1475, type: 3}
+    _modelScale: 1.5
+    _modelTexture: {fileID: 2800000, guid: 9c5cf19734ee6ae4ab9907c8cb2aeb19, type: 3}
+    _motion: {fileID: 9100000, guid: 0413a11c56065094c904041152e52caf, type: 2}
   - _key: hasumaru
     _speciesId: lotus
-    _displayName: "ハスまる"
+    _displayName: "\u30CF\u30B9\u307E\u308B"
     _face: {fileID: 2800000, guid: b143bbee234073dc7e3858432777c7ac, type: 3}
     _icon: {fileID: 21300000, guid: fdd6ccb64c64a2d090ce7ef98f32fa6f, type: 3}
     _skin: {r: 0.847, g: 0.925, b: 0.753, a: 1}
     _leaf: {r: 0.298, g: 0.686, b: 0.416, a: 1}
     _shape: 2
+    _model: {fileID: 919132149155446097, guid: 7fc1fade4d4d23641a5ddd75c720c802, type: 3}
+    _modelScale: 1.5
+    _modelTexture: {fileID: 2800000, guid: 6716155bad8335848b38762bcd77025b, type: 3}
+    _motion: {fileID: 9100000, guid: 19fcce022ff96f546b80e6fc01d130f6, type: 2}
   - _key: sakurai
     _speciesId: sakura
-    _displayName: "サクライ"
+    _displayName: "\u30B5\u30AF\u30E9\u30A4"
     _face: {fileID: 2800000, guid: 1ab039979ae0b802115c0bd782c404b5, type: 3}
     _icon: {fileID: 21300000, guid: 559197d4e03831e98a353364297125a0, type: 3}
-    _skin: {r: 0.980, g: 0.800, b: 0.839, a: 1}
-    _leaf: {r: 0.925, g: 0.561, b: 0.690, a: 1}
+    _skin: {r: 0.98, g: 0.8, b: 0.839, a: 1}
+    _leaf: {r: 0.925, g: 0.561, b: 0.69, a: 1}
     _shape: 3
+    _model: {fileID: 919132149155446097, guid: bab272806655fa346bf63c0cf521ea3a, type: 3}
+    _modelScale: 1.5
+    _modelTexture: {fileID: 2800000, guid: 9786c4dafa4d03146bc595e89e88f7a9, type: 3}
+    _motion: {fileID: 9100000, guid: 208b6c3613787e54f93663e279d1b647, type: 2}
   - _key: donguri
     _speciesId: acorn
-    _displayName: "ドングリ"
+    _displayName: "\u30C9\u30F3\u30B0\u30EA"
     _face: {fileID: 2800000, guid: e590fbf0484d1ef98d99dec17ee081f6, type: 3}
     _icon: {fileID: 21300000, guid: 711576b4160ca7f6e737a0685c2a82ae, type: 3}
     _skin: {r: 0.949, g: 0.816, b: 0.596, a: 1}
-    _leaf: {r: 0.604, g: 0.420, b: 0.247, a: 1}
+    _leaf: {r: 0.604, g: 0.42, b: 0.247, a: 1}
     _shape: 4
+    _model: {fileID: 919132149155446097, guid: ad1f3c292897b2e41919287a74058d20, type: 3}
+    _modelScale: 1.5
+    _modelTexture: {fileID: 2800000, guid: c791b45ad65d0214e84066b07deda724, type: 3}
+    _motion: {fileID: 9100000, guid: 7095ccb5ecd68fc4b9cc5c798b5fec98, type: 2}
   - _key: warumomiji
     _speciesId: bad_leaf
-    _displayName: "ワルモミジ"
+    _displayName: "\u30EF\u30EB\u30E2\u30DF\u30B8"
     _face: {fileID: 2800000, guid: 92b5fe898b50d0b35bfbfb6b50fbbf69, type: 3}
     _icon: {fileID: 21300000, guid: 8885b912c52db55f7c449e84b4ebd50c, type: 3}
     _skin: {r: 0.871, g: 0.408, b: 0.408, a: 1}
     _leaf: {r: 0.627, g: 0.118, b: 0.141, a: 1}
     _shape: 5
+    _model: {fileID: 919132149155446097, guid: 0bb38668fd41a8d48836786ea74247c0, type: 3}
+    _modelScale: 1.5
+    _modelTexture: {fileID: 2800000, guid: cb80d254e6ef5e343aa843a44923abbc, type: 3}
+    _motion: {fileID: 9100000, guid: e96b0a1983454a5469927aab8ec4c9ca, type: 2}
   - _key: kurogashi
     _speciesId: bad_leaf
-    _displayName: "クロガシ"
+    _displayName: "\u30AF\u30ED\u30AC\u30B7"
     _face: {fileID: 2800000, guid: 71116b8c5c867ef759a2478cd5e5ea50, type: 3}
     _icon: {fileID: 21300000, guid: ba6c0b77d84f508bede27bb157bfc742, type: 3}
     _skin: {r: 0.463, g: 0.298, b: 0.549, a: 1}
     _leaf: {r: 0.361, g: 0.204, b: 0.478, a: 1}
     _shape: 5
+    _model: {fileID: 919132149155446097, guid: 3edaf30e70c67054ba2cb7e00777492d, type: 3}
+    _modelScale: 1.5
+    _modelTexture: {fileID: 2800000, guid: 5fca7361566894942ba180d28cd0a121, type: 3}
+    _motion: {fileID: 9100000, guid: 66b5d077aabb7814e8b12d569a3545ae, type: 2}
   - _key: matsuouji_hashou
     _speciesId: boss
-    _displayName: "まつおうじ葉しょう"
+    _displayName: "\u307E\u3064\u304A\u3046\u3058\u8449\u3057\u3087\u3046"
     _face: {fileID: 2800000, guid: 81caee9afc34f3ba14db8cf404edc1c9, type: 3}
     _icon: {fileID: 21300000, guid: 68a1984b0743665082904704e3f2920d, type: 3}
     _skin: {r: 0.706, g: 0.439, b: 0.706, a: 1}
-    _leaf: {r: 0.424, g: 0.180, b: 0.424, a: 1}
+    _leaf: {r: 0.424, g: 0.18, b: 0.424, a: 1}
     _shape: 5
+    _model: {fileID: 919132149155446097, guid: e441d6af929a4cb408f0c6b1c2f0ca37, type: 3}
+    _modelScale: 1.5
+    _modelTexture: {fileID: 2800000, guid: ee96977696055334797ff4c88837f1a5, type: 3}
+    _motion: {fileID: 9100000, guid: d008c9e1e22774d4c89ee28aeb502e84, type: 2}
+  _modelMaterial: {fileID: 2100000, guid: 4913b2b27cf47764190ddb557b691402, type: 2}
+  _boatModel: {fileID: 919132149155446097, guid: 5fd8c06526f68cc4ab298c7304b94430, type: 3}

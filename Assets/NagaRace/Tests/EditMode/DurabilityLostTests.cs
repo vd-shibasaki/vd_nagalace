@@ -63,6 +63,37 @@ namespace NagaRace.Tests.EditMode
         }
 
         [Test]
+        public void 炉が止まる以上の故障は競走中止になり_以後はダメージを受けない()
+        {
+            int severe = 0;
+            int minor = 0;
+            for (ulong seed = 1; seed <= 400 && severe < 10; seed++)
+            {
+                var result = RunReckless("test_rapid", PlayerWith(60, fatigue: 60), seed, overrun: 6.0);
+                var failures = result.Events.Where(e => e.EntrantIndex == Player && e.Type == RaceEventType.FurnaceFailureOccurred).ToList();
+                if (failures.Count == 0) continue;
+                // 軽い故障（走り続ける）のあとに重い故障が起きることもあるので、最後の故障を見る
+                var failure = failures[failures.Count - 1];
+                var placing = result.PlacingOf(Player);
+                if ((int)failure.Value < (int)FurnaceFailure.FurnaceDamage)
+                {
+                    minor++;
+                    continue;
+                }
+
+                severe++;
+                Assert.IsTrue(placing.Retired, $"seed {seed}: 炉が止まる故障なのに走り続けた");
+                Assert.IsFalse(placing.Finished, $"seed {seed}: 炉が止まる故障なのにゴールした");
+                // 故障した Tick より後には、自キャラのダメージ・故障・接触は起きない
+                Assert.IsFalse(result.Events.Any(e => e.EntrantIndex == Player && e.Tick > failure.Tick
+                    && (e.Type == RaceEventType.FurnaceFailureOccurred || e.Type == RaceEventType.Contact || e.Type == RaceEventType.Stumble)), $"seed {seed}: 中止後に出来事が起きた");
+            }
+
+            TestContext.WriteLine($"炉が止まる故障 {severe} 回 / 軽い故障 {minor} 回");
+            Assert.Greater(severe, 0, "炉が止まる故障が起きなかった（テストの条件を見直す）");
+        }
+
+        [Test]
         public void C02_Lostは危険なコースか低耐久のときだけ起きる()
         {
             int lost = 0;

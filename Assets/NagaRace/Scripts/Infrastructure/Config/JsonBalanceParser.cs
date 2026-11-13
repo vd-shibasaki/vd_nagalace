@@ -44,6 +44,8 @@ namespace NagaRace.Infrastructure.Config
             RequireRange(errors, "stats.goodFlowSkewByJudgement", c.Stats.GoodFlowSkewByJudgement);
             if (c.Stats.DecelRate <= 0) errors.Add("stats.decelRate");
             if (c.Lane.RacerWidthMeters <= 0) errors.Add("lane.racerWidthMeters");
+            if (c.Lane.RacerLengthMeters <= 0) errors.Add("lane.racerLengthMeters");
+            if (c.Lane.BlockDistanceMeters <= c.Lane.RacerLengthMeters) errors.Add("lane.blockDistanceMeters（racerLengthMeters より長くする）");
 
             if (errors.Count > 0)
             {

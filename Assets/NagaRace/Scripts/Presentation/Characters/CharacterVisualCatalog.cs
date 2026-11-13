@@ -28,6 +28,14 @@ namespace NagaRace.Presentation.Characters
         [SerializeField] private Color _skin = Color.white;
         [SerializeField] private Color _leaf = Color.green;
         [SerializeField] private LeafShape _shape;
+        [Tooltip("正式モデル（Blender で作った FBX。子に Body と Face のメッシュ）。空なら仮モデル（_shape の形）で組み立てる")]
+        [SerializeField] private GameObject _model;
+        [Tooltip("正式モデルの大きさの倍率（仮モデルの体の大きさに合わせる）")]
+        [SerializeField] private float _modelScale = 1f;
+        [Tooltip("正式モデルの色のテクスチャ（Blender で焼いたもの。A = 葉脈）。空なら頂点カラー")]
+        [SerializeField] private Texture2D _modelTexture;
+        [Tooltip("正式モデルの動き（Idle / Walk / Happy / Hurt の Animator Controller）。空なら動かさない")]
+        [SerializeField] private RuntimeAnimatorController _motion;
 
         public string Key => _key;
         public string SpeciesId => _speciesId;
@@ -41,6 +49,11 @@ namespace NagaRace.Presentation.Characters
         /// <summary>葉っぱの色（UI のキャラ色にも使う）。</summary>
         public Color Leaf => _leaf;
         public LeafShape Shape => _shape;
+        /// <summary>正式モデル。null なら仮モデル。</summary>
+        public GameObject Model => _model;
+        public float ModelScale => _modelScale <= 0f ? 1f : _modelScale;
+        public Texture2D ModelTexture => _modelTexture;
+        public RuntimeAnimatorController Motion => _motion;
     }
 
     /// <summary>
@@ -51,8 +64,14 @@ namespace NagaRace.Presentation.Characters
     public sealed class CharacterVisualCatalog : ScriptableObject
     {
         [SerializeField] private List<CharacterLook> _looks = new List<CharacterLook>();
+        [Tooltip("正式モデル用のマテリアル（NagaRace/CharacterSoft）")]
+        [SerializeField] private Material _modelMaterial;
+        [Tooltip("葉の舟の正式モデル（全キャラ共通）。空ならコードで作った舟")]
+        [SerializeField] private GameObject _boatModel;
 
         public IReadOnlyList<CharacterLook> Looks => _looks;
+        public Material ModelMaterial => _modelMaterial;
+        public GameObject BoatModel => _boatModel;
 
         /// <summary>種族と個体 id から見た目を選ぶ。見つからなければ先頭（なければ null）。</summary>
         public CharacterLook Find(string speciesId, string characterId = null)

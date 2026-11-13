@@ -51,6 +51,7 @@ namespace NagaRace.Domain.Race
 
         public double AccelMultiplier => _f.AccelMultiplier;
         public double ContactSlowdownMultiplier => _f.ContactSlowdownMultiplier;
+        public double BlockReactionMultiplier => _f.BlockReactionMultiplier;
         public double PoorZoneStumbleMultiplier => _f.PoorZoneStumbleMultiplier;
 
         public double IgnitionLag(RaceEntrant e) => MathUtil.LerpByStat(_f.IgnitionLagSecondsByStartup, e.Furnace.Startup);

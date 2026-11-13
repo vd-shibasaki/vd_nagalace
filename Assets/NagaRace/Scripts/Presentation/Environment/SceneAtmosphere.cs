@@ -6,14 +6,14 @@ namespace NagaRace.Presentation.Environment
 {
     /// <summary>
     /// 空・霧・環境光・太陽・ポストエフェクトをまとめて整える（06 §12「背景」）。
-    /// 晴れた午前の川辺。遠くは霞ませて奥行きを出し、光はやわらかく、色は少しだけ鮮やかに。
+    /// 晴れた午前の川辺。空は澄んだ青、霧は遠くだけ。光はやわらかく少し暖かく、色は鮮やかに（art_reference の明るい絵本の色）。
     /// </summary>
     public static class SceneAtmosphere
     {
-        public static readonly Color Horizon = new Color(0.84f, 0.91f, 0.96f);
+        public static readonly Color Horizon = new Color(0.80f, 0.90f, 0.99f);
         private static Volume _volume;
 
-        public static void Apply(Camera camera, Material skyMaterial, float fogStart = 180f, float fogEnd = 950f)
+        public static void Apply(Camera camera, Material skyMaterial, float fogStart = 260f, float fogEnd = 1300f)
         {
             if (skyMaterial != null)
             {
@@ -37,6 +37,7 @@ namespace NagaRace.Presentation.Environment
             if (camera != null)
             {
                 camera.farClipPlane = Mathf.Max(camera.farClipPlane, 1600f);
+                EnvironmentArt.ConfigureCamera(camera);
                 var data = camera.GetUniversalAdditionalCameraData();
                 if (data != null)
                 {
@@ -47,6 +48,17 @@ namespace NagaRace.Presentation.Environment
             }
 
             EnsureVolume();
+        }
+
+        /// <summary>
+        /// 日の向きを、toLight（照らす物から日へ向かう向き）に変える。リザルトでキャラの顔を正面から照らすため。
+        /// 次に Apply を呼ぶと元の午前の光へ戻る。
+        /// </summary>
+        public static void LightFrom(Vector3 toLight)
+        {
+            var sun = RenderSettings.sun;
+            if (sun == null || toLight.sqrMagnitude < 1e-4f) return;
+            sun.transform.rotation = Quaternion.LookRotation(-toLight.normalized, Vector3.up);
         }
 
         private static void ConfigureSun()
@@ -73,7 +85,7 @@ namespace NagaRace.Presentation.Environment
             // 斜め後ろからの午前の光。影はやわらかく、真っ黒にしない
             sun.transform.rotation = Quaternion.Euler(46f, -32f, 0f);
             sun.color = new Color(1f, 0.95f, 0.86f);
-            sun.intensity = 1.25f;
+            sun.intensity = 1.35f;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.7f;
             RenderSettings.sun = sun;
@@ -100,9 +112,16 @@ namespace NagaRace.Presentation.Environment
             tonemapping.mode.Override(TonemappingMode.Neutral);
 
             var color = profile.Add<ColorAdjustments>(true);
-            color.postExposure.Override(0f);
+            color.postExposure.Override(0.1f);
             color.contrast.Override(14f);
-            color.saturation.Override(18f);
+            color.saturation.Override(26f);
+
+            // 日なたはほんのり暖かく、陰はほんのり青く（絵本のような空気感。全体が灰色っぽく沈まないように）
+            var white = profile.Add<WhiteBalance>(true);
+            white.temperature.Override(9f);
+            var tones = profile.Add<ShadowsMidtonesHighlights>(true);
+            tones.shadows.Override(new Vector4(0.95f, 0.99f, 1.08f, 0f));
+            tones.highlights.Override(new Vector4(1.04f, 1.01f, 0.95f, 0f));
 
             var vignette = profile.Add<Vignette>(true);
             vignette.intensity.Override(0.18f);

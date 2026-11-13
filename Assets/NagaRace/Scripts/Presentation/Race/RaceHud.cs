@@ -30,7 +30,8 @@ namespace NagaRace.Presentation.Race
     {
         private static readonly Color PlayerHighlight = new Color(0.98f, 0.55f, 0.12f);
         private static readonly Color PanelColor = new Color(1f, 1f, 1f, 0.9f);
-        private static readonly Color Glass = new Color(0.04f, 0.1f, 0.13f, 0.55f);
+        // 後ろを流れるキャラや水しぶきが透けて文字が読みにくくならない濃さ
+        private static readonly Color Glass = new Color(0.04f, 0.1f, 0.13f, 0.74f);
         private static readonly Color Dark = new Color(0.18f, 0.24f, 0.21f);
         private static readonly Color Green = new Color(0.25f, 0.68f, 0.35f);
         private static readonly Color Gold = new Color(1f, 0.84f, 0.2f);
@@ -49,7 +50,12 @@ namespace NagaRace.Presentation.Race
         private readonly List<Image> _rowHighlights = new List<Image>();
         private readonly List<Image> _rowIcons = new List<Image>();
         private readonly List<Text> _rowNumbers = new List<Text>();
+        /// <summary>順位列のアイコンの下の丸（キャラの色を薄く。UI 素材がなければ null）。</summary>
+        private readonly List<Image> _rowBacks = new List<Image>();
+        private Image _woundLeaf;
         private readonly List<Text> _noticeTexts = new List<Text>();
+        /// <summary>お知らせのできごとの色（縁取りの色。行を詰めるときに一緒に写す）。</summary>
+        private readonly List<Color> _noticeColors = new List<Color>();
         private readonly List<float> _noticeTimers = new List<float>();
         private GameObject _resultPanel;
         private Button _resultButton;
@@ -263,6 +269,7 @@ namespace NagaRace.Presentation.Race
 
                 var row = rows[i];
                 _rowHighlights[i].enabled = row.IsPlayer;
+                if (_rowBacks[i] != null) _rowBacks[i].color = row.IsOut ? new Color(0.5f, 0.5f, 0.5f) : Color.Lerp(Color.white, row.Color, 0.35f);
                 _rowNumbers[i].text = $"<b>{i + 1}</b>";
                 _rowNumbers[i].color = row.IsPlayer ? Ink : Color.white;
                 var icon = _rowIcons[i];
@@ -313,6 +320,11 @@ namespace NagaRace.Presentation.Race
             _woundText.text = $"<b>{names[stage]}</b>";
             _woundRing.color = colors[stage];
             _woundBack.color = skin;
+            if (_woundLeaf != null)
+            {
+                _woundLeaf.sprite = UiSprites.Wound(stage);
+                _woundLeaf.color = Color.Lerp(Color.white, colors[stage], 0.75f);
+            }
             _woundFace.enabled = face != null;
             if (face != null)
             {
@@ -361,19 +373,73 @@ namespace NagaRace.Presentation.Race
         /// <summary>画面上部中央に短い通知を出す（流れに乗った・接触 など）。</summary>
         public void ShowNotice(string text, Color color)
         {
+            string label = $"<b>{text}</b>";
+            // 同じ文が出ているうちは積まずに出し直す（「流心に乗った！」が縦に並んで読みにくくなるため）
+            for (int i = 0; i < _noticeTexts.Count; i++)
+            {
+                if (_noticeTimers[i] <= 0f || (_noticeTexts[i].text != label && _noticeTexts[i].text != text)) continue;
+                if (i == 0)
+                {
+                    _noticeTimers[0] = 2.2f;
+                    SetNoticeColor(0, color);
+                    return;
+                }
+
+                // 下の行から外して先頭へ（下の行は詰める）
+                for (int k = i; k < _noticeTexts.Count - 1; k++)
+                {
+                    CopyText(_noticeTexts[k], _noticeTexts[k + 1]);
+                    SetNoticeColor(k, _noticeColors[k + 1]);
+                    _noticeTimers[k] = _noticeTimers[k + 1];
+                }
+
+                _noticeTexts[_noticeTexts.Count - 1].text = string.Empty;
+                _noticeTimers[_noticeTexts.Count - 1] = 0f;
+                break;
+            }
+
             // 古いものから押し出す
             for (int i = _noticeTexts.Count - 1; i > 0; i--)
             {
-                _noticeTexts[i].text = _noticeTexts[i - 1].text;
-                _noticeTexts[i].color = _noticeTexts[i - 1].color;
+                CopyText(_noticeTexts[i], _noticeTexts[i - 1]);
+                SetNoticeColor(i, _noticeColors[i - 1]);
                 _noticeTimers[i] = _noticeTimers[i - 1];
             }
 
-            _noticeTexts[0].text = $"<b>{text}</b>";
+            _noticeTexts[0].text = label;
             // 押し出された行は早めに消す（新しい行が主役）
             for (int i = 1; i < _noticeTexts.Count; i++) _noticeTimers[i] = Mathf.Min(_noticeTimers[i], 1.2f);
-            _noticeTexts[0].color = color;
+            SetNoticeColor(0, color);
             _noticeTimers[0] = 2.2f;
+        }
+
+        /// <summary>
+        /// お知らせの色（できごとの色）。文字は白のまま、色は太い縁取りに付ける（白い太字＋色の縁取り＋紺の外縁。ロゴと同じ読み方）。
+        /// 明るい色（水色・黄色など）は縁取りが白に負けないよう少し濃くする。
+        /// </summary>
+        private void SetNoticeColor(int index, Color color)
+        {
+            _noticeColors[index] = color;
+            var text = _noticeTexts[index];
+            var outlines = text.GetComponents<Outline>();
+            if (outlines.Length < 3)
+            {
+                text.color = color;
+                return;
+            }
+
+            Color.RGBToHSV(color, out float h, out float sat, out float v);
+            var rim = Color.HSVToRGB(h, Mathf.Clamp01(sat * 1.15f + 0.1f), Mathf.Min(v, 0.78f));
+            rim.a = 1f;
+            text.color = new Color(1f, 1f, 1f, color.a);
+            outlines[0].effectColor = rim;
+            outlines[1].effectColor = rim;
+        }
+
+        private static void CopyText(Text to, Text from)
+        {
+            if (to is NagaText naga) naga.CopyFrom(from);
+            else to.text = from.text;
         }
 
         /// <summary>右下の吹き出しで、ひとこと（「ここで加速だ！」など）。</summary>
@@ -395,7 +461,11 @@ namespace NagaRace.Presentation.Race
             RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 (RectTransform)_canvas.transform, screenPosition, null, out var local);
             var rect = (RectTransform)_playerLabel.transform;
-            rect.anchoredPosition = local + new Vector2(0f, 34f);
+            var position = local + new Vector2(0f, 34f);
+            // 上の通知（3行ぶん）と下の炉・実況の帯にはかぶせない
+            float halfHeight = ((RectTransform)_canvas.transform).rect.height / 2f;
+            position.y = Mathf.Clamp(position.y, -halfHeight + PlayerLabelBottomMargin, halfHeight - PlayerLabelTopMargin);
+            rect.anchoredPosition = position;
         }
 
         public void ShowResult(IReadOnlyList<string> lines, string buttonLabel = null, System.Action onButton = null)
@@ -470,7 +540,8 @@ namespace NagaRace.Presentation.Race
             var anchor = new Vector2(0f, 1f);
             // 大きな順位（黄色のグラデーションに濃い縁取り）
             _rankText = UiFactory.Label("Rank", _playRoot, _font, 56, TextAnchor.UpperLeft, anchor, anchor, new Vector2(30f, -4f), new Vector2(320f, 150f), Color.white);
-            Object.Destroy(_rankText.GetComponent<Outline>());
+            // 縁取りと影は下で付け直す（グラデーションを先に掛けるため。Outline は Shadow の派生）
+            foreach (var effect in _rankText.GetComponents<Shadow>()) Object.DestroyImmediate(effect);
             _rankText.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 0.97f, 0.55f), new Color(1f, 0.62f, 0.08f));
             var outline = _rankText.gameObject.AddComponent<Outline>();
             outline.effectColor = Ink;
@@ -478,8 +549,9 @@ namespace NagaRace.Presentation.Race
             var outline2 = _rankText.gameObject.AddComponent<Outline>();
             outline2.effectColor = Ink;
             outline2.effectDistance = new Vector2(-3f, 3f);
-            _rankText.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.35f);
-            _rankText.gameObject.GetComponent<Shadow>().effectDistance = new Vector2(4f, -7f);
+            var drop = _rankText.gameObject.AddComponent<Shadow>();
+            drop.effectColor = new Color(0f, 0f, 0f, 0.35f);
+            drop.effectDistance = new Vector2(4f, -7f);
 
             // 区間と残り距離（LAP の代わり）
             var pill = UiFactory.Panel("SectionPill", _playRoot, anchor, anchor, new Vector2(30f, -150f), new Vector2(330f, 46f), Glass);
@@ -495,10 +567,29 @@ namespace NagaRace.Presentation.Race
                 var highlight = UiFactory.Panel("Highlight", row, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(104f, rowHeight - 4f), Gold);
                 highlight.enabled = false;
                 var number = UiFactory.Label("Number", row, _font, 30, TextAnchor.MiddleCenter, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(6f, 0f), new Vector2(34f, rowHeight), Color.white);
+                Image back = null;
+                if (UiSprites.RankSlotBack != null)
+                {
+                    back = UiFactory.Rect("Back", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(44f, 0f), new Vector2(56f, 56f)).gameObject.AddComponent<Image>();
+                    back.sprite = UiSprites.RankSlotBack;
+                    back.raycastTarget = false;
+                }
+
                 var iconRect = UiFactory.Rect("Icon", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(42f, 0f), new Vector2(58f, 58f));
                 var icon = iconRect.gameObject.AddComponent<Image>();
                 icon.raycastTarget = false;
                 icon.sprite = UiSprites.Circle;
+                if (UiSprites.RankSlot != null)
+                {
+                    // 白い縁＋紺の縁取りの丸（race_ui_design.png の順位列）
+                    var slot = UiFactory.Rect("Slot", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(42f, 0f), new Vector2(60f, 60f)).gameObject.AddComponent<Image>();
+                    slot.sprite = UiSprites.RankSlot;
+                    slot.raycastTarget = false;
+                    iconRect.sizeDelta = new Vector2(54f, 54f);
+                    iconRect.anchoredPosition = new Vector2(45f, 1f);
+                }
+
+                _rowBacks.Add(back);
                 _rowHighlights.Add(highlight);
                 _rowNumbers.Add(number);
                 _rowIcons.Add(icon);
@@ -521,6 +612,16 @@ namespace NagaRace.Presentation.Race
 
             // ミニマップ（景色が透ける薄い板）
             var panel = UiFactory.Panel("MinimapPanel", _playRoot, anchor, anchor, new Vector2(-28f, -144f), new Vector2(420f, 260f), new Color(0.04f, 0.12f, 0.16f, 0.32f));
+            if (UiSprites.MinimapFrame != null)
+            {
+                // ガラスに白い二重の縁（race_ui_design.png ④）
+                var rim = panel.transform.Find("GlassRim");
+                if (rim != null) Object.DestroyImmediate(rim.gameObject);
+                panel.sprite = UiSprites.MinimapFrame;
+                panel.color = Color.white;
+                panel.pixelsPerUnitMultiplier = 2.2f;
+            }
+
             _minimapRoot = panel.rectTransform;
         }
 
@@ -529,18 +630,41 @@ namespace NagaRace.Presentation.Race
             var anchor = new Vector2(0.5f, 1f);
             for (int i = 0; i < 3; i++)
             {
-                var notice = UiFactory.Label($"Notice{i}", _playRoot, _font, i == 0 ? 46 : 28, TextAnchor.MiddleCenter, anchor, new Vector2(0.5f, 0.5f), new Vector2(0f, i == 0 ? -64f : -76f - i * 44f), new Vector2(760f, i == 0 ? 60f : 40f), Color.white);
-                var outline = notice.GetComponent<Outline>();
-                if (outline != null)
-                {
-                    outline.effectColor = new Color(0.05f, 0.12f, 0.2f, 0.85f);
-                    outline.effectDistance = new Vector2(2.5f, -2.5f);
-                }
+                var notice = UiFactory.Label($"Notice{i}", _playRoot, _font, i == 0 ? 46 : 28, TextAnchor.MiddleCenter, anchor, new Vector2(0.5f, 0.5f), new Vector2(0f, i == 0 ? -64f : -76f - i * 44f), new Vector2(900f, i == 0 ? 64f : 42f), Color.white);
+                StyleNotice(notice, i == 0 ? 1f : 0.6f);
 
                 notice.text = string.Empty;
                 _noticeTexts.Add(notice);
+                _noticeColors.Add(Color.white);
                 _noticeTimers.Add(0f);
             }
+        }
+
+        /// <summary>
+        /// お知らせの文字: 色の文字に太い白縁、その外に紺の縁取りと影（race_ui_design.png の吹き出し・ロゴの縁取り）。
+        /// 縁取りは効果を重ねて作る（白の縁 → それごと紺で縁取る）。
+        /// </summary>
+        private static void StyleNotice(Text text, float weight)
+        {
+            foreach (var effect in text.GetComponents<Shadow>()) Object.DestroyImmediate(effect);
+            var rim = new Color(0.12f, 0.45f, 0.85f, 1f);
+            var ink = new Color(0.04f, 0.12f, 0.3f, 0.95f);
+            // 太すぎると画数の多い字（接触・葉脈炉）の中が埋まって四角く見えるので、縁は細めに重ねる
+            float w = 1.5f * weight + 0.5f;
+            AddOutline(text, rim, new Vector2(w, w));
+            AddOutline(text, rim, new Vector2(w * 1.25f, 0f));
+            AddOutline(text, ink, new Vector2(0.8f * weight + 0.4f, 0.8f * weight + 0.4f));
+            var drop = text.gameObject.AddComponent<Shadow>();
+            drop.effectColor = new Color(0f, 0.05f, 0.15f, 0.35f);
+            drop.effectDistance = new Vector2(0f, -4f * weight - 1f);
+        }
+
+        private static void AddOutline(Text text, Color color, Vector2 distance)
+        {
+            var outline = text.gameObject.AddComponent<Outline>();
+            outline.effectColor = color;
+            outline.effectDistance = distance;
+            outline.useGraphicAlpha = true;
         }
 
         /// <summary>右下: 自キャラの顔と傷みの段階（Q-10）。</summary>
@@ -563,6 +687,14 @@ namespace NagaRace.Presentation.Race
             UiFactory.Label("Caption", panel.transform, _font, 20, TextAnchor.LowerLeft, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(116f, 18f), new Vector2(170f, 28f), new Color(1f, 1f, 1f, 0.8f)).text = "葉っぱの様子";
             _woundText = UiFactory.Label("Stage", panel.transform, _font, 34, TextAnchor.MiddleLeft, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(116f, -14f), new Vector2(170f, 44f), Color.white);
             Object.Destroy(_woundText.GetComponent<Outline>());
+            if (UiSprites.Wound(0) != null)
+            {
+                // 傷みの5段階の葉（欠け・ひびが増える）。段階の色で染める
+                panel.rectTransform.sizeDelta = new Vector2(340f, 100f);
+                _woundLeaf = UiFactory.Rect("Leaf", panel.transform, new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-36f, 0f), new Vector2(56f, 56f)).gameObject.AddComponent<Image>();
+                _woundLeaf.sprite = UiSprites.Wound(0);
+                _woundLeaf.raycastTarget = false;
+            }
         }
 
         /// <summary>引き上げボタン（右下・葉っぱの様子の上。Q-31）。長押し中は左の輪が満ちていく。</summary>
@@ -618,11 +750,23 @@ namespace NagaRace.Presentation.Race
             var anchor = new Vector2(1f, 0f);
             var bubble = UiFactory.Panel("Hint", _playRoot, anchor, new Vector2(0.5f, 0f), new Vector2(-170f, 262f), new Vector2(300f, 68f), Color.white);
             bubble.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0.1f, 0.2f, 0.3f);
-            // しっぽ（45度回した小さな四角）
-            var tail = UiFactory.Panel("Tail", bubble.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(40f, 2f), new Vector2(22f, 22f), Color.white);
-            tail.sprite = null;
-            tail.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            tail.transform.SetAsFirstSibling();
+            if (UiSprites.Bubble != null && UiSprites.BubbleTail != null)
+            {
+                // 白い吹き出しに紺の縁取り（race_ui_design.png の「ここで加速だ！」）
+                bubble.sprite = UiSprites.Bubble;
+                bubble.pixelsPerUnitMultiplier = 1.4f;
+                var tailArt = UiFactory.Rect("Tail", bubble.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(46f, 3f), new Vector2(30f, 30f)).gameObject.AddComponent<Image>();
+                tailArt.sprite = UiSprites.BubbleTail;
+                tailArt.raycastTarget = false;
+            }
+            else
+            {
+                // しっぽ（45度回した小さな四角）
+                var tail = UiFactory.Panel("Tail", bubble.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(40f, 2f), new Vector2(22f, 22f), Color.white);
+                tail.sprite = null;
+                tail.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                tail.transform.SetAsFirstSibling();
+            }
             _hintText = UiFactory.Label("Text", bubble.transform, _font, 30, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(270f, 64f), new Color(0.12f, 0.42f, 0.78f));
             _hint = bubble.rectTransform;
             _hint.localRotation = Quaternion.Euler(0f, 0f, 2f);
@@ -647,6 +791,10 @@ namespace NagaRace.Presentation.Race
             _resultPanel = panel.gameObject;
             _resultPanel.SetActive(false);
         }
+
+        /// <summary>頭上ラベルを置かない画面の上端・下端の帯（参照解像度での px）。</summary>
+        private const float PlayerLabelTopMargin = 230f;
+        private const float PlayerLabelBottomMargin = 290f;
 
         private static string FormatTime(float seconds)
         {

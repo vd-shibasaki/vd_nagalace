@@ -21,6 +21,7 @@ namespace NagaRace.Presentation.Environment
             across.y = 0f;
             across.Normalize();
             var rotation = Quaternion.LookRotation(Vector3.Cross(across, Vector3.up), Vector3.up);
+            if (EnvironmentArt.Place(b, "torii", 0, ground, rotation, new Vector3(width / EnvironmentArt.ToriiWidth, height / EnvironmentArt.ToriiHeight, 1f))) return;
             float half = width / 2f;
             foreach (float s in new[] { -1f, 1f })
             {
@@ -48,6 +49,7 @@ namespace NagaRace.Presentation.Environment
         {
             facing.y = 0f;
             var rotation = Quaternion.LookRotation(facing.normalized, Vector3.up);
+            if (EnvironmentArt.Place(b, "banner", BannerVariant(cloth), ground, rotation, Vector3.one * (height / 4.2f))) return;
             b.AddCylinder(ground, 0.07f, 0.06f, height, 6, new Color(0.72f, 0.66f, 0.42f));
             var side = rotation * Vector3.right;
             var center = ground + Vector3.up * (height * 0.58f) + side * 0.45f;
@@ -59,10 +61,30 @@ namespace NagaRace.Presentation.Environment
             b.AddBlob(center + rotation * Vector3.forward * 0.04f, new Vector3(0.24f, 0.24f, 0.03f), rotation, Color.white, Color.white, 0f, new System.Random(1));
         }
 
+        /// <summary>のぼりのモデルの見た目違い（0 赤 / 1 白 / 2 緑 / 3 橙）を、布の色に近いものから選ぶ。</summary>
+        private static int BannerVariant(Color cloth)
+        {
+            Color[] keys = { new Color(0.88f, 0.24f, 0.18f), new Color(0.98f, 0.95f, 0.88f), new Color(0.3f, 0.62f, 0.38f), new Color(0.95f, 0.62f, 0.2f) };
+            int best = 0;
+            float bestD = float.MaxValue;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                float d = Mathf.Abs(keys[i].r - cloth.r) + Mathf.Abs(keys[i].g - cloth.g) + Mathf.Abs(keys[i].b - cloth.b);
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = i;
+                }
+            }
+
+            return best;
+        }
+
         /// <summary>石灯籠。</summary>
         public static void Lantern(MeshBuilder b, Vector3 ground, System.Random r)
         {
             var rotation = Quaternion.Euler(0f, r.Next(90), 0f);
+            if (EnvironmentArt.Place(b, "lantern", 0, ground, rotation, Vector3.one)) return;
             b.AddBox(ground + Vector3.up * 0.15f, new Vector3(0.9f, 0.3f, 0.9f), rotation, Stone * 0.9f);
             b.AddCylinder(ground + Vector3.up * 0.3f, 0.16f, 0.14f, 1.0f, 8, Stone);
             b.AddBox(ground + Vector3.up * 1.4f, new Vector3(0.7f, 0.5f, 0.7f), rotation, Stone, new Color(1f, 0.92f, 0.6f));
@@ -77,6 +99,7 @@ namespace NagaRace.Presentation.Environment
             float length = delta.magnitude;
             if (length < 0.5f) return;
             var rotation = Quaternion.LookRotation(new Vector3(delta.x, 0f, delta.z).normalized, Vector3.up);
+            if (EnvironmentArt.Place(b, "fence", 0, (start + end) / 2f, rotation, new Vector3(1f, 1f, length / EnvironmentArt.FenceLength))) return;
             int posts = Mathf.Max(2, Mathf.CeilToInt(length / 2.2f) + 1);
             for (int i = 0; i < posts; i++)
             {
@@ -92,6 +115,13 @@ namespace NagaRace.Presentation.Environment
         /// <summary>桜の木（丸い花の塊）。</summary>
         public static void CherryTree(MeshBuilder b, Vector3 ground, float scale, System.Random r)
         {
+            if (EnvironmentArt.Has("tree_cherry"))
+            {
+                float s = scale * (0.95f + (float)r.NextDouble() * 0.4f);
+                EnvironmentArt.Place(b, "tree_cherry", r.Next(1000), ground, EnvironmentArt.RandomYaw(r), new Vector3(s, s * (0.9f + (float)r.NextDouble() * 0.2f), s));
+                return;
+            }
+
             float h = (2.4f + (float)r.NextDouble() * 1.2f) * scale;
             b.AddCylinder(ground, 0.24f * scale, 0.13f * scale, h * 0.65f, 6, new Color(0.38f, 0.27f, 0.22f));
             var pink = Color.Lerp(new Color(0.98f, 0.72f, 0.82f), new Color(1f, 0.84f, 0.9f), (float)r.NextDouble());
@@ -112,6 +142,13 @@ namespace NagaRace.Presentation.Environment
             {
                 var p = water + new Vector3(((float)r.NextDouble() - 0.5f) * 2.2f, 0.02f, ((float)r.NextDouble() - 0.5f) * 2.2f);
                 float radius = 0.35f + (float)r.NextDouble() * 0.35f;
+                if (EnvironmentArt.Has("lilypad"))
+                {
+                    EnvironmentArt.Place(b, "lilypad", r.Next(1000), p, EnvironmentArt.RandomYaw(r), new Vector3(radius, 1f, radius));
+                    if (r.NextDouble() < 0.15) EnvironmentArt.Place(b, "lotus", r, p + Vector3.up * 0.04f, EnvironmentArt.RandomYaw(r), 0.9f + (float)r.NextDouble() * 0.3f);
+                    continue;
+                }
+
                 var green = Color.Lerp(new Color(0.32f, 0.6f, 0.28f), new Color(0.45f, 0.72f, 0.32f), (float)r.NextDouble());
                 Disc(b, p, radius, green, Color.Lerp(green, new Color(0.9f, 1f, 0.6f), 0.3f), r.Next(360));
                 if (r.NextDouble() < 0.3)
@@ -132,6 +169,8 @@ namespace NagaRace.Presentation.Environment
         /// <summary>ガマ（茶色い穂のついた葦）。</summary>
         public static void Cattails(MeshBuilder b, Vector3 ground, float scale, System.Random r)
         {
+            if (EnvironmentArt.Place(b, "cattails", r, ground, EnvironmentArt.RandomYaw(r), scale)) return;
+
             int count = 3 + r.Next(4);
             for (int i = 0; i < count; i++)
             {
@@ -152,6 +191,10 @@ namespace NagaRace.Presentation.Environment
             var span = c - a;
             var flat = new Vector3(span.x, 0f, span.z);
             var rotation = Quaternion.LookRotation(flat.normalized, Vector3.up);
+            var groundMid = (a + c) / 2f;
+            groundMid.y = Mathf.Min(a.y, c.y);
+            if (EnvironmentArt.Place(b, "bridge", 0, groundMid, rotation,
+                    new Vector3(deckWidth / 3.2f, rise / EnvironmentArt.BridgeRise, flat.magnitude / EnvironmentArt.BridgeSpan))) return;
             var side = rotation * Vector3.right;
             const int steps = 16;
             Vector3 Arc(float t) => Vector3.Lerp(a, c, t) + Vector3.up * (Mathf.Sin(t * Mathf.PI) * rise);
@@ -192,6 +235,7 @@ namespace NagaRace.Presentation.Environment
             across.y = 0f;
             across.Normalize();
             var rotation = Quaternion.LookRotation(Vector3.Cross(across, Vector3.up), Vector3.up);
+            if (EnvironmentArt.Place(b, "gate_goal", 0, ground, rotation, new Vector3(width / EnvironmentArt.GateWidth, 1f, 1f))) return;
             float half = width / 2f;
             const float height = 5.2f;
             foreach (float s in new[] { -1f, 1f })
@@ -219,6 +263,107 @@ namespace NagaRace.Presentation.Environment
             }
 
             b.AddBox(ground + Vector3.up * (height + 0.1f), new Vector3(width + 0.4f, 0.3f, 0.3f), rotation, ToriiRed);
+        }
+
+        /// <summary>
+        /// 里の民家（白壁＋木の柱＋紺の瓦の切妻屋根。art_reference の里のせせらぎ）。ground は建物の中心の地面、facing は正面（川へ向ける）。
+        /// </summary>
+        public static void House(MeshBuilder b, Vector3 ground, Vector3 facing, float scale, System.Random r)
+        {
+            facing.y = 0f;
+            var rotation = Quaternion.LookRotation(facing.normalized, Vector3.up);
+            if (EnvironmentArt.Has("house"))
+            {
+                EnvironmentArt.Place(b, "house", r.Next(1000), ground, rotation, Vector3.one * scale);
+                return;
+            }
+
+            var right = rotation * Vector3.right;
+            var forward = rotation * Vector3.forward;
+            float w = (4.2f + (float)r.NextDouble() * 1.6f) * scale;
+            float d = (3.4f + (float)r.NextDouble() * 1.0f) * scale;
+            float h = 2.4f * scale;
+            var wall = Color.Lerp(new Color(0.95f, 0.92f, 0.84f), new Color(0.9f, 0.84f, 0.72f), (float)r.NextDouble());
+            Color[] roofs = { new Color(0.24f, 0.32f, 0.5f), new Color(0.3f, 0.28f, 0.3f), new Color(0.55f, 0.27f, 0.2f) };
+            var roof = roofs[r.Next(roofs.Length)];
+
+            // 石の土台・白壁・木の柱と腰板
+            b.AddBox(ground + Vector3.up * 0.15f, new Vector3(w + 0.4f, 0.6f, d + 0.4f), rotation, Stone * 0.9f);
+            b.AddBox(ground + Vector3.up * (0.45f + h / 2f), new Vector3(w, h, d), rotation, wall);
+            b.AddBox(ground + Vector3.up * (0.45f + h * 0.2f), new Vector3(w + 0.04f, h * 0.4f, d + 0.04f), rotation, Wood);
+            foreach (float sx in new[] { -1f, 0f, 1f })
+            {
+                foreach (float sz in new[] { -1f, 1f })
+                {
+                    b.AddBox(ground + right * (w / 2f * sx) + forward * (d / 2f * sz) + Vector3.up * (0.45f + h / 2f), new Vector3(0.18f, h, 0.18f), rotation, DarkWood);
+                }
+            }
+
+            // 正面の窓（障子の明かり）
+            b.AddBox(ground + forward * (d / 2f + 0.03f) + Vector3.up * (0.45f + h * 0.62f), new Vector3(w * 0.42f, h * 0.32f, 0.06f), rotation, new Color(1f, 0.93f, 0.72f));
+
+            // 切妻屋根（棟は左右方向）。軒を出して、少し反らせる
+            float eave = 0.6f * scale;
+            float ridge = 1.5f * scale;
+            var top = ground + Vector3.up * (0.45f + h);
+            var ridgeL = top + Vector3.up * ridge - right * (w / 2f + eave);
+            var ridgeR = top + Vector3.up * ridge + right * (w / 2f + eave);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                var eaveL = top - right * (w / 2f + eave) + forward * ((d / 2f + eave) * s) - Vector3.up * 0.15f;
+                var eaveR = top + right * (w / 2f + eave) + forward * ((d / 2f + eave) * s) - Vector3.up * 0.15f;
+                var outward = (forward * s + Vector3.up).normalized;
+                b.AddQuad(ridgeL, ridgeR, eaveR, eaveL, outward, roof);
+                b.AddQuad(ridgeL - Vector3.up * 0.18f, ridgeR - Vector3.up * 0.18f, eaveR - Vector3.up * 0.18f, eaveL - Vector3.up * 0.18f, -outward, roof * 0.6f);
+            }
+
+            // 妻壁（三角）と棟木
+            foreach (float s in new[] { -1f, 1f })
+            {
+                var c = top + right * (w / 2f * s);
+                var a = c + forward * (d / 2f);
+                var e = c - forward * (d / 2f);
+                var p = c + Vector3.up * (ridge - 0.1f);
+                var n = right * s;
+                if (Vector3.Dot(Vector3.Cross(e - a, p - a), n) < 0f) b.AddFlatTriangle(a, p, e, wall);
+                else b.AddFlatTriangle(a, e, p, wall);
+            }
+
+            b.AddBox(top + Vector3.up * (ridge + 0.05f), new Vector3(w + eave * 2f + 0.2f, 0.25f, 0.3f), rotation, roof * 0.75f);
+        }
+
+        /// <summary>水車（木の輪と小屋）。axle は軸の位置（岸の水際）、across は軸の向き（川を横切る向き）。</summary>
+        public static void WaterWheel(MeshBuilder b, Vector3 axle, Vector3 across, float radius)
+        {
+            across.y = 0f;
+            across.Normalize();
+            if (EnvironmentArt.Place(b, "waterwheel", 0, axle, Quaternion.LookRotation(Vector3.Cross(across, Vector3.up), Vector3.up), Vector3.one * (radius / 2.3f))) return;
+            var along = Vector3.Cross(Vector3.up, across).normalized;
+            const int spokes = 12;
+            float width = radius * 0.45f;
+            for (int i = 0; i < spokes; i++)
+            {
+                float a = i * Mathf.PI * 2f / spokes;
+                var dir = along * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a);
+                var rot = Quaternion.LookRotation(across, dir);
+                // 輻（スポーク）と羽根板
+                b.AddBox(axle + dir * (radius * 0.5f), new Vector3(0.12f, radius, 0.12f), rot, DarkWood);
+                b.AddBox(axle + dir * (radius * 0.95f), new Vector3(0.1f, radius * 0.28f, width), Quaternion.LookRotation(across, Vector3.Cross(across, dir)), Wood);
+                // 外輪
+                float a1 = (i + 1) * Mathf.PI * 2f / spokes;
+                var p0 = axle + dir * radius;
+                var p1 = axle + (along * Mathf.Cos(a1) + Vector3.up * Mathf.Sin(a1)) * radius;
+                foreach (float s in new[] { -0.5f, 0.5f })
+                {
+                    var off = across * (width * s);
+                    b.AddBox((p0 + p1) / 2f + off, new Vector3(0.12f, 0.16f, (p1 - p0).magnitude * 1.05f), Quaternion.LookRotation(p1 - p0, Vector3.Cross(p1 - p0, across)), DarkWood);
+                }
+            }
+
+            b.AddCylinder(axle - across * (width * 0.8f), 0.18f, 0.18f, 0.01f, 8, DarkWood);
+            b.AddBox(axle, new Vector3(0.3f, 0.3f, width * 1.6f), Quaternion.LookRotation(across), DarkWood);
+            // 軸受けの柱
+            b.AddBox(axle + across * (width * 0.75f) + Vector3.down * (radius * 0.5f), new Vector3(0.25f, radius + 0.4f, 0.25f), Quaternion.LookRotation(across), DarkWood);
         }
 
         /// <summary>水平な円盤（蓮の葉）。中心から少し切れ込みを入れる。</summary>

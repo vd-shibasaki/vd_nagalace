@@ -273,6 +273,12 @@ namespace NagaRace.Domain.Race
             {
                 TryLost(racer, DamageCause.Furnace, tick);
             }
+
+            // 炉停止（FurnaceDamage）以上の故障は競走中止。故障そのもののダメージ・Lost 判定までは反映し、以後は引き上げと同じく何も起きない
+            if (failure >= FurnaceFailure.FurnaceDamage && !racer.IsOut)
+            {
+                Retire(racer, tick);
+            }
         }
 
         private double FurnaceSpeedMultiplier(RacerState racer)

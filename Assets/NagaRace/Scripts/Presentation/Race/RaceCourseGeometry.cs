@@ -139,14 +139,15 @@ namespace NagaRace.Presentation.Race
         /// 出走者の正規化横位置（-1〜+1）をメートルへ換算した位置。
         /// ゴール後は見た目だけゴール線の先へ流れていく（全員がゴール線上に積み重ならないように）。
         /// </summary>
-        public Vector3 RacerPosition(RacerState racer, float racerWidth, double secondsSinceFinish = 0)
+        /// <param name="restDistance">ゴール後に止まるまでに流れる距離（m）。着順ごとに変えて、止まった後に重ならないようにする。</param>
+        public Vector3 RacerPosition(RacerState racer, float racerWidth, double secondsSinceFinish = 0, float restDistance = 30f)
         {
             float halfFree = Mathf.Max(0f, (WidthAt(racer.Segment, racer.Offset) - racerWidth) / 2f);
             var position = Point(racer.Segment, racer.Offset, (float)racer.Lateral * halfFree);
             if (racer.IsFinished && secondsSinceFinish > 0)
             {
-                // 減速しながら最大 30m 先まで流れる
-                float drift = 30f * (1f - Mathf.Exp(-(float)secondsSinceFinish * 0.5f));
+                // 減速しながら restDistance 先まで流れる
+                float drift = restDistance * (1f - Mathf.Exp(-(float)secondsSinceFinish * 0.5f));
                 position += Tangent(1.0) * drift;
             }
 

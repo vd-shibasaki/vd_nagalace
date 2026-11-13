@@ -79,7 +79,9 @@ namespace NagaRace.Presentation.Race
 
                 if (isPlayer && !string.IsNullOrEmpty(playerName))
                 {
-                    var name = UiFactory.Label("Name", holder, font, 16, TextAnchor.LowerCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(120f, 22f), new Color(0.95f, 0.45f, 0.1f));
+                    // 顔アイコンは丸より大きく上にずれているので、その上に出す（顔に名前がかぶらないように）
+                    float nameY = icon != null ? size * 0.15f + 8f : 4f;
+                    var name = UiFactory.Label("Name", holder, font, 20, TextAnchor.LowerCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, nameY), new Vector2(140f, 26f), new Color(0.95f, 0.45f, 0.1f));
                     name.text = $"<b>{playerName}</b>";
                     name.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 1f, 1f, 0.95f);
                 }

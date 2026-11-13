@@ -26,7 +26,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Wrap: 0.3
-    - _ShadowStrength: 0.45
+    - _ShadowStrength: 0.6
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _SkyAmbient: {r: 0.62, g: 0.72, b: 0.85, a: 1}

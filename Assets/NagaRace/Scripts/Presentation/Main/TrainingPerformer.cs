@@ -48,6 +48,7 @@ namespace NagaRace.Presentation.Main
         private TrainingReaction _reaction;
         private float _nextSplash;
         private int _lastSparringBeat = -1;
+        private int _lastTackleBeat = -1;
 
         public string CharacterId { get; private set; }
         public string TrainingId { get; private set; }
@@ -69,7 +70,12 @@ namespace NagaRace.Presentation.Main
             performer._marker = marker != null ? marker : body;
             view.transform.SetParent(go.transform, false);
             view.transform.localScale = Vector3.one * 1.6f;
-            if (view.Rig != null) view.Rig.FaceCameraAmount = 0.85f;
+            if (view.Rig != null)
+            {
+                view.Rig.FaceCameraAmount = 0.85f;
+                // 体の動きはならしに合わせてここで決める（表情を変えるたびに跳ねたりしないように）
+                view.Rig.MotionFollowsExpression = false;
+            }
             performer._props = new GameObject("Props").transform;
             performer._props.SetParent(go.transform, false);
             return performer;
@@ -86,7 +92,33 @@ namespace NagaRace.Presentation.Main
             _actionTime = -1f;
             _reactionTime = -1f;
             _view.SetFurnacePhase(FurnacePhase.Ready);
+            if (_view.Rig != null) _view.Rig.BaseMotion = MotionFor(trainingId);
             BuildProps();
+        }
+
+        /// <summary>ならしごとの体の動き（骨のアニメーション。正式モデルのときだけ効く）。</summary>
+        public static CharacterMotion MotionFor(string trainingId)
+        {
+            switch (trainingId)
+            {
+                case "dew_bath":
+                case "sun":
+                    return CharacterMotion.Bask;
+                case "wind":
+                case "rapid":
+                    return CharacterMotion.Brace;
+                case "stream":
+                case "whirlpool":
+                case "rocks":
+                    return CharacterMotion.Paddle;
+                case "furnace_sync":
+                    return CharacterMotion.Charge;
+                case "rest":
+                    return CharacterMotion.Sleep;
+                default:
+                    // ぶつかり稽古は、体当たりのたびに Tackle を1回ずつ流す
+                    return CharacterMotion.Idle;
+            }
         }
 
         /// <summary>ならしをした: 張り切って動いてから、結果に合わせて反応する。</summary>
@@ -117,7 +149,12 @@ namespace NagaRace.Presentation.Main
             {
                 _reactionTime += dt;
                 speed = 0.5f;
-                if (_reactionTime >= ReactionSeconds) _reactionTime = -1f;
+                if (_reactionTime >= ReactionSeconds)
+                {
+                    _reactionTime = -1f;
+                    // 反応（へとへとはしなだれたまま止まる）から、ならしの動きへ戻す
+                    if (_view.Rig != null) _view.Rig.PlayMotion(_view.Rig.BaseMotion);
+                }
             }
 
             _phase += dt * speed;
@@ -127,6 +164,24 @@ namespace NagaRace.Presentation.Main
 
         private void StartReaction()
         {
+            if (_view.Rig != null)
+            {
+                switch (_reaction)
+                {
+                    case TrainingReaction.Grew:
+                    case TrainingReaction.Rested:
+                        _view.Rig.PlayMotion(CharacterMotion.Happy);
+                        break;
+                    case TrainingReaction.Hurt:
+                        _view.Rig.PlayMotion(CharacterMotion.Hurt);
+                        break;
+                    case TrainingReaction.Tired:
+                    case TrainingReaction.NoGain:
+                        _view.Rig.PlayMotion(CharacterMotion.Tired);
+                        break;
+                }
+            }
+
             switch (_reaction)
             {
                 case TrainingReaction.Grew:
@@ -252,6 +307,13 @@ namespace NagaRace.Presentation.Main
                     else x = Mathf.Lerp(0.55f, -0.6f, (cycle - 0.55f) / 0.45f);
                     position.x = x;
                     forward = Vector3.Slerp(Vector3.back, Vector3.right, 0.65f);
+                    // 体当たりの少し前から、ためて体当たりする動きを1回流す
+                    if (cycle >= 0.25f && beat != _lastTackleBeat && !reacting)
+                    {
+                        _lastTackleBeat = beat;
+                        if (_view.Rig != null) _view.Rig.PlayMotion(CharacterMotion.Tackle);
+                    }
+
                     if (cycle >= 0.55f && beat != _lastSparringBeat && !reacting)
                     {
                         _lastSparringBeat = beat;

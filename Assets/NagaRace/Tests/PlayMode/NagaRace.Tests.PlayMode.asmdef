@@ -6,7 +6,9 @@
         "UnityEditor.TestRunner",
         "NagaRace.Domain",
         "NagaRace.Application",
-        "NagaRace.Presentation"
+        "NagaRace.Presentation",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

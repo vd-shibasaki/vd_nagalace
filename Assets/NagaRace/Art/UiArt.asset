@@ -1,0 +1,91 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e488a973042cf074f90090ac181c593e, type: 3}
+  m_Name: UiArt
+  m_EditorClassIdentifier: NagaRace.Presentation::NagaRace.Presentation.App.UiArtCatalog
+  _rounded: {fileID: 21300000, guid: 1ee93bd8df0c9b54a8d1cf2e5b4937fe, type: 3}
+  _roundedSmall: {fileID: 21300000, guid: 1adc0ba6e97cc544985b20a7aeb593c9, type: 3}
+  _card: {fileID: 21300000, guid: f2fa3c78e136b9e43a9730a20a5b36b0, type: 3}
+  _glass: {fileID: 21300000, guid: 55433dd9ebbb5e744974b821a42eea45, type: 3}
+  _glassRim: {fileID: 21300000, guid: f6cb7bec7ffeac043a4d90e2f85c62c9, type: 3}
+  _buttonFill: {fileID: 21300000, guid: 413672fffd92a4147b4d48fadeb77ff4, type: 3}
+  _buttonFrame: {fileID: 21300000, guid: 45b46779b78df734b955b05e70e89e66, type: 3}
+  _buttonFrameLight: {fileID: 21300000, guid: 29e3f5178f77a5e42bbba0c0a9bb21bc, type: 3}
+  _pill: {fileID: 21300000, guid: 3e0760b66c539094db9971011fd7783f, type: 3}
+  _tab: {fileID: 21300000, guid: 84b36e4e298507e45b10ccf236e40022, type: 3}
+  _bubble: {fileID: 21300000, guid: dd12b72365529944da538cb4da073b81, type: 3}
+  _bubbleTail: {fileID: 21300000, guid: 10ec68b696c4c6b47a56da232798e795, type: 3}
+  _minimapFrame: {fileID: 21300000, guid: 72b4a940168b02540a68c0f73e86d07b, type: 3}
+  _clock: {fileID: 21300000, guid: 9347bbf0b3a163a4ba600047dd64114f, type: 3}
+  _rankSlot: {fileID: 21300000, guid: f5875035ab263824ca638132e4c58314, type: 3}
+  _rankSlotBack: {fileID: 21300000, guid: 4c30438cb2b00634bb0fde1b767d4908, type: 3}
+  _medalGold: {fileID: 21300000, guid: 29a044ea151c28440baf456e0cbddae3, type: 3}
+  _medalSilver: {fileID: 21300000, guid: 6df41d13e08136a45b6709e41167be6e, type: 3}
+  _medalBronze: {fileID: 21300000, guid: d8a43bb1f03998a479462a3b13c9e611, type: 3}
+  _medalPlain: {fileID: 21300000, guid: ba579506fd7465544b67d368a9282dcf, type: 3}
+  _furnaceRing: {fileID: 21300000, guid: 47cfa3aec9f8b324da94e8e8877b2e13, type: 3}
+  _furnaceCore: {fileID: 21300000, guid: c48f663caff087c409e2cba7173781a0, type: 3}
+  _furnaceGloss: {fileID: 21300000, guid: 05d6f4d47fd589447afa86992d469a85, type: 3}
+  _furnaceEmblem: {fileID: 21300000, guid: 19c62c0eb230f2c49b20f065a33e597d, type: 3}
+  _furnacePlate: {fileID: 21300000, guid: 80a099e98a5043242ab3e0d14cee3f42, type: 3}
+  _laurel: {fileID: 21300000, guid: 787c32bfefafdda4694e1465023535a1, type: 3}
+  _logo: {fileID: 21300000, guid: ad3b9cbaabe1c144482b2eb60458b6b6, type: 3}
+  _weather:
+  - {fileID: 21300000, guid: f32cb23be9187d74b8d511f4791c3ab8, type: 3}
+  - {fileID: 21300000, guid: 7d9c8a4a39ae9c849a78eb55938fdb19, type: 3}
+  - {fileID: 21300000, guid: b83d0316249b1cb4ea868b780bcbb4c1, type: 3}
+  - {fileID: 21300000, guid: 1890ce6e23d9ba14a80460ce1613394d, type: 3}
+  - {fileID: 21300000, guid: 8ebb7dee1859a0840b03bb32623c8b0d, type: 3}
+  _risk:
+  - {fileID: 21300000, guid: 57d58db866b60fb4aa675776c3131027, type: 3}
+  - {fileID: 21300000, guid: eb0fb562e0b04f14bb960e6a427e5dc4, type: 3}
+  - {fileID: 21300000, guid: 5aa2506866d4c0e40a0772a10927c8c6, type: 3}
+  - {fileID: 21300000, guid: 96cd75781c291dc44bb2c3694399ed35, type: 3}
+  _grade:
+  - {fileID: 21300000, guid: 0c19f9b18c941e24881c6a66775132c1, type: 3}
+  - {fileID: 21300000, guid: 08c329d5265335b4bb11327b9621572b, type: 3}
+  - {fileID: 21300000, guid: 9e9d3b2895fa6334aa60c1007d682c77, type: 3}
+  - {fileID: 21300000, guid: b019ed2a5b032074faf1c907472152ff, type: 3}
+  - {fileID: 21300000, guid: 0022b7d5acb73cc4c88c2d8dcab671bd, type: 3}
+  _wound:
+  - {fileID: 21300000, guid: b26d576011a25ac4997018cb4cef3f3b, type: 3}
+  - {fileID: 21300000, guid: d11133838da6fbc4db67d69bc89d1ee0, type: 3}
+  - {fileID: 21300000, guid: 1aed231e6feeb7141b34c6ee208e0ede, type: 3}
+  - {fileID: 21300000, guid: 3e79127dbf9f75c4eae35c110b52a984, type: 3}
+  - {fileID: 21300000, guid: 0bd7af67f27802c4e8fd9893d364e97e, type: 3}
+  _koishi: {fileID: 21300000, guid: 6991c48fa734e1c4e8e37868f402bde6, type: 3}
+  _navHome: {fileID: 21300000, guid: a9a6d9c7875070b4b9767e96fc6ff3e2, type: 3}
+  _navTraining: {fileID: 21300000, guid: 720689203fe33fd4c8173654610c9681, type: 3}
+  _navTournament: {fileID: 21300000, guid: 9b1224d8607f03b449e5cf136edbdb5f, type: 3}
+  _navLeaf: {fileID: 21300000, guid: 2f25b154a47264044aa9756c0f88101d, type: 3}
+  _navTree: {fileID: 21300000, guid: 7b26fb6d23d02684384cd762d76fffe5, type: 3}
+  _training:
+  - _id: dew_bath
+    _sprite: {fileID: 21300000, guid: 1f6a05a871cdd4d4cbcba584cc3a95b0, type: 3}
+  - _id: furnace_sync
+    _sprite: {fileID: 21300000, guid: 170475cd961a92848ac87d50c346992b, type: 3}
+  - _id: rapid
+    _sprite: {fileID: 21300000, guid: 96760720056b8634f900f9dbbebc82ce, type: 3}
+  - _id: rest
+    _sprite: {fileID: 21300000, guid: 9117a5fa9b0e50a46a9a700bd11f7d08, type: 3}
+  - _id: rocks
+    _sprite: {fileID: 21300000, guid: 58e58599c4594694e9683354aae28057, type: 3}
+  - _id: sparring
+    _sprite: {fileID: 21300000, guid: cd3ebb094da12264bb9521a8e7fa9475, type: 3}
+  - _id: stream
+    _sprite: {fileID: 21300000, guid: 448203cecf7cf5b46b706b12050081aa, type: 3}
+  - _id: sun
+    _sprite: {fileID: 21300000, guid: 563e1aa01981ad94f92df5230b661408, type: 3}
+  - _id: whirlpool
+    _sprite: {fileID: 21300000, guid: 391e2996dd8ba1348b40b3d56e67d46e, type: 3}
+  - _id: wind
+    _sprite: {fileID: 21300000, guid: 9a103639ad9a6324e80721f0591a496f, type: 3}

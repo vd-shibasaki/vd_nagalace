@@ -1,0 +1,176 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 642451b2714ddab44822b7b985a5e9f3, type: 3}
+  m_Name: EnvironmentArt
+  m_EditorClassIdentifier: NagaRace.Presentation::NagaRace.Presentation.Environment.EnvironmentArtCatalog
+  _entries:
+  - _key: bank_wall
+    _variants:
+    - {fileID: -6214471552928204436, guid: 12555ff763590904ea12c69d4a0b1449, type: 3}
+    - {fileID: 5926488366800219398, guid: 43968e0aef42aa94297f6d2f080c2815, type: 3}
+    - {fileID: 585381413929406890, guid: bfb55fea3dd1ec742b5f8c3a3adda269, type: 3}
+  - _key: bank_wall_high
+    _variants:
+    - {fileID: -450834202454527307, guid: 313ffd1fc790a4c4f93760448cee89d2, type: 3}
+    - {fileID: 31182606286740395, guid: 45df2363960544746a0076a083edcccf, type: 3}
+    - {fileID: -4682185731214467910, guid: 5d569e03c016c5e49b5c81a086bb2468, type: 3}
+  - _key: bank_wall_high_lite
+    _variants:
+    - {fileID: 1090400940565107795, guid: 5e5010fff03170f43968875a2ff936d9, type: 3}
+    - {fileID: -833521960014159518, guid: 4320d352b6848b0498226d3c496400ea, type: 3}
+    - {fileID: -3082268390494353230, guid: 200870354cf7fdb418fb45374f853852, type: 3}
+  - _key: bank_wall_tall
+    _variants:
+    - {fileID: 4025522050316710403, guid: 9903d352b50677a4dba896c6cf4e9980, type: 3}
+    - {fileID: -686334172950184367, guid: c103e62f6e530504082617b495733a72, type: 3}
+  - _key: banner
+    _variants:
+    - {fileID: 5239947954803339614, guid: b696e5627a1febd4895da6d2cc6606ed, type: 3}
+    - {fileID: -480408307264714884, guid: b9ee3e0649833884db31020d8dbb5bec, type: 3}
+    - {fileID: 1363751275766938870, guid: 88d0a345fb8ce7a4e9669497beefc617, type: 3}
+    - {fileID: -452499197758690810, guid: 5a6103abe954ed64095004c49fedcd0a, type: 3}
+  - _key: bridge
+    _variants:
+    - {fileID: -6985529949656971841, guid: 79edb8300de23e24d8942f2d43125fb1, type: 3}
+  - _key: bush
+    _variants:
+    - {fileID: -2551818096707681721, guid: c871187bdd06fc54cb49e3e8a21da940, type: 3}
+    - {fileID: 565800696244102414, guid: b9ebaff35d23a654ca0ef02b9235567f, type: 3}
+  - _key: canopy
+    _variants:
+    - {fileID: 1559921166455132191, guid: c6a9eaf1508b3b9429e8059263b0a5db, type: 3}
+    - {fileID: -7801581141164859489, guid: b15048e1f599d2742b8a98eae9d59f8d, type: 3}
+  - _key: cattails
+    _variants:
+    - {fileID: 3158744140784227078, guid: e36d2d3dcdc7cf54fabc336a4ccfd23b, type: 3}
+  - _key: cliff
+    _variants:
+    - {fileID: -2941623817582140279, guid: 4e8dd79c91fbf704d935963b4af6a6cc, type: 3}
+    - {fileID: -300242296291881843, guid: f89356befed0ac946a09312f7ff9579f, type: 3}
+  - _key: cliff_falls
+    _variants:
+    - {fileID: -2495542167245384195, guid: 2545600c1e743dd44a18a88b4cc47308, type: 3}
+  - _key: cliff_lite
+    _variants:
+    - {fileID: -7716409086462354473, guid: 5d0a8d137ba9e7b409f81dcebc9f5688, type: 3}
+    - {fileID: -8673580186907159798, guid: 5d57b2299b68ba04aa573ea6fd9dacd4, type: 3}
+  - _key: fence
+    _variants:
+    - {fileID: 1684415692966020481, guid: 3db267ddda080f44b9e9f527251173a7, type: 3}
+  - _key: fence_short
+    _variants:
+    - {fileID: -3851952740843053837, guid: 6932cb542308ad741b8e62250ec445ea, type: 3}
+  - _key: flowers
+    _variants:
+    - {fileID: -4520022055181212767, guid: 3b213e23149cf9c4f8a13afd4d85d0fa, type: 3}
+    - {fileID: 1140261771074390709, guid: 6732889b87375ad4a84227ad23ac37e8, type: 3}
+    - {fileID: 6755010239278835649, guid: 06b8d805ba3f9d546a22bb48fc110d50, type: 3}
+    - {fileID: -4019895025671037694, guid: 95b1712a7882d884691a2e64029dc673, type: 3}
+  - _key: forest
+    _variants:
+    - {fileID: 1876922667467459530, guid: 2f3bc3e07eae79740a26728f8e8da918, type: 3}
+    - {fileID: -5991493862638238904, guid: 3cf2424867e4c304596c35f0fe973368, type: 3}
+    - {fileID: -6083445186308279945, guid: 4aea84e8731a95248b24bf37f33b6afe, type: 3}
+    - {fileID: 1893344994661803584, guid: ef9f1e91490c8cb4a96075be98a826ae, type: 3}
+  - _key: gate_goal
+    _variants:
+    - {fileID: -9195345044043699804, guid: ab1f5a60649e74e4b9aa4f091f047bc6, type: 3}
+  - _key: gate_start
+    _variants:
+    - {fileID: -8601783348889515761, guid: 196866527c1ad644e85f4c782bdde9a2, type: 3}
+  - _key: hill
+    _variants:
+    - {fileID: -1204089118235946800, guid: 7ebe09fb450bafc4b9f3f3b761ebd4bc, type: 3}
+    - {fileID: 2839288863502759596, guid: 36d5785ce92a1064daafc159dfe3ce22, type: 3}
+  - _key: house
+    _variants:
+    - {fileID: -4585325956448389526, guid: 3dbc723c175703e459d870437acb0a74, type: 3}
+    - {fileID: 5007679236088227922, guid: c69189d71e4c5e54fb0b8ca0a46695a5, type: 3}
+    - {fileID: 6340507439816035369, guid: e8f10ea3293939f4b940aefdd7c9c055, type: 3}
+  - _key: lantern
+    _variants:
+    - {fileID: -3368261593405803599, guid: 1c5fd94be3166554799e0dff4eaf01a4, type: 3}
+  - _key: lilypad
+    _variants:
+    - {fileID: -6063421980436834844, guid: 5a6de03c564b4fd4da33ba3dcf707c86, type: 3}
+    - {fileID: 1716915436818032955, guid: 284c4d1707217c642a502ad2f3b6e0f0, type: 3}
+    - {fileID: 8370843760752835194, guid: d5af13b75397e85439dbf306fcce298c, type: 3}
+  - _key: lotus
+    _variants:
+    - {fileID: -1866892222752746099, guid: fe323be56b1df044e9d1c075ac94b7e9, type: 3}
+  - _key: mountain
+    _variants:
+    - {fileID: 7077275294921581585, guid: a99719fb909d4dc4abf82385da009217, type: 3}
+    - {fileID: -9000390027375897332, guid: 7173573ebbe08fc4babef72193c17012, type: 3}
+    - {fileID: -7653680939771827872, guid: a628e55c894bb5548851e31ab2735500, type: 3}
+  - _key: mountain_range
+    _variants:
+    - {fileID: 5282032137056832299, guid: b8c71d81f42e5fc4d8a32f53c2822ce8, type: 3}
+    - {fileID: -2957593267524708164, guid: 43fce53ecc0d8d4438daa21243dbed8b, type: 3}
+    - {fileID: 5057741709825953493, guid: 082b2207cc4a95545b324523146e42ee, type: 3}
+  - _key: pier
+    _variants:
+    - {fileID: 2390445200796936247, guid: aa9d32e19f0300544bd5b53920e34ae6, type: 3}
+  - _key: reeds
+    _variants:
+    - {fileID: 8122426263103714865, guid: e8f26907bf791c848864751567f93128, type: 3}
+  - _key: rock
+    _variants:
+    - {fileID: 3047923829491274064, guid: eef4a536b1e42be47913c9bb23003c58, type: 3}
+    - {fileID: -3693133074209302843, guid: 1f922b2e77dedf04c9711e49ec3ca61f, type: 3}
+    - {fileID: 8372066086668508974, guid: e31f036c71af4e24bb7e0b19f146b17f, type: 3}
+  - _key: rock_bare
+    _variants:
+    - {fileID: 5881220474663256038, guid: 7eba2429f2a743c4795b05a22d7aa6c0, type: 3}
+    - {fileID: -6219241125909492867, guid: f9ad48cce71090c4997fa40e387e5934, type: 3}
+    - {fileID: 1349194122233610896, guid: 8c4d2e40d016334478cd8837211edf5e, type: 3}
+  - _key: rock_flat
+    _variants:
+    - {fileID: 8818276827761841132, guid: 65e5dba22f48de644a1fdbe77fc04cb8, type: 3}
+    - {fileID: -327854948631832254, guid: 0e1704244d88fed45b9734b92416823f, type: 3}
+  - _key: sign
+    _variants:
+    - {fileID: -8117802173586274901, guid: e9a0576396dd7674eb1ddb8dd16f6e0a, type: 3}
+  - _key: torii
+    _variants:
+    - {fileID: 9024121508012210315, guid: 0c7b537968cfc9a44969ba632a5bb1f5, type: 3}
+  - _key: tree_cherry
+    _variants:
+    - {fileID: -3068431473049321168, guid: bf2e2788c34bb7c4994dfedc25964dc2, type: 3}
+    - {fileID: -3164761837159713333, guid: e7e6769e4ccc04e46af3aaa8b5d195e7, type: 3}
+    - {fileID: -3020460174666118847, guid: 8aa119e6cd6717343a205b549daa3448, type: 3}
+  - _key: tree_lite_autumn
+    _variants:
+    - {fileID: -5588180411002041949, guid: a4f32fed87ef6ba49af2871fc7afb509, type: 3}
+  - _key: tree_lite_cherry
+    _variants:
+    - {fileID: -6580511365257960275, guid: dcceed1276a166b4da4a945fedc44d78, type: 3}
+  - _key: tree_lite_green
+    _variants:
+    - {fileID: 2795991619910879673, guid: 92972750ecbd3ed4ea8156e5993e4700, type: 3}
+  - _key: tree_lite_pine
+    _variants:
+    - {fileID: 1343151457783236098, guid: b997b978469bff146b9159a19e55037a, type: 3}
+  - _key: tree_pine
+    _variants:
+    - {fileID: 8266055821916228041, guid: 682f0c4858926e84face6709dc6f96f7, type: 3}
+    - {fileID: 6974353620765585108, guid: 4ae188866609ee54aa5dd157f11bbf80, type: 3}
+  - _key: tree_round
+    _variants:
+    - {fileID: 6118479334169129423, guid: 392ddca5b803fc44baf25250dc5d9129, type: 3}
+    - {fileID: -3076215750002701850, guid: 35a47d67e16f0af439f60c9266275172, type: 3}
+  - _key: tree_round_autumn
+    _variants:
+    - {fileID: 4951330386156275077, guid: ec9c9040aee93ae42afb72e5a1c297ed, type: 3}
+  - _key: waterwheel
+    _variants:
+    - {fileID: 5125990325229401477, guid: cde1ce81e94318e479dd61c00465e2c5, type: 3}

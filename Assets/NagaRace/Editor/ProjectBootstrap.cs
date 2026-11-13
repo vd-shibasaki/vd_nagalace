@@ -64,6 +64,8 @@ namespace NagaRace.EditorTools
             so.FindProperty("_waterMaterial").objectReferenceValue = LoadMaterial("Water");
             so.FindProperty("_racerMaterial").objectReferenceValue = LoadMaterial("Racer");
             so.FindProperty("_markerMaterial").objectReferenceValue = LoadMaterial("Marker");
+            so.FindProperty("_uiArt").objectReferenceValue = UiArtSetup.EnsureCatalog();
+            so.FindProperty("_environmentArt").objectReferenceValue = EnvironmentArtSetup.EnsureCatalog();
             so.ApplyModifiedPropertiesWithoutUndo();
 
             EditorSceneManager.SaveScene(scene, MainScenePath);
@@ -114,6 +116,8 @@ namespace NagaRace.EditorTools
             so.FindProperty("_markerMaterial").objectReferenceValue = LoadMaterial("Marker");
             so.FindProperty("_splashMaterial").objectReferenceValue = LoadMaterial("Splash");
             AssignCourses(so.FindProperty("_courseJsons"));
+            so.FindProperty("_uiArt").objectReferenceValue = UiArtSetup.EnsureCatalog();
+            so.FindProperty("_environmentArt").objectReferenceValue = EnvironmentArtSetup.EnsureCatalog();
             so.ApplyModifiedPropertiesWithoutUndo();
 
             EditorSceneManager.SaveScene(scene, RaceScenePath);

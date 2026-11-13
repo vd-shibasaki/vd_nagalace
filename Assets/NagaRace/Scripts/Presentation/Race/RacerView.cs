@@ -51,26 +51,40 @@ namespace NagaRace.Presentation.Race
             // 水に浮いて上下する部分（舟＋キャラ）。自キャラは一回り大きい
             view._float = new GameObject("Float").transform;
             view._float.SetParent(root.transform, false);
-            view._float.localScale = Vector3.one * (isPlayer ? 1.55f : 1.3f);
+            // 舟の大きさはレースの当たり判定（lane.racerWidthMeters × racerLengthMeters ≒ 1.2m × 2.4m）に合わせる。大きすぎると並んだだけで重なって見える
+            view._float.localScale = Vector3.one * FloatScale(isPlayer);
 
-            var boat = new GameObject("Boat");
-            boat.transform.SetParent(view._float, false);
-            boat.AddComponent<MeshFilter>().sharedMesh = CharacterMeshes.Boat(BoatColor);
-            var boatRenderer = boat.AddComponent<MeshRenderer>();
-            boatRenderer.sharedMaterial = materials.Leaf != null ? materials.Leaf : materials.Body;
-            boat.transform.localPosition = new Vector3(0f, 0.02f, 0f);
+            if (materials.BoatModel != null && materials.Model != null)
+            {
+                // 正式モデルの葉の舟（長さ 2.2・幅 1.3。+Z が進行方向）
+                var boat = Instantiate(materials.BoatModel, view._float, false);
+                boat.name = "Boat";
+                boat.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+                foreach (var renderer in boat.GetComponentsInChildren<Renderer>(true)) renderer.sharedMaterial = materials.Model;
+            }
+            else
+            {
+                var boat = new GameObject("Boat");
+                boat.transform.SetParent(view._float, false);
+                boat.AddComponent<MeshFilter>().sharedMesh = CharacterMeshes.Boat(BoatColor);
+                var boatRenderer = boat.AddComponent<MeshRenderer>();
+                boatRenderer.sharedMaterial = materials.Leaf != null ? materials.Leaf : materials.Body;
+                boat.transform.localPosition = new Vector3(0f, 0.02f, 0f);
+            }
 
             view.Rig = CharacterRig.Create(view._float, look, color, materials, index, appearance, mutationId);
             view.Color = view.Rig.LeafColor;
-            view.Rig.transform.localPosition = new Vector3(0f, 0.12f, -0.05f);
+            // 正式モデルは足元が原点で、舟の底にすわる（へさきが顔にかからない高さ）
+            bool isModel = look != null && look.Model != null && materials.Model != null;
+            view.Rig.transform.localPosition = isModel ? new Vector3(0f, 0.16f, -0.1f) : new Vector3(0f, 0.12f, -0.05f);
             view.Rig.transform.localScale *= 0.82f;
 
             if (isPlayer && markerMaterial != null)
             {
                 // H-01: 自キャラは常に識別できる（足元のリング。頭上の名前は HUD が出す）
-                view._ring = CreatePart(PrimitiveType.Cylinder, "PlayerRing", root.transform, markerMaterial, new Color(1f, 0.85f, 0.1f, 0.8f));
-                view._ring.localScale = new Vector3(2.4f, 0.01f, 2.4f);
-                view._ring.localPosition = new Vector3(0f, 0.02f, 0f);
+                // 塗りつぶしの円盤は舟を隠して安っぽく見えるので、細い輪にする
+                view._ring = CreateFlatRing("PlayerRing", root.transform, markerMaterial, new Color(1f, 0.82f, 0.12f), 1.18f, 1.42f);
+                view._ring.localPosition = new Vector3(0f, 0.04f, 0f);
             }
 
             if (glowMaterial != null)
@@ -81,6 +95,12 @@ namespace NagaRace.Presentation.Race
             }
 
             return view;
+        }
+
+        /// <summary>自キャラの足元の輪を出すか（リザルトでは消して、キャラだけを見せる）。</summary>
+        public void SetMarkerVisible(bool visible)
+        {
+            if (_ring != null) _ring.gameObject.SetActive(visible);
         }
 
         /// <summary>【Q-31】引き上げられた: 川からふわっとすくい上げられて、見えなくなる。</summary>
@@ -139,7 +159,8 @@ namespace NagaRace.Presentation.Race
             trail.alignment = LineAlignment.TransformZ;
             trail.time = 1.1f;
             trail.minVertexDistance = 0.35f;
-            trail.widthMultiplier = isPlayer ? 1.5f : 1.15f;
+            // 太い帯は画面手前で白い塗りむらに見えるので控えめに
+            trail.widthMultiplier = isPlayer ? 1.2f : 0.9f;
             trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.35f, 0.75f), new Keyframe(1f, 0.15f));
             trail.textureMode = LineTextureMode.Stretch;
             trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -147,7 +168,7 @@ namespace NagaRace.Presentation.Race
             var gradient = new Gradient();
             gradient.SetKeys(
                 new[] { new GradientColorKey(new Color(0.95f, 0.98f, 1f), 0f), new GradientColorKey(new Color(0.85f, 0.95f, 1f), 1f) },
-                new[] { new GradientAlphaKey(0.55f, 0f), new GradientAlphaKey(0.25f, 0.4f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientAlphaKey(0.38f, 0f), new GradientAlphaKey(0.16f, 0.4f), new GradientAlphaKey(0f, 1f) });
             trail.colorGradient = gradient;
             return trail;
         }
@@ -193,6 +214,8 @@ namespace NagaRace.Presentation.Race
             renderer.enabled = false;
             return renderer;
         }
+
+        private static float FloatScale(bool isPlayer) => isPlayer ? 1.3f : 1.1f;
 
         public void SetPose(Vector3 position, Vector3 forward)
         {
@@ -270,7 +293,7 @@ namespace NagaRace.Presentation.Race
                 float t = Mathf.Clamp01(_lift / 1.6f);
                 float ease = t * t * (3f - 2f * t);
                 _float.localPosition = new Vector3(0f, 0.06f + ease * 3.2f, 0f);
-                _float.localScale = Vector3.one * Mathf.Lerp(IsPlayer ? 1.55f : 1.3f, 0.01f, Mathf.Clamp01((t - 0.55f) / 0.45f));
+                _float.localScale = Vector3.one * Mathf.Lerp(FloatScale(IsPlayer), 0.01f, Mathf.Clamp01((t - 0.55f) / 0.45f));
                 _float.localRotation = Quaternion.Euler(0f, ease * 140f, Mathf.Sin(_lift * 8f) * 6f * (1f - t));
                 if (_ring != null) _ring.gameObject.SetActive(false);
                 if (t >= 1f) _float.gameObject.SetActive(false);
@@ -297,14 +320,38 @@ namespace NagaRace.Presentation.Race
             }
         }
 
-        private static Transform CreatePart(PrimitiveType type, string name, Transform parent, Material material, Color color)
+        /// <summary>水面に寝かせた細い輪（inner〜outer m）。</summary>
+        private static Transform CreateFlatRing(string name, Transform parent, Material material, Color color, float inner, float outer)
         {
-            var go = GameObject.CreatePrimitive(type);
-            Destroy(go.GetComponent<Collider>());
-            go.name = name;
+            const int sides = 40;
+            var vertices = new Vector3[sides * 2];
+            var normals = new Vector3[sides * 2];
+            var triangles = new int[sides * 6];
+            for (int i = 0; i < sides; i++)
+            {
+                float a = i * Mathf.PI * 2f / sides;
+                var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                vertices[i * 2] = d * inner;
+                vertices[i * 2 + 1] = d * outer;
+                normals[i * 2] = normals[i * 2 + 1] = Vector3.up;
+                int n = (i + 1) % sides;
+                int k = i * 6;
+                triangles[k] = i * 2;
+                triangles[k + 1] = n * 2;
+                triangles[k + 2] = i * 2 + 1;
+                triangles[k + 3] = n * 2;
+                triangles[k + 4] = n * 2 + 1;
+                triangles[k + 5] = i * 2 + 1;
+            }
+
+            var mesh = new Mesh { name = name, vertices = vertices, normals = normals, triangles = triangles };
+            mesh.RecalculateBounds();
+            var go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            var renderer = go.GetComponent<Renderer>();
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var block = new MaterialPropertyBlock();
             block.SetColor(BaseColorId, color);
             renderer.SetPropertyBlock(block);
