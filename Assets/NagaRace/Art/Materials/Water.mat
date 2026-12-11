@@ -29,8 +29,8 @@ Material:
     - _RippleScale: 0.45
     - _Specular: 0.9
     m_Colors:
-    - _ShallowColor: {r: 0.34, g: 0.86, b: 0.92, a: 1}
-    - _DeepColor: {r: 0.08, g: 0.52, b: 0.84, a: 1}
+    - _ShallowColor: {r: 0.2, g: 0.7, b: 0.78, a: 1}
+    - _DeepColor: {r: 0.05, g: 0.38, b: 0.66, a: 1}
     - _FoamColor: {r: 0.97, g: 0.99, b: 1, a: 1}
     - _SkyColor: {r: 0.84, g: 0.94, b: 1, a: 1}
   m_BuildTextureStacks: []

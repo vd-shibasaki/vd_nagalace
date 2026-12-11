@@ -55,7 +55,16 @@ namespace NagaRace.Domain.Race
         public double PoorZoneStumbleMultiplier => _f.PoorZoneStumbleMultiplier;
 
         public double IgnitionLag(RaceEntrant e) => MathUtil.LerpByStat(_f.IgnitionLagSecondsByStartup, e.Furnace.Startup);
-        public double Cooldown(RaceEntrant e) => MathUtil.LerpByStat(_f.CooldownSecondsByCooling, e.Furnace.Cooling);
+        /// <summary>
+        /// 解除後の冷却秒数（04 §8.1）。1回の稼働で使った秒数を表で引き、炉能力「冷却」の倍率を掛ける。
+        /// 小出しに使えば冷却は短く、長く回すほど急に長くなる。
+        /// </summary>
+        public double Cooldown(RaceEntrant e, double activeSeconds)
+        {
+            double seconds = Interpolate(_f.CooldownByActiveSeconds, Math.Max(0, activeSeconds));
+            double multiplier = _f.CooldownMultiplierByCooling != null ? MathUtil.LerpByStat(_f.CooldownMultiplierByCooling, e.Furnace.Cooling) : 1.0;
+            return Math.Max(0, seconds * multiplier);
+        }
         public double Fragility(RaceEntrant e) => MathUtil.LerpByStat(_f.FragilityByFurnaceDurability, e.Furnace.Durability);
         public double OutputBoost(RaceEntrant e) => MathUtil.LerpByStat(_f.OutputBoostRange, e.Furnace.Output);
 
@@ -171,6 +180,22 @@ namespace NagaRace.Domain.Race
         public double BlowStunSeconds => _f.BlowStunSeconds;
         public double NpcFinalStretchProgress => _f.NpcFinalStretchProgress;
         public double NpcPreheatNoise => _f.NpcPreheatNoise;
+
+        /// <summary>[[x, y], ...]（x の昇順）を線形補間する。範囲の外は端の値。表が無ければ 0。</summary>
+        private static double Interpolate(double[][] table, double x)
+        {
+            if (table == null || table.Length == 0) return 0;
+            if (x <= table[0][0]) return table[0][1];
+            for (int i = 1; i < table.Length; i++)
+            {
+                if (x > table[i][0]) continue;
+                double x0 = table[i - 1][0], x1 = table[i][0];
+                double t = x1 > x0 ? (x - x0) / (x1 - x0) : 1.0;
+                return MathUtil.Lerp(table[i - 1][1], table[i][1], t);
+            }
+
+            return table[table.Length - 1][1];
+        }
 
         private static double Lookup(Dictionary<string, double> table, string key, double fallback)
         {

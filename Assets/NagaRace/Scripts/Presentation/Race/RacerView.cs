@@ -30,6 +30,30 @@ namespace NagaRace.Presentation.Race
         private float _spinDirection = 1f;
         /// <summary>ぐらつき（左右に揺れて立て直す）。1 で最大、時間で減る。</summary>
         private float _wobble;
+        /// <summary>へさきの左右に跳ねるしぶき（V字）。速さに比例して出る。</summary>
+        private ParticleSystem[] _bowSpray;
+        /// <summary>舟の後ろの水面に残る泡（水面に寝かせた粒）。</summary>
+        private ParticleSystem _foamTrail;
+        /// <summary>見た目の速さ（m/秒。なめらかにしたもの）。しぶきの量に使う。</summary>
+        private float _visualSpeed;
+        private Vector3 _lastPosition;
+        private bool _posed;
+        /// <summary>【2026-11-27】横へ寄る速さ（m/秒。右が +。なめらかにしたもの）。傾きと横のしぶきに使う。</summary>
+        private float _lateralSpeed;
+        /// <summary>横へ寄ったとき、反対側へ跳ねるしぶき（[0] = 左側から左へ / [1] = 右側から右へ）。</summary>
+        private ParticleSystem[] _sideSpray;
+        /// <summary>加速の帯に乗ったときの光の尾（加算合成）と火の粉。</summary>
+        private TrailRenderer _boostTrail;
+        private ParticleSystem _boostSparks;
+        /// <summary>【2026-11-27】引き波（スリップストリーム）の間、舟の両わきに流れる水色の風の筋。</summary>
+        private TrailRenderer[] _slipTrails;
+
+        /// <summary>横へ寄るときの傾き（度 / (m/秒)）と最大。</summary>
+        private const float LeanPerSpeed = 7f;
+        private const float MaxLean = 20f;
+
+        /// <summary>しぶきが最大になる速さ（m/秒）。これより速くても（倍速再生など）量は増やさない。</summary>
+        private const float FullSpraySpeed = 16f;
 
         public bool IsPlayer { get; private set; }
         /// <summary>UI（順位表・ミニマップ）で使うキャラの色。</summary>
@@ -39,8 +63,9 @@ namespace NagaRace.Presentation.Race
         /// <param name="look">見た目。null なら color の葉っぱで顔なし。</param>
         /// <param name="glowMaterial">航跡と葉脈炉の光の輪（加算合成）。null なら付けない（ホームなど）。</param>
         /// <param name="appearance">個体の見た目の遺伝（Q-41）。</param>
+        /// <param name="sprayMaterial">走っている間のしぶきと泡（NagaRace/WaterSpray）。null なら付けない（ホームなど）。</param>
         public static RacerView Create(string name, CharacterLook look, Color color, bool isPlayer, CharacterMaterials materials, Material markerMaterial, int index, Material glowMaterial = null,
-            NagaRace.Domain.Characters.LeafAppearance appearance = null, string mutationId = null)
+            NagaRace.Domain.Characters.LeafAppearance appearance = null, string mutationId = null, Material sprayMaterial = null)
         {
             var root = new GameObject(name);
             var view = root.AddComponent<RacerView>();
@@ -94,7 +119,300 @@ namespace NagaRace.Presentation.Race
                 view._glowBlock = new MaterialPropertyBlock();
             }
 
+            if (sprayMaterial != null)
+            {
+                float s = FloatScale(isPlayer);
+                view._bowSpray = new[]
+                {
+                    CreateBowSpray(root.transform, sprayMaterial, s, -1f),
+                    CreateBowSpray(root.transform, sprayMaterial, s, 1f),
+                };
+                view._foamTrail = CreateFoamTrail(root.transform, sprayMaterial, s);
+                view._sideSpray = new[]
+                {
+                    CreateSideSpray(root.transform, sprayMaterial, s, -1f),
+                    CreateSideSpray(root.transform, sprayMaterial, s, 1f),
+                };
+                view._boostSparks = CreateBoostSparks(root.transform, sprayMaterial, s);
+            }
+
+            if (glowMaterial != null)
+            {
+                view._boostTrail = CreateBoostTrail(root.transform, glowMaterial, isPlayer);
+                view._slipTrails = new[] { CreateSlipTrail(root.transform, glowMaterial, -1f), CreateSlipTrail(root.transform, glowMaterial, 1f) };
+            }
+
             return view;
+        }
+
+        /// <summary>
+        /// へさきの片側から、外・上・後ろへ跳ねるしぶき。side = -1 で左、+1 で右。
+        /// 舟の速さの大半を受け継ぐので、しぶきは舟のそばで弧を描いて落ちる（置いていかれない）。
+        /// </summary>
+        private static ParticleSystem CreateBowSpray(Transform parent, Material material, float scale, float side)
+        {
+            var go = new GameObject(side < 0f ? "BowSprayL" : "BowSprayR");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(0.5f * side, 0.06f, 0.35f) * scale;
+            go.transform.localRotation = Quaternion.LookRotation(new Vector3(0.8f * side, 0.85f, -0.25f).normalized, Vector3.up);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = ps.main;
+            main.loop = true;
+            main.duration = 1f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.7f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f * scale, 4.2f * scale);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.4f * scale, 0.95f * scale);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = Color.white;
+            main.gravityModifier = 1.5f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 90;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 24f;
+            shape.radius = 0.25f * scale;
+
+            var inherit = ps.inheritVelocity;
+            inherit.enabled = true;
+            inherit.mode = ParticleSystemInheritVelocityMode.Initial;
+            inherit.curve = new ParticleSystem.MinMaxCurve(0.85f);
+
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.55f), new Keyframe(0.35f, 1f), new Keyframe(1f, 1.3f)));
+            var color = ps.colorOverLifetime;
+            color.enabled = true;
+            color.color = RaceVfxController.FadeOut(0.95f);
+
+            ConfigureRenderer(go, material, ParticleSystemRenderMode.Billboard);
+            ps.Play();
+            return ps;
+        }
+
+        /// <summary>舟の後ろの水面に残る白い泡。水面に寝かせて、その場に置いていく（ふくらみながら薄れる）。</summary>
+        private static ParticleSystem CreateFoamTrail(Transform parent, Material material, float scale)
+        {
+            var go = new GameObject("FoamTrail");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(0f, 0.12f, -0.55f * scale);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = ps.main;
+            main.loop = true;
+            main.duration = 1f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.8f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.35f * scale, 0.7f * scale);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = Color.white;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 140;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(0.9f * scale, 0f, 0.4f * scale);
+
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.4f, 1.3f), new Keyframe(1f, 0.4f)));
+            var color = ps.colorOverLifetime;
+            color.enabled = true;
+            color.color = RaceVfxController.FadeOut(0.8f);
+
+            ConfigureRenderer(go, material, ParticleSystemRenderMode.HorizontalBillboard);
+            ps.Play();
+            return ps;
+        }
+
+        /// <summary>
+        /// 【2026-11-27】横へ寄ったとき、反対側の舟べりから外・上・少し後ろへ大きく跳ねるしぶき（side = -1 で左側から左へ）。
+        /// </summary>
+        private static ParticleSystem CreateSideSpray(Transform parent, Material material, float scale, float side)
+        {
+            var go = new GameObject(side < 0f ? "SideSprayL" : "SideSprayR");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(0.62f * side, 0.08f, -0.1f) * scale;
+            go.transform.localRotation = Quaternion.LookRotation(new Vector3(1f * side, 0.7f, -0.35f).normalized, Vector3.up);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.duration = 1f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.65f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2.5f * scale, 5.5f * scale);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.45f * scale, 1.1f * scale);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = Color.white;
+            main.gravityModifier = 1.6f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 80;
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 20f;
+            shape.radius = 0.35f * scale;
+            var inherit = ps.inheritVelocity;
+            inherit.enabled = true;
+            inherit.mode = ParticleSystemInheritVelocityMode.Initial;
+            inherit.curve = new ParticleSystem.MinMaxCurve(0.8f);
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.6f), new Keyframe(0.35f, 1f), new Keyframe(1f, 1.3f)));
+            var color = ps.colorOverLifetime;
+            color.enabled = true;
+            color.color = RaceVfxController.FadeOut(0.95f);
+            ConfigureRenderer(go, material, ParticleSystemRenderMode.Billboard);
+            ps.Play();
+            return ps;
+        }
+
+        /// <summary>【2026-11-27】加速の帯に乗った瞬間に舟のまわりから飛び散る、オレンジの火の粉。</summary>
+        private static ParticleSystem CreateBoostSparks(Transform parent, Material material, float scale)
+        {
+            var go = new GameObject("BoostSparks");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(0f, 0.3f, -0.3f) * scale;
+            go.transform.localRotation = Quaternion.LookRotation(new Vector3(0f, 0.6f, -1f).normalized, Vector3.up);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = false;
+            main.duration = 0.2f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.8f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3f * scale, 7f * scale);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.18f * scale, 0.45f * scale);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.3f), new Color(1f, 0.45f, 0.1f));
+            main.gravityModifier = 0.6f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 60;
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 55f;
+            shape.radius = 0.5f * scale;
+            var inherit = ps.inheritVelocity;
+            inherit.enabled = true;
+            inherit.mode = ParticleSystemInheritVelocityMode.Initial;
+            inherit.curve = new ParticleSystem.MinMaxCurve(0.6f);
+            var color = ps.colorOverLifetime;
+            color.enabled = true;
+            color.color = RaceVfxController.FadeOut(1f);
+            ConfigureRenderer(go, material, ParticleSystemRenderMode.Billboard);
+            return ps;
+        }
+
+        /// <summary>【2026-11-27】加速の帯に乗っている間、舟の後ろに伸びるオレンジの光の尾（加算合成）。</summary>
+        private static TrailRenderer CreateBoostTrail(Transform parent, Material material, bool isPlayer)
+        {
+            var go = new GameObject("BoostTrail");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(0f, 0.12f, -0.5f);
+            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var trail = go.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = material;
+            trail.alignment = LineAlignment.TransformZ;
+            trail.time = 0.6f;
+            trail.minVertexDistance = 0.3f;
+            trail.widthMultiplier = isPlayer ? 1.6f : 1.2f;
+            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0.1f));
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(new Color(1f, 0.75f, 0.25f), 0f), new GradientColorKey(new Color(1f, 0.35f, 0.08f), 1f) },
+                new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.5f, 0.4f), new GradientAlphaKey(0f, 1f) });
+            trail.colorGradient = gradient;
+            trail.emitting = false;
+            return trail;
+        }
+
+        /// <summary>【2026-11-27】引き波の筋（舟の横、少し上を後ろへ流れる細い水色の線）。side = -1 で左。</summary>
+        private static TrailRenderer CreateSlipTrail(Transform parent, Material material, float side)
+        {
+            var go = new GameObject(side < 0f ? "SlipTrailL" : "SlipTrailR");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(0.95f * side, 0.7f, 0.4f);
+            var trail = go.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = material;
+            trail.alignment = LineAlignment.View;
+            trail.time = 0.45f;
+            trail.minVertexDistance = 0.25f;
+            trail.widthMultiplier = 0.12f;
+            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0f));
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(new Color(0.75f, 0.95f, 1f), 0f), new GradientColorKey(new Color(0.5f, 0.8f, 1f), 1f) },
+                new[] { new GradientAlphaKey(0.85f, 0f), new GradientAlphaKey(0f, 1f) });
+            trail.colorGradient = gradient;
+            trail.emitting = false;
+            return trail;
+        }
+
+        /// <summary>【2026-11-27】引き波（スリップストリーム）に入っている間、両わきに風の筋を流す。</summary>
+        public void SetSlipstream(bool active)
+        {
+            if (_slipTrails == null) return;
+            bool on = active && !_out && _lift < 0f;
+            foreach (var trail in _slipTrails)
+            {
+                if (trail.emitting != on) trail.emitting = on;
+            }
+        }
+
+        private static void ConfigureRenderer(GameObject go, Material material, ParticleSystemRenderMode mode)
+        {
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = mode;
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        /// <summary>速さと葉脈炉の状態から、しぶきと泡の量を決める。</summary>
+        private void UpdateSpray()
+        {
+            if (_bowSpray == null) return;
+            bool active = !_out && _lift < 0f;
+            bool furnace = _furnacePhase == NagaRace.Domain.Race.FurnacePhase.ActiveSafe || _furnacePhase == NagaRace.Domain.Race.FurnacePhase.ActiveRisk || _furnacePhase == NagaRace.Domain.Race.FurnacePhase.Ignition;
+            float speed01 = active ? Mathf.Clamp01(_visualSpeed / FullSpraySpeed) : 0f;
+            // 葉脈炉の稼働中はしぶきが一回り増える（加速している手応え）
+            float boost = furnace ? 1.8f : 1f;
+            float bowRate = speed01 * (IsPlayer ? 60f : 40f) * boost;
+            foreach (var ps in _bowSpray)
+            {
+                var emission = ps.emission;
+                emission.rateOverTime = bowRate;
+            }
+
+            var foam = _foamTrail.emission;
+            foam.rateOverTime = speed01 * (IsPlayer ? 80f : 50f) * (furnace ? 1.4f : 1f);
+
+            // 横へ寄っている間は、寄る向きと反対側の舟べりから大きなしぶき（右へ寄る → 左へ跳ねる）
+            if (_sideSpray != null)
+            {
+                float side01 = active ? Mathf.Clamp01((Mathf.Abs(_lateralSpeed) - 0.3f) / 2.2f) : 0f;
+                float rate = side01 * (IsPlayer ? 90f : 55f);
+                var left = _sideSpray[0].emission;
+                left.rateOverTime = _lateralSpeed > 0f ? rate : 0f;
+                var right = _sideSpray[1].emission;
+                right.rateOverTime = _lateralSpeed < 0f ? rate : 0f;
+            }
+
+            if (_boostTrail != null) _boostTrail.emitting = active && _boostFlash > 0.15f;
         }
 
         /// <summary>自キャラの足元の輪を出すか（リザルトでは消して、キャラだけを見せる）。</summary>
@@ -219,6 +537,29 @@ namespace NagaRace.Presentation.Race
 
         public void SetPose(Vector3 position, Vector3 forward)
         {
+            // 見た目の速さ（しぶきの量に使う）。最初の配置や大きく飛んだ時（やり直し）は速さに数えない
+            float dt = Time.deltaTime;
+            float moved = (position - transform.position).magnitude;
+            if (_posed && dt > 1e-4f && moved < 8f)
+            {
+                _visualSpeed = Mathf.Lerp(_visualSpeed, moved / dt, 1f - Mathf.Exp(-dt * 6f));
+                // 横へ寄る速さ: 動いた量のうち、流れに直角（右向き）の成分
+                var right = forward.sqrMagnitude > 1e-6f ? Vector3.Cross(Vector3.up, forward.normalized) : transform.right;
+                float lateral = Vector3.Dot(position - transform.position, right) / dt;
+                _lateralSpeed = Mathf.Lerp(_lateralSpeed, lateral, 1f - Mathf.Exp(-dt * 5f));
+            }
+            else
+            {
+                _visualSpeed = 0f;
+                _lateralSpeed = 0f;
+                if (_bowSpray != null)
+                {
+                    foreach (var ps in _bowSpray) ps.Clear();
+                    _foamTrail.Clear();
+                }
+            }
+
+            _posed = true;
             transform.position = position;
             if (forward.sqrMagnitude > 1e-6f)
             {
@@ -236,6 +577,15 @@ namespace NagaRace.Presentation.Race
         public void SetOut(bool isOut)
         {
             _out = isOut;
+        }
+
+        private float _boostFlash;
+
+        /// <summary>加速の帯に乗った: 少しの間、足元にオレンジの光の輪を出す。</summary>
+        public void BoostFlash()
+        {
+            _boostFlash = 1.4f;
+            if (_boostSparks != null) _boostSparks.Emit(IsPlayer ? 40 : 24);
         }
 
         private void LateUpdate()
@@ -261,6 +611,7 @@ namespace NagaRace.Presentation.Race
             Rig.SetLeafTint(tint);
             Rig.SetDimmed(_out);
             UpdateGlow(pulse);
+            UpdateSpray();
         }
 
         /// <summary>葉脈炉の光の輪。稼働中は金色に、OVER FLOW は赤く脈打つ。ブルームで光る強さ（HDR）にする。</summary>
@@ -268,12 +619,16 @@ namespace NagaRace.Presentation.Race
         {
             if (_glow == null) return;
             bool active = _furnacePhase == NagaRace.Domain.Race.FurnacePhase.ActiveSafe || _furnacePhase == NagaRace.Domain.Race.FurnacePhase.ActiveRisk || _furnacePhase == NagaRace.Domain.Race.FurnacePhase.Ignition;
-            _glowLevel = Mathf.MoveTowards(_glowLevel, active && !_out ? 1f : 0f, Time.deltaTime * 4f);
+            _boostFlash = Mathf.Max(0f, _boostFlash - Time.deltaTime);
+            bool boost = _boostFlash > 0f && !active;
+            _glowLevel = Mathf.MoveTowards(_glowLevel, (active || boost) && !_out ? 1f : 0f, Time.deltaTime * (boost ? 10f : 4f));
             _glow.enabled = _glowLevel > 0.01f;
             if (!_glow.enabled) return;
 
             bool risk = _furnacePhase == NagaRace.Domain.Race.FurnacePhase.ActiveRisk;
             var tint = risk ? new Color(3.2f, 0.45f, 0.25f, 0.85f) : new Color(2.4f, 1.9f, 0.7f, 0.7f);
+            // 加速の帯に乗った直後は、オレンジの炎の輪（マリオカートのダッシュのように一目で分かる色）
+            if (boost) tint = new Color(3.4f, 1.3f, 0.25f, 0.9f * Mathf.Clamp01(_boostFlash / 0.4f));
             float breathe = risk ? 0.75f + 0.5f * pulse : 0.9f + 0.15f * Mathf.Sin(Time.time * 6f);
             _glowBlock.SetColor(BaseColorId, new Color(tint.r * breathe, tint.g * breathe, tint.b * breathe, tint.a * _glowLevel));
             _glow.SetPropertyBlock(_glowBlock);
@@ -316,7 +671,9 @@ namespace NagaRace.Presentation.Race
                 _wobble = Mathf.MoveTowards(_wobble, 0f, Time.deltaTime * 1.1f);
                 float hop = _wobble * 0.18f * Mathf.Abs(Mathf.Sin(Time.time * 9f));
                 _float.localPosition = new Vector3(0f, 0.06f + Mathf.Sin(s) * 0.07f + hop, 0f);
-                _float.localRotation = Quaternion.Euler(Mathf.Sin(s * 0.8f) * 4f + pitch, yaw, Mathf.Cos(s) * 5f + roll);
+                // 【2026-11-27】横へ寄るときは、寄る向きへ体ごと傾ける（右へ寄る → 右へ傾く。Z の正は左へ傾く向き）
+                float lean = Mathf.Clamp(-_lateralSpeed * LeanPerSpeed, -MaxLean, MaxLean);
+                _float.localRotation = Quaternion.Euler(Mathf.Sin(s * 0.8f) * 4f + pitch, yaw, Mathf.Cos(s) * 5f + roll + lean);
             }
         }
 

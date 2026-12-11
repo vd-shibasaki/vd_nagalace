@@ -62,6 +62,14 @@ namespace NagaRace.Domain.Race
         DamageStageDown,
         /// <summary>制限時間でレースを打ち切った。</summary>
         Timeout,
+        /// <summary>加速の帯に乗った（04 §5.2）。</summary>
+        BoostPad,
+        /// <summary>コースの邪魔物（流木・水草）に当たった・入った。Value = HazardKind。</summary>
+        HazardHit,
+        /// <summary>悪葉っぱの落としたいがに当たった。OtherIndex = 落とした出走者、Value = いがの Id。</summary>
+        ItemHit,
+        /// <summary>【2026-11-27】引き波（スリップストリーム）に入った: すぐ前の相手の後ろについた。OtherIndex = 前の相手。</summary>
+        Slipstream,
     }
 
     /// <summary>

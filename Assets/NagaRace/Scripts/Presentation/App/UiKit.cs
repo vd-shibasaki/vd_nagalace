@@ -34,21 +34,28 @@ namespace NagaRace.Presentation.App
     /// </summary>
     public static class UiKit
     {
-        // ---- 配色 ----
-        public static readonly Color Background = new Color32(0xF4, 0xF8, 0xF2, 0xF8);
-        public static readonly Color Card = new Color32(0xFF, 0xFF, 0xFF, 0xF4);
-        public static readonly Color CardHighlight = new Color32(0xE2, 0xF4, 0xE5, 0xFA);
+        // ---- 配色（2026-11 テーマ: 生成りの紙・森の緑・金。デザイン資料 04_UI_RACE/screen_samples.png に寄せる） ----
+        public static readonly Color Background = new Color32(0xF6, 0xF3, 0xE8, 0xF8);
+        /// <summary>カード（生成り）。</summary>
+        public static readonly Color Card = new Color32(0xFF, 0xFD, 0xF7, 0xFA);
+        public static readonly Color CardHighlight = new Color32(0xE9, 0xF5, 0xE6, 0xFC);
+        /// <summary>カードの細い縁（あたたかい灰）。</summary>
+        public static readonly Color CardBorder = new Color32(0xE4, 0xDA, 0xC2, 0xFF);
         /// <summary>メイン（緑）。決定ボタン。</summary>
-        public static readonly Color Accent = new Color32(0x3F, 0xAE, 0x5A, 0xFF);
-        public static readonly Color AccentDark = new Color32(0x2C, 0x86, 0x44, 0xFF);
+        public static readonly Color Accent = new Color32(0x3C, 0xA8, 0x5F, 0xFF);
+        public static readonly Color AccentDark = new Color32(0x1F, 0x6B, 0x44, 0xFF);
+        /// <summary>森の緑（見出しのリボン・下のメニュー・ヘッダーのピル）。</summary>
+        public static readonly Color Forest = new Color32(0x1D, 0x52, 0x3D, 0xFF);
+        /// <summary>金（選択中・ここ一番の飾り）。</summary>
+        public static readonly Color Gold = new Color32(0xF2, 0xB5, 0x3C, 0xFF);
         /// <summary>アクセント（オレンジ）。レースの日・おすすめなど、ここぞという所だけ。</summary>
-        public static readonly Color Warning = new Color32(0xF0, 0x8A, 0x24, 0xFF);
-        public static readonly Color Danger = new Color32(0xE2, 0x55, 0x3C, 0xFF);
-        /// <summary>白ボタン（戻る・その他）。</summary>
-        public static readonly Color Muted = new Color32(0xFF, 0xFF, 0xFF, 0xFF);
-        public static readonly Color TextColor = new Color32(0x2E, 0x3D, 0x36, 0xFF);
-        public static readonly Color SubText = new Color32(0x6D, 0x7D, 0x76, 0xFF);
-        public static readonly Color Line = new Color32(0xD5, 0xE3, 0xD8, 0xFF);
+        public static readonly Color Warning = new Color32(0xEE, 0x86, 0x22, 0xFF);
+        public static readonly Color Danger = new Color32(0xE0, 0x52, 0x3A, 0xFF);
+        /// <summary>白ボタン（戻る・その他）。生成りの地に緑の文字。</summary>
+        public static readonly Color Muted = new Color32(0xFF, 0xFD, 0xF7, 0xFF);
+        public static readonly Color TextColor = new Color32(0x24, 0x35, 0x2D, 0xFF);
+        public static readonly Color SubText = new Color32(0x6B, 0x7C, 0x73, 0xFF);
+        public static readonly Color Line = new Color32(0xE6, 0xDF, 0xCC, 0xFF);
 
         // リッチテキスト用の色
         public const string HexAccent = "#2c8644";
@@ -168,31 +175,98 @@ namespace NagaRace.Presentation.App
         {
             var fill = color ?? Accent;
             bool decide = IsDecideColor(fill);
-            var image = Panel($"Button {label}", parent, decide ? fill : Muted);
+            var image = Panel($"Button {label}", parent, Color.white);
             image.raycastTarget = true;
             var button = image.gameObject.AddComponent<Button>();
             var colors = button.colors;
-            colors.highlightedColor = new Color(0.96f, 0.96f, 0.96f, 1f);
-            colors.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
-            colors.disabledColor = new Color(0.75f, 0.75f, 0.75f, 0.7f);
+            colors.highlightedColor = new Color(0.97f, 0.97f, 0.97f, 1f);
+            colors.pressedColor = new Color(0.9f, 0.9f, 0.9f, 1f);
+            colors.disabledColor = new Color(0.78f, 0.78f, 0.78f, 0.75f);
             button.colors = colors;
             if (onClick != null) button.onClick.AddListener(() => onClick());
-            AddShadow(image.gameObject, decide ? 6f : 4f, decide ? 0.25f : 0.16f);
-            bool art = StyleButton(image, decide, height);
-            var outline = image.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(Accent.r, Accent.g, Accent.b, 0.55f);
-            outline.effectDistance = new Vector2(2f, -2f);
-            outline.enabled = !decide && !art;
 
-            image.gameObject.AddComponent<TapTag>().Kind = decide ? TapKind.Decide : TapKind.Back;
+            // 【2026-11 テーマ】なめらかな角丸 + 上が明るいグラデーション + 下の厚み（濃い色の影）+ ふんわりした落ち影
+            image.sprite = UiSprites.Smooth;
+            image.type = Image.Type.Sliced;
+            // 【2026-11-27】角の丸みは控えめに（札・見出しの帯とそろえた、きりっとした形）
+            image.pixelsPerUnitMultiplier = Mathf.Clamp(40f / (height * 0.2f), 0.8f, 5f);
+            image.gameObject.AddComponent<UiGradient>();
+            // 縁（Outline）は影より先に付ける（あとに付けると、影の形まで縁取ってしまう）
+            image.gameObject.AddComponent<Outline>();
+            image.gameObject.AddComponent<Shadow>();
+            image.gameObject.AddComponent<Shadow>();
+            image.gameObject.AddComponent<ButtonPress>();
+            image.gameObject.AddComponent<TapTag>();
+
             var layout = image.gameObject.AddComponent<LayoutElement>();
             layout.preferredWidth = width;
             layout.preferredHeight = height;
             layout.minHeight = height;
-            var text = Text("Text", image.transform, $"<b>{label}</b>", fontSize, TextAnchor.MiddleCenter, decide ? Color.white : AccentDark);
-            Stretch(text.rectTransform, 12, 4, 12, 6);
-            if (art) AddTextShadow(text, decide);
+            var text = Text("Text", image.transform, $"<b>{label}</b>", fontSize, TextAnchor.MiddleCenter, Color.white);
+            Stretch(text.rectTransform, 12, 2, 12, 4);
+            ApplyButtonSkin(button, fill);
             return button;
+        }
+
+        /// <summary>明るさを掛けた色（1 より大きいと明るく、小さいと暗く）。</summary>
+        public static Color Shade(Color c, float k)
+        {
+            if (k >= 1f) return Color.Lerp(c, Color.white, k - 1f);
+            return new Color(c.r * k, c.g * k, c.b * k, c.a);
+        }
+
+        /// <summary>
+        /// ボタンの色を当てる（決定 = 色の塗りと白い文字 / それ以外 = 生成りの地と緑の文字）。
+        /// 下の厚みと落ち影は Shadow 2つ、上下の明るさは UiGradient で付ける。
+        /// </summary>
+        private static void ApplyButtonSkin(Button button, Color fill)
+        {
+            bool decide = IsDecideColor(fill);
+            var image = button.GetComponent<Image>();
+            image.color = Color.white;
+            // 【2026-11-27】緑の決定ボタンは、明るいミントから深い常盤の緑へ（藍と金の画面になじませる）
+            if (decide && fill == Accent) fill = Tokiwa;
+            var face = decide ? fill : Muted;
+            var gradient = button.GetComponent<UiGradient>();
+            if (gradient != null) gradient.Set(Shade(face, decide ? 1.22f : 1.0f), decide ? Shade(face, 0.86f) : new Color32(0xF3, 0xEE, 0xDF, 0xFF));
+            // 細い金の縁（決定）/ 生成りの縁（白いボタン）
+            var rim = button.GetComponent<Outline>();
+            if (rim != null)
+            {
+                rim.effectColor = decide ? new Color(GoldLine.r, GoldLine.g, GoldLine.b, 0.95f) : new Color(GoldLine.r, GoldLine.g, GoldLine.b, 0.55f);
+                rim.effectDistance = new Vector2(2f, -2f);
+            }
+
+            var shadows = button.GetComponents<Shadow>();
+            // UiGradient のあとに付けた Shadow だけを使う（Outline は Shadow の子クラスなので除く）
+            int n = 0;
+            foreach (var s in shadows)
+            {
+                if (s is Outline) continue;
+                if (n == 0)
+                {
+                    s.effectColor = decide ? Shade(fill, 0.62f) : new Color32(0xD6, 0xCB, 0xAE, 0xFF);
+                    s.effectDistance = new Vector2(0f, decide ? -6f : -5f);
+                    s.useGraphicAlpha = true;
+                }
+                else
+                {
+                    s.effectColor = new Color(0.08f, 0.16f, 0.1f, decide ? 0.18f : 0.1f);
+                    s.effectDistance = new Vector2(0f, -12f);
+                }
+
+                n++;
+            }
+
+            var text = button.GetComponentInChildren<Text>();
+            if (text != null)
+            {
+                text.color = decide ? Color.white : AccentDark;
+                AddTextShadow(text, decide);
+            }
+
+            var tag = button.GetComponent<TapTag>();
+            if (tag != null) tag.Kind = decide ? TapKind.Decide : TapKind.Back;
         }
 
         /// <summary>
@@ -227,9 +301,12 @@ namespace NagaRace.Presentation.App
         /// <summary>塗りの上の文字に、紺の薄い影を付けて読みやすくする（白文字のときだけ）。</summary>
         private static void AddTextShadow(Text text, bool decide)
         {
-            var shadow = text.GetComponent<Shadow>() ?? text.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = decide ? new Color(0.05f, 0.14f, 0.3f, 0.45f) : new Color(0f, 0f, 0f, 0f);
+            // Unity のオブジェクトは ?? で null 判定できないので明示的に比べる
+            var shadow = text.GetComponent<Shadow>();
+            if (shadow == null) shadow = text.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = decide ? new Color(0.03f, 0.2f, 0.1f, 0.35f) : new Color(0f, 0f, 0f, 0f);
             shadow.effectDistance = new Vector2(0f, -2f);
+            shadow.enabled = decide;
         }
 
         /// <summary>
@@ -239,22 +316,37 @@ namespace NagaRace.Presentation.App
         {
             var image = Panel($"Button {label}", parent, Color.white);
             image.raycastTarget = true;
-            image.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 0.95f, 0.45f), new Color(1f, 0.7f, 0.14f));
-            bool art = StyleButton(image, true, height);
-            var outline = image.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0.62f, 0.32f, 0.05f, 0.9f);
-            outline.effectDistance = new Vector2(2.5f, -2.5f);
-            outline.enabled = !art;
-            AddShadow(image.gameObject, 7f, 0.3f);
+            // 【2026-11 テーマ】金のグラデーション + 下の濃い琥珀の厚み + 落ち影 + 上半分のつや
+            image.sprite = UiSprites.Smooth;
+            image.type = Image.Type.Sliced;
+            image.pixelsPerUnitMultiplier = Mathf.Clamp(40f / (height * 0.3f), 0.8f, 4f);
+            image.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 0.9f, 0.42f), new Color(1f, 0.66f, 0.12f));
+            var lip = image.gameObject.AddComponent<Shadow>();
+            lip.effectColor = new Color(0.78f, 0.45f, 0.04f, 1f);
+            lip.effectDistance = new Vector2(0f, -7f);
+            var drop = image.gameObject.AddComponent<Shadow>();
+            drop.effectColor = new Color(0.25f, 0.14f, 0.02f, 0.22f);
+            drop.effectDistance = new Vector2(0f, -14f);
+            var shine = Panel("Shine", image.transform, new Color(1f, 1f, 1f, 0.28f));
+            shine.sprite = UiSprites.Smooth;
+            shine.pixelsPerUnitMultiplier = image.pixelsPerUnitMultiplier * 1.15f;
+            shine.rectTransform.anchorMin = new Vector2(0f, 0.52f);
+            shine.rectTransform.anchorMax = new Vector2(1f, 1f);
+            shine.rectTransform.offsetMin = new Vector2(10f, 0f);
+            shine.rectTransform.offsetMax = new Vector2(-10f, -6f);
             var button = image.gameObject.AddComponent<Button>();
             if (onClick != null) button.onClick.AddListener(() => onClick());
             image.gameObject.AddComponent<TapTag>().Kind = TapKind.Decide;
+            image.gameObject.AddComponent<ButtonPress>();
             var layout = image.gameObject.AddComponent<LayoutElement>();
             layout.preferredWidth = width;
             layout.preferredHeight = height;
             layout.minHeight = height;
-            var text = Text("Text", image.transform, $"<b>{label}</b>", 42, TextAnchor.MiddleCenter, new Color(0.38f, 0.2f, 0.04f));
+            var text = Text("Text", image.transform, $"<b>{label}</b>", 42, TextAnchor.MiddleCenter, new Color(0.36f, 0.19f, 0.03f));
             Stretch(text.rectTransform, 8, 4, 8, 4);
+            var glow = text.gameObject.AddComponent<Shadow>();
+            glow.effectColor = new Color(1f, 0.96f, 0.75f, 0.7f);
+            glow.effectDistance = new Vector2(0f, -2f);
             return button;
         }
 
@@ -262,6 +354,10 @@ namespace NagaRace.Presentation.App
         public static Image Tag(Transform parent, string text, Color color, int fontSize = 22)
         {
             var image = Panel($"Tag {text}", parent, color);
+            // 【2026-11 テーマ】両端の丸いカプセル + 上が少し明るいグラデーション
+            image.sprite = UiSprites.Capsule;
+            image.pixelsPerUnitMultiplier = 126f / Mathf.Max(24f, fontSize + 16f);
+            image.gameObject.AddComponent<UiGradient>().Set(Color.white, new Color(0.9f, 0.9f, 0.9f, 1f));
             var fitter = image.gameObject.AddComponent<HorizontalLayoutGroup>();
             fitter.padding = new RectOffset(16, 16, 4, 4);
             fitter.childControlWidth = true;
@@ -277,7 +373,7 @@ namespace NagaRace.Presentation.App
         }
 
         /// <summary>HUD 風のガラス板の色（素材がないときの暗い半透明）。</summary>
-        public static readonly Color GlassColor = new Color(0.05f, 0.12f, 0.18f, 0.72f);
+        public static readonly Color GlassColor = new Color(0.05f, 0.16f, 0.12f, 0.7f);
 
         /// <summary>
         /// ガラス風の板（暗い紺の半透明に明るい細い縁）。3D の景色の上に、景色を隠しすぎずに情報を置くときに使う。
@@ -285,14 +381,14 @@ namespace NagaRace.Presentation.App
         /// </summary>
         public static Image GlassPanel(string name, Transform parent)
         {
+            // 【2026-11 テーマ】森の緑のすりガラス + 明るい細い縁（紺の素材は使わない）
             var image = Panel(name, parent, GlassColor);
-            if (UiSprites.Glass != null)
-            {
-                image.sprite = UiSprites.Glass;
-                image.color = Color.white;
-                image.pixelsPerUnitMultiplier = 2.2f;
-            }
-
+            image.sprite = UiSprites.Smooth;
+            image.pixelsPerUnitMultiplier = 1.8f;
+            image.gameObject.AddComponent<UiGradient>().Set(new Color(1.25f, 1.25f, 1.25f, 1f), new Color(0.85f, 0.85f, 0.85f, 1f));
+            var rim = image.gameObject.AddComponent<Outline>();
+            rim.effectColor = new Color(1f, 1f, 0.9f, 0.16f);
+            rim.effectDistance = new Vector2(1.5f, -1.5f);
             return image;
         }
 
@@ -302,13 +398,13 @@ namespace NagaRace.Presentation.App
         /// </summary>
         public static Text Pill(Transform parent, string text, Sprite icon, out Image iconImage, int fontSize = 24, float height = 52)
         {
+            // 【2026-11 テーマ】森の緑のすりガラスのカプセル
             var image = Panel("Pill", parent, GlassColor);
-            if (UiSprites.Pill != null)
-            {
-                image.sprite = UiSprites.Pill;
-                image.color = Color.white;
-                image.pixelsPerUnitMultiplier = 64f / height;
-            }
+            image.sprite = UiSprites.Capsule;
+            image.pixelsPerUnitMultiplier = 126f / height;
+            var rim = image.gameObject.AddComponent<Outline>();
+            rim.effectColor = new Color(1f, 1f, 0.9f, 0.16f);
+            rim.effectDistance = new Vector2(1.5f, -1.5f);
 
             var layout = image.gameObject.AddComponent<HorizontalLayoutGroup>();
             layout.padding = new RectOffset(icon != null ? 8 : 20, 20, 4, 4);
@@ -366,16 +462,31 @@ namespace NagaRace.Presentation.App
         /// <summary>
         /// 見出しの札（濃い緑の角丸に白い文字）。3D の景色の上に置いても読めるように、文字だけの見出しの代わりに使う。
         /// </summary>
-        public static Image SectionLabel(Transform parent, string text, int fontSize = 24)
+        public static Image SectionLabel(Transform parent, string text, int fontSize = 24, Sprite icon = null)
         {
-            var row = HStack("Section", parent, 0, fontSize + 18);
-            var tag = Tag(row, text, new Color(0.14f, 0.46f, 0.27f, 0.96f), fontSize);
-            if (UiSprites.Tab != null)
+            // 【2026-11-26 和風】筆の帯の素材があれば、森の緑の筆の帯に白い筆文字
+            if (UiSprites.BrushBand != null)
             {
-                tag.sprite = UiSprites.Tab;
-                tag.pixelsPerUnitMultiplier = 1.4f;
+                var title = BrushHeading(parent, text, icon, Forest, fontSize + 4, fontSize + 22);
+                return title.transform.parent.GetComponent<Image>();
             }
 
+            var row = HStack("Section", parent, 0, fontSize + 18);
+            // 【2026-11 テーマ】森の緑のリボン + 左に金の点（デザイン資料の見出し札）
+            var tag = Tag(row, text, Forest, fontSize);
+            var dot = Rect("Dot", tag.transform).gameObject.AddComponent<Image>();
+            dot.sprite = UiSprites.Circle;
+            dot.color = Gold;
+            dot.raycastTarget = false;
+            dot.transform.SetAsFirstSibling();
+            var dotLayout = dot.gameObject.AddComponent<LayoutElement>();
+            dotLayout.preferredWidth = fontSize * 0.45f;
+            dotLayout.preferredHeight = fontSize * 0.45f;
+            var layout = tag.GetComponent<HorizontalLayoutGroup>();
+            layout.spacing = 10f;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childForceExpandHeight = false;
+            tag.GetComponent<LayoutElement>().preferredWidth += fontSize * 0.45f + 10f;
             AddShadow(tag.gameObject, 3f, 0.2f);
             return tag;
         }
@@ -383,22 +494,7 @@ namespace NagaRace.Presentation.App
         /// <summary>ボタンの見た目を決定 / 白に切り替える（状態で色が変わるボタン用）。</summary>
         public static void SetButtonColor(Button button, Color color)
         {
-            bool decide = IsDecideColor(color);
-            button.GetComponent<Image>().color = decide ? color : Muted;
-            var text = button.GetComponentInChildren<Text>();
-            if (text != null) text.color = decide ? Color.white : AccentDark;
-            var frame = button.transform.Find("Frame");
-            bool art = frame != null && UiSprites.ButtonFrame != null;
-            if (art)
-            {
-                frame.GetComponent<Image>().sprite = decide ? UiSprites.ButtonFrame : UiSprites.ButtonFrameLight;
-                if (text != null) AddTextShadow(text, decide);
-            }
-
-            var outline = button.GetComponent<Outline>();
-            if (outline != null) outline.enabled = !decide && !art;
-            var tag = button.GetComponent<TapTag>();
-            if (tag != null) tag.Kind = decide ? TapKind.Decide : TapKind.Back;
+            ApplyButtonSkin(button, color);
         }
 
         public static void SetButtonLabel(Button button, string label)
@@ -463,14 +559,29 @@ namespace NagaRace.Presentation.App
         /// <summary>カード（白い角丸＋影の縦並び）。</summary>
         public static RectTransform CardBox(string name, Transform parent, Color? color = null, int padding = 22, float spacing = 6)
         {
+            // 【2026-11 テーマ】生成りの紙のカード: 大きめの角丸 + あたたかい細い縁 + 下のうすい厚み + ふんわりした落ち影
             var image = Panel(name, parent, color ?? Card);
-            if (UiSprites.Card != null)
+            image.sprite = UiSprites.Smooth;
+            image.pixelsPerUnitMultiplier = 1.6f;
+            // 【2026-11-26 和風】和紙のカードの素材があれば使う（色を指定されたカードは、その色で和紙を染める）
+            // 【2026-11-27】すけるカード（金の二重線）があれば優先する（後ろの 3D がうっすら見える）
+            var paper = UiSprites.CardGlass != null ? UiSprites.CardGlass : UiSprites.CardWafu;
+            bool wafu = paper != null;
+            if (wafu)
             {
-                image.sprite = UiSprites.Card;
-                image.pixelsPerUnitMultiplier = 2.4f;
+                image.sprite = paper;
+                image.pixelsPerUnitMultiplier = 1.3f;
+                if (color == null || color.Value == Card) image.color = Color.white;
             }
 
-            AddShadow(image.gameObject, 5f, 0.16f);
+            var border = image.gameObject.AddComponent<Outline>();
+            border.effectColor = new Color(CardBorder.r, CardBorder.g, CardBorder.b, 0.75f);
+            border.effectDistance = new Vector2(1.5f, -1.5f);
+            border.enabled = !wafu;
+            var lip = image.gameObject.AddComponent<Shadow>();
+            lip.effectColor = new Color(0.55f, 0.48f, 0.32f, 0.16f);
+            lip.effectDistance = new Vector2(0f, -4f);
+            AddShadow(image.gameObject, 12f, 0.07f);
             var layout = image.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = spacing;
             layout.padding = new RectOffset(padding, padding, padding, padding);
@@ -585,6 +696,73 @@ namespace NagaRace.Presentation.App
             }
         }
 
+        /// <summary>ランクの色（S 赤 / A 橙 / B 青 / C 緑 / D 灰 / E 薄い灰）。</summary>
+        public static Color RankColor(string rank)
+        {
+            switch (rank)
+            {
+                case "S": return new Color32(0xE2, 0x45, 0x3A, 0xFF);
+                case "A": return new Color32(0xEE, 0x86, 0x22, 0xFF);
+                case "B": return new Color32(0x3B, 0x86, 0xD6, 0xFF);
+                case "C": return new Color32(0x3C, 0xA8, 0x5F, 0xFF);
+                case "D": return new Color32(0x8A, 0x99, 0x90, 0xFF);
+                default: return new Color32(0xB4, 0xBE, 0xB8, 0xFF);
+            }
+        }
+
+        /// <summary>【2026-11 テーマ】ランクの丸い色バッジ（白い太字の S〜E）。</summary>
+        public static Image RankChip(Transform parent, string rank, float size = 40f)
+        {
+            var image = Panel($"Rank {rank}", parent, RankColor(rank));
+            image.sprite = UiSprites.Capsule;
+            image.pixelsPerUnitMultiplier = 126f / size;
+            image.gameObject.AddComponent<UiGradient>().Set(new Color(1.2f, 1.2f, 1.2f, 1f), new Color(0.92f, 0.92f, 0.92f, 1f));
+            var lip = image.gameObject.AddComponent<Shadow>();
+            lip.effectColor = Shade(RankColor(rank), 0.6f);
+            lip.effectDistance = new Vector2(0f, -3f);
+            var element = image.gameObject.AddComponent<LayoutElement>();
+            element.preferredWidth = size;
+            element.preferredHeight = size;
+            element.minWidth = size;
+            element.flexibleWidth = 0;
+            var t = Text("Text", image.transform, $"<b>{rank}</b>", Mathf.RoundToInt(size * 0.62f), TextAnchor.MiddleCenter, Color.white);
+            Stretch(t.rectTransform, 0, 0, 0, 2);
+            return image;
+        }
+
+        /// <summary>
+        /// 【2026-11 テーマ】能力の1行（名前・ランクのバッジ・値のバー・数値）。主能力の数値とランクは表示してよい（CLAUDE.md §12）。
+        /// </summary>
+        public static RectTransform StatRow(Transform parent, string label, int value, NagaRace.Domain.Balance.BalanceConfig balance, float height = 44f, string parameterKey = null)
+        {
+            var row = HStack($"Stat {label}", parent, 12, height);
+            row.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+            row.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+            // 【2026-11-26】能力のアイコン（parameterKey は "stats.flowSpeed" など）
+            IconImage(row, UiSprites.ParameterIcon(parameterKey), height - 2);
+            var name = Text("Label", row, label, 26, TextAnchor.MiddleLeft, TextColor);
+            name.gameObject.AddComponent<LayoutElement>().preferredWidth = 120;
+            string rank = Rank(value, balance);
+            RankChip(row, rank, height - 4);
+            var track = Panel("Track", row, new Color32(0xEC, 0xE6, 0xD6, 0xFF));
+            track.sprite = UiSprites.Capsule;
+            track.pixelsPerUnitMultiplier = 126f / 16f;
+            var trackLayout = track.gameObject.AddComponent<LayoutElement>();
+            trackLayout.flexibleWidth = 1;
+            trackLayout.preferredHeight = 16;
+            var fill = Panel("Fill", track.transform, RankColor(rank));
+            fill.sprite = UiSprites.Capsule;
+            fill.pixelsPerUnitMultiplier = 126f / 16f;
+            fill.rectTransform.anchorMin = Vector2.zero;
+            fill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(value / 100f), 1f);
+            fill.rectTransform.offsetMin = Vector2.zero;
+            fill.rectTransform.offsetMax = Vector2.zero;
+            fill.gameObject.AddComponent<UiGradient>().Set(new Color(1.25f, 1.25f, 1.25f, 1f), Color.white);
+            var number = Text("Value", row, $"<b>{value}</b>", 24, TextAnchor.MiddleRight, SubText);
+            number.gameObject.AddComponent<LayoutElement>().preferredWidth = 56;
+            return row;
+        }
+
         /// <summary>能力値の S〜E 表示（02 §4）。</summary>
         public static string Rank(int value, NagaRace.Domain.Balance.BalanceConfig balance)
         {
@@ -603,6 +781,450 @@ namespace NagaRace.Presentation.App
             if (expected >= 1.2) return "++";
             if (expected > 0.2) return "+";
             return "±";
+        }
+
+        // ============================================================
+        // 和風（2026-11-26）: 和紙の地・筆の見出し・朱の判子・アイコン付きの札
+        // 特定の作品の意匠は写さず、一般的な和の意匠で作る。見出しだけ筆文字、本文は丸ゴシック。
+        // ============================================================
+
+        /// <summary>藍（見出しの帯・川の色）。</summary>
+        public static readonly Color Ai = new Color32(0x27, 0x45, 0x73, 0xFF);
+        /// <summary>朱（判子・ここ一番）。</summary>
+        public static readonly Color Shu = new Color32(0xC9, 0x3F, 0x2E, 0xFF);
+        /// <summary>墨（筆文字の見出し）。</summary>
+        public static readonly Color Sumi = new Color32(0x2E, 0x2B, 0x27, 0xFF);
+        /// <summary>和紙の地のカードの文字の下の薄い線。</summary>
+        public static readonly Color WafuLine = new Color32(0xE2, 0xD3, 0xB0, 0xFF);
+
+        /// <summary>見出しの筆文字（素材がなければ null。そのときは丸ゴシックで描く）。</summary>
+        public static Font BrushFont => UiSprites.Art != null ? UiSprites.Art.BrushFont : null;
+
+        /// <summary>筆文字の文字（見出し用。&lt;b&gt; は付けない）。</summary>
+        public static Text BrushText(string name, Transform parent, string text, int size, TextAnchor align = TextAnchor.MiddleLeft, Color? color = null)
+        {
+            var t = Text(name, parent, text, size, align, color ?? Sumi);
+            if (BrushFont != null)
+            {
+                t.font = BrushFont;
+                t.fontStyle = FontStyle.Normal;
+            }
+
+            return t;
+        }
+
+        /// <summary>
+        /// 和風のカード（和紙色の地に内側の細い二重線）。中身は縦に並ぶ。素材がなければ CardBox と同じ見た目。
+        /// </summary>
+        public static RectTransform WafuCard(string name, Transform parent, int padding = 22, float spacing = 8)
+        {
+            // CardBox が和紙の素材を使う（素材がなければ今までのカード）
+            return CardBox(name, parent, null, padding, spacing);
+        }
+
+        /// <summary>
+        /// 和風のカードを決まった場所に置く（縦並びにしない板）。中身は呼び出し側で置く。
+        /// </summary>
+        public static Image WafuPanel(string name, Transform parent)
+        {
+            var image = Panel(name, parent, Card);
+            AddShadow(image.gameObject, 8f, 0.12f);
+            var sprite = UiSprites.CardGlass != null ? UiSprites.CardGlass : UiSprites.CardWafu;
+            if (sprite != null)
+            {
+                image.sprite = sprite;
+                image.color = Color.white;
+                image.pixelsPerUnitMultiplier = 1.3f;
+            }
+
+            return image;
+        }
+
+        /// <summary>
+        /// 筆の帯の見出し（藍や森の緑の筆の跡に、白い筆文字。左にアイコン）。縦並びの中に置くと文字の幅だけの帯になる。
+        /// 戻り値は文字（後から書き換えられる）。
+        /// </summary>
+        public static Text BrushHeading(Transform parent, string title, Sprite icon = null, Color? color = null, int fontSize = 32, float height = 58f)
+        {
+            // 【2026-11-27】麻の葉の素材があれば、カードの見出しの札（TitleStrip）にそろえる
+            // 森の緑の見出しは藍にそろえる（朱は「今日やること」などの目立たせたい見出しなので残す）
+            if (UiSprites.Asanoha != null) return TitleStrip(parent, title, null, color == null || color.Value == Forest ? Ai : color, fontSize, height, icon);
+
+            var row = HStack("Heading", parent, 0, height);
+            row.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+            var band = Panel("Band", row, color ?? Ai);
+            var sprite = UiSprites.BrushBand;
+            if (sprite != null)
+            {
+                band.sprite = sprite;
+                band.pixelsPerUnitMultiplier = 96f / height * 1.6f;
+            }
+            else
+            {
+                band.sprite = UiSprites.Capsule;
+                band.pixelsPerUnitMultiplier = 126f / height;
+            }
+
+            var layout = band.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.padding = new RectOffset(icon != null ? 22 : 34, 46, 2, 4);
+            layout.spacing = 10;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            var element = band.gameObject.AddComponent<LayoutElement>();
+            element.preferredHeight = height;
+            element.minHeight = height;
+            if (icon != null) IconImage(band.transform, icon, height - 14);
+            var text = BrushText("Title", band.transform, title, fontSize, TextAnchor.MiddleLeft, Color.white);
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var shadow = text.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.3f);
+            shadow.effectDistance = new Vector2(1f, -2f);
+            return text;
+        }
+
+        /// <summary>
+        /// 筆の帯を決まった場所に敷く（3D の上の見出しなど）。戻り値は帯の Image（中に文字やアイコンを置く）。
+        /// </summary>
+        public static Image BrushBandPanel(string name, Transform parent, Color color, float height)
+        {
+            var band = Panel(name, parent, color);
+            var sprite = UiSprites.BrushBand;
+            if (sprite != null)
+            {
+                band.sprite = sprite;
+                band.pixelsPerUnitMultiplier = 96f / height * 1.6f;
+            }
+
+            return band;
+        }
+
+        /// <summary>アイコンの画像（縦横の大きさ固定）。sprite が null なら何も置かない。</summary>
+        public static Image IconImage(Transform parent, Sprite sprite, float size)
+        {
+            if (sprite == null) return null;
+            var image = Rect("Icon", parent).gameObject.AddComponent<Image>();
+            image.sprite = sprite;
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+            var element = image.gameObject.AddComponent<LayoutElement>();
+            element.preferredWidth = size;
+            element.preferredHeight = size;
+            element.minWidth = size;
+            element.minHeight = size;
+            element.flexibleWidth = 0;
+            return image;
+        }
+
+        /// <summary>
+        /// アイコン＋文字の1行（文字の幅だけ取る）。アイコンがなければ文字だけ。戻り値は文字。
+        /// </summary>
+        public static Text IconText(Transform parent, Sprite icon, string text, int fontSize = 26, float iconSize = 0f, Color? color = null)
+        {
+            if (iconSize <= 0f) iconSize = fontSize * 1.45f;
+            var row = Rect("IconText", parent);
+            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 8;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            var element = row.gameObject.AddComponent<LayoutElement>();
+            element.minHeight = iconSize;
+            element.preferredHeight = iconSize;
+            element.flexibleWidth = 0;
+            IconImage(row, icon, iconSize);
+            var t = Text("Text", row, text, fontSize, TextAnchor.MiddleLeft, color);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            return t;
+        }
+
+        /// <summary>
+        /// アイコン＋文（横いっぱいに広がり、長い文は折り返す）。縦並びの中で使う。戻り値は文字。
+        /// </summary>
+        public static Text IconLine(Transform parent, Sprite icon, string text, int fontSize = 26, float iconSize = 0f, Color? color = null)
+        {
+            if (iconSize <= 0f) iconSize = fontSize * 1.45f;
+            var row = Rect("IconLine", parent);
+            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 10;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            row.gameObject.AddComponent<LayoutElement>().minHeight = iconSize;
+            var image = IconImage(row, icon, iconSize);
+            if (image == null && icon == null)
+            {
+                // アイコンがない行も、文の頭をそろえる
+                var space = Rect("Space", row).gameObject.AddComponent<LayoutElement>();
+                space.preferredWidth = iconSize;
+            }
+
+            var t = Text("Text", row, text, fontSize, TextAnchor.MiddleLeft, color);
+            t.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+            return t;
+        }
+
+        /// <summary>
+        /// 生成りのカプセルにアイコン＋文字（ヘッダーの下の状態表示など。3D の上に置いても読める不透明の札）。戻り値は文字。
+        /// </summary>
+        public static Text InfoChip(Transform parent, Sprite icon, string text, int fontSize = 24, float height = 50f, Color? fill = null)
+        {
+            var image = Panel("Chip", parent, fill ?? new Color32(0xFF, 0xFC, 0xF2, 0xFF));
+            image.sprite = UiSprites.Capsule;
+            image.pixelsPerUnitMultiplier = 126f / height;
+            var border = image.gameObject.AddComponent<Outline>();
+            border.effectColor = new Color(WafuLine.r, WafuLine.g, WafuLine.b, 1f);
+            border.effectDistance = new Vector2(1.5f, -1.5f);
+            AddShadow(image.gameObject, 3f, 0.12f);
+            var layout = image.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.padding = new RectOffset(icon != null ? 6 : 18, 20, 3, 3);
+            layout.spacing = 8;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            var element = image.gameObject.AddComponent<LayoutElement>();
+            element.preferredHeight = height;
+            element.minHeight = height;
+            element.flexibleWidth = 0;
+            IconImage(image.transform, icon, height - 8);
+            var t = Text("Text", image.transform, text, fontSize, TextAnchor.MiddleLeft, TextColor);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            return t;
+        }
+
+        /// <summary>朱の判子（四角に白い筆文字1〜2字。「推」= おすすめ など）。</summary>
+        public static Image Hanko(Transform parent, string text, float size = 64f)
+        {
+            var image = Panel("Hanko", parent, Shu);
+            var sprite = UiSprites.Hanko;
+            if (sprite != null)
+            {
+                image.sprite = sprite;
+                image.color = Color.white;
+                image.type = Image.Type.Simple;
+            }
+
+            image.rectTransform.sizeDelta = new Vector2(size, size);
+            image.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -6f);
+            var element = image.gameObject.AddComponent<LayoutElement>();
+            element.preferredWidth = size;
+            element.preferredHeight = size;
+            element.minWidth = size;
+            element.flexibleWidth = 0;
+            var t = BrushText("Text", image.transform, text, Mathf.RoundToInt(size * (text.Length > 1 ? 0.36f : 0.58f)), TextAnchor.MiddleCenter, new Color32(0xFF, 0xF4, 0xEA, 0xFF));
+            t.lineSpacing = 0.85f;
+            Stretch(t.rectTransform, 4, 4, 4, 6);
+            return image;
+        }
+
+        /// <summary>小さな筆の札（朱・藍の筆の跡に白い筆文字。「おすすめ」「危険」など、カードの角に置く）。</summary>
+        public static Image BrushTag(Transform parent, string text, Color color, int fontSize = 22, Sprite icon = null)
+        {
+            float height = fontSize + 16f;
+            var band = BrushBandPanel($"BrushTag {text}", parent, color, height);
+            if (UiSprites.BrushBand != null) band.pixelsPerUnitMultiplier = 96f / height * 2.2f;
+            var layout = band.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.padding = new RectOffset(icon != null ? 10 : 18, 22, 1, 3);
+            layout.spacing = 4;
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            band.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            IconImage(band.transform, icon, height - 6);
+            var t = BrushText("Text", band.transform, text, fontSize, TextAnchor.MiddleCenter, Color.white);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            return band;
+        }
+
+        /// <summary>
+        /// 和紙の地に青海波を薄く重ねた背景を parent いっぱいに敷く（素材がなければ何もしないで false）。
+        /// </summary>
+        public static bool WafuBackdrop(Transform parent, Color? patternColor = null)
+        {
+            var washi = UiSprites.Washi;
+            if (washi == null) return false;
+            var paper = Panel("Washi", parent, Color.white, rounded: false);
+            paper.sprite = washi;
+            paper.type = Image.Type.Tiled;
+            paper.pixelsPerUnitMultiplier = 1f;
+            Stretch(paper.rectTransform);
+            var wave = UiSprites.Seigaiha;
+            if (wave != null)
+            {
+                // 下ほど濃くなる青海波（川の気配）。上は文字の邪魔をしないように薄く
+                var pattern = Panel("Seigaiha", parent, patternColor ?? new Color(0.25f, 0.45f, 0.5f, 0.09f), rounded: false);
+                pattern.sprite = wave;
+                pattern.type = Image.Type.Tiled;
+                pattern.pixelsPerUnitMultiplier = 0.85f;
+                pattern.rectTransform.anchorMin = Vector2.zero;
+                pattern.rectTransform.anchorMax = new Vector2(1f, 0.55f);
+                pattern.rectTransform.offsetMin = Vector2.zero;
+                pattern.rectTransform.offsetMax = Vector2.zero;
+                pattern.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 1f, 1f, 0f), Color.white);
+            }
+
+            return true;
+        }
+
+        // ============================================================
+        // すける和風（2026-11-27）: 後ろの 3D を透かす地・すけるカード（金の二重線）・麻の葉の帯・見出しの札
+        // 参考は「ゲームの情報画面らしい整理（帯の見出し・金の縁・斜めの色帯）」と「和柄の帯・朱と金の札」。
+        // 特定の作品の意匠は写さず、一般的な和の意匠（麻の葉・金の縁・朱の菱）で作る。
+        // ============================================================
+
+        /// <summary>常盤の緑（緑の決定ボタン。2026-11-27）。</summary>
+        public static readonly Color Tokiwa = new Color32(0x1E, 0x7A, 0x4C, 0xFF);
+
+        /// <summary>深い藍（画面の見出し・下のメニュー・演出の帯）。</summary>
+        public static readonly Color AiDeep = new Color32(0x1B, 0x2F, 0x52, 0xFF);
+        /// <summary>金の縁の色。</summary>
+        public static readonly Color GoldLine = new Color32(0xD9, 0xAE, 0x5C, 0xFF);
+
+        /// <summary>
+        /// host の形の中に和柄（麻の葉など）を薄く重ねる（host の形で切り抜く。並びには入らない）。
+        /// host の子の一番下に置くので、文字やアイコンより奥に描かれる。素材がなければ何もしない。
+        /// </summary>
+        public static Image AddPattern(Image host, Sprite pattern, Color color, float scale = 1f)
+        {
+            if (pattern == null || host == null) return null;
+            if (host.GetComponent<Mask>() == null) host.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            var image = Panel("Pattern", host.transform, color, rounded: false);
+            image.sprite = pattern;
+            image.type = Image.Type.Tiled;
+            image.pixelsPerUnitMultiplier = 1f / Mathf.Max(0.1f, scale);
+            Stretch(image.rectTransform);
+            image.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            image.transform.SetAsFirstSibling();
+            return image;
+        }
+
+        /// <summary>
+        /// 画面の地（白い背景の代わり）: 後ろの 3D（ホームの池）を透かす、うすい和紙のベールと、右下の藍の斜めの帯（麻の葉と金の線）。
+        /// 和紙の素材がなければ false（呼び出し側が今までの背景を敷く）。
+        /// </summary>
+        public static bool SeeThroughBackdrop(Transform parent)
+        {
+            var washi = UiSprites.Washi;
+            if (washi == null) return false;
+            // 藍のうすい影: 後ろの 3D を少し沈めて、明るいカードとの差をつける
+            var tint = Panel("Tint", parent, new Color(AiDeep.r, AiDeep.g, AiDeep.b, 0.26f), rounded: false);
+            Stretch(tint.rectTransform);
+            // うすい和紙: 3D は見えるが、文字の後ろはやわらかく落ち着かせる（下ほど少し濃く）
+            var veil = Panel("Veil", parent, new Color(1f, 0.985f, 0.95f, 0.3f), rounded: false);
+            veil.sprite = washi;
+            veil.type = Image.Type.Tiled;
+            veil.pixelsPerUnitMultiplier = 1f;
+            Stretch(veil.rectTransform);
+            veil.gameObject.AddComponent<UiGradient>().Set(new Color(1f, 1f, 1f, 0.8f), new Color(1f, 1f, 1f, 1.3f));
+
+            // 右下の藍の斜めの帯（「/」の向き）。左の縁に金と朱の細い線
+            var band = Rect("Diagonal", parent);
+            band.anchorMin = band.anchorMax = new Vector2(1f, 0f);
+            band.pivot = new Vector2(0f, 0.5f);
+            band.sizeDelta = new Vector2(1400f, 3000f);
+            band.anchoredPosition = new Vector2(-900f, 0f);
+            band.localRotation = Quaternion.Euler(0f, 0f, -28f);
+            var fill = band.gameObject.AddComponent<Image>();
+            fill.color = new Color(AiDeep.r, AiDeep.g, AiDeep.b, 0.62f);
+            fill.raycastTarget = false;
+            var pattern = Panel("Asanoha", band, new Color(1f, 1f, 1f, 0.13f), rounded: false);
+            if (UiSprites.Asanoha != null)
+            {
+                pattern.sprite = UiSprites.Asanoha;
+                pattern.type = Image.Type.Tiled;
+                pattern.pixelsPerUnitMultiplier = 0.8f;
+            }
+            else
+            {
+                pattern.enabled = false;
+            }
+
+            Stretch(pattern.rectTransform);
+            EdgeLine(band, GoldLine, 0f, 7f);
+            EdgeLine(band, new Color(Shu.r, Shu.g, Shu.b, 0.85f), 18f, 3f);
+            return true;
+        }
+
+        /// <summary>帯の左の縁の細い線（x は縁からの距離）。</summary>
+        private static void EdgeLine(RectTransform band, Color color, float x, float width)
+        {
+            var line = Panel("Edge", band, color, rounded: false);
+            line.rectTransform.anchorMin = new Vector2(0f, 0f);
+            line.rectTransform.anchorMax = new Vector2(0f, 1f);
+            line.rectTransform.pivot = new Vector2(0f, 0.5f);
+            line.rectTransform.sizeDelta = new Vector2(width, 0f);
+            line.rectTransform.anchoredPosition = new Vector2(x, 0f);
+        }
+
+        /// <summary>
+        /// カードの見出しの札（藍の帯に麻の葉・左に朱の菱・下に金の線、白い筆文字）。縦並びの中で横いっぱいに広がる。
+        /// right に文字を渡すと右端に小さく添える（「印は出走前の予想」など）。戻り値は見出しの文字。
+        /// </summary>
+        public static Text TitleStrip(Transform parent, string title, string right = null, Color? color = null, int fontSize = 28, float height = 50f, Sprite icon = null)
+        {
+            var strip = Panel("TitleStrip", parent, color ?? Ai);
+            strip.sprite = UiSprites.Smooth;
+            strip.type = Image.Type.Sliced;
+            strip.pixelsPerUnitMultiplier = 5f;
+            strip.gameObject.AddComponent<UiGradient>().Set(new Color(1.25f, 1.25f, 1.25f, 1f), new Color(0.88f, 0.88f, 0.88f, 1f));
+            var element = strip.gameObject.AddComponent<LayoutElement>();
+            element.preferredHeight = height;
+            element.minHeight = height;
+            AddPattern(strip, UiSprites.Asanoha, new Color(1f, 1f, 1f, 0.12f), 0.55f);
+
+            // 下の金の線
+            var gold = Panel("Gold", strip.transform, GoldLine, rounded: false);
+            gold.rectTransform.anchorMin = new Vector2(0f, 0f);
+            gold.rectTransform.anchorMax = new Vector2(1f, 0f);
+            gold.rectTransform.pivot = new Vector2(0.5f, 0f);
+            gold.rectTransform.sizeDelta = new Vector2(0f, 3f);
+            gold.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+
+            var layout = strip.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.padding = new RectOffset(18, 18, 2, 5);
+            layout.spacing = 10;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+
+            // 左の朱の菱（金の縁）
+            var diamondHolder = Rect("Diamond", strip.transform);
+            var diamondElement = diamondHolder.gameObject.AddComponent<LayoutElement>();
+            diamondElement.preferredWidth = diamondElement.minWidth = height * 0.42f;
+            diamondElement.preferredHeight = diamondElement.minHeight = height * 0.42f;
+            var diamondRim = Panel("Rim", diamondHolder, GoldLine, rounded: false);
+            diamondRim.rectTransform.anchorMin = diamondRim.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            diamondRim.rectTransform.sizeDelta = Vector2.one * height * 0.36f;
+            diamondRim.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            var diamond = Panel("Fill", diamondRim.transform, Shu, rounded: false);
+            Stretch(diamond.rectTransform, 3f, 3f, 3f, 3f);
+
+            IconImage(strip.transform, icon, height - 12);
+            var text = BrushText("Title", strip.transform, title, fontSize, TextAnchor.MiddleLeft, Color.white);
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+            var shadow = text.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0.05f, 0.4f);
+            shadow.effectDistance = new Vector2(1f, -2f);
+            if (!string.IsNullOrEmpty(right))
+            {
+                var note = Text("Note", strip.transform, right, Mathf.RoundToInt(fontSize * 0.72f), TextAnchor.MiddleRight, new Color(0.9f, 0.93f, 1f, 0.92f));
+                note.horizontalOverflow = HorizontalWrapMode.Overflow;
+            }
+
+            return text;
         }
 
         /// <summary>決定ボタンの色か（緑・オレンジ・赤）。白・半透明は白ボタン扱い。</summary>

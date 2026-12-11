@@ -46,6 +46,22 @@ FEET = {
 ROUND = {"default": 0.75, "donguri": 0.5}
 # 葉のふちを薄くする幅（m）。大きいほど丸くふくらむ
 TAPER = {"default": 0.26, "donguri": 0.45, "hasumaru": 0.3}
+# 横の絵の輪郭をぼかしてならす半径（画素）。重なった葉のふちの小さな段が、そのまま頭の段差として削り出されるのを防ぐ
+SIDE_SMOOTH = {"hasumaru": 30}
+
+
+def smooth_mask(mask, radius):
+    """マスクをぼかしてから半分で切り直す（小さな段・切れ込みを丸める）。radius は画素。"""
+    import numpy as np
+    if radius <= 0:
+        return mask
+    x = np.arange(-radius * 2, radius * 2 + 1, dtype=np.float32)
+    kernel = np.exp(-0.5 * (x / radius) ** 2)
+    kernel /= kernel.sum()
+    a = mask.astype(np.float32)
+    a = np.apply_along_axis(lambda r: np.convolve(r, kernel, mode="same"), 0, a)
+    a = np.apply_along_axis(lambda r: np.convolve(r, kernel, mode="same"), 1, a)
+    return a > 0.5
 
 
 def load_mask(path):
@@ -72,12 +88,135 @@ def distance_inside(mask, limit):
     return dist
 
 
+# 体と葉を分けて作るキャラ（正面の絵で、葉が体のうしろに大きく広がるもの）。
+# 正面と横の輪郭を重ねるだけだと、うしろの葉が顔のまわりまで前に出て、フードをかぶったような塊になるため。
+#   body: 丸い体（正面の絵の画素で 中心の列・行, 半幅, 半高 / 横の絵の画素で 中心の列, 半幅）
+#   leaf: 体のうしろに立つ1枚の葉（厚み m, 左右のふちが前へ反る量 m）
+PARTS = {
+    "hasumaru": {
+        "body": {"front": (259.5, 268.0, 140.0, 114.0), "side": (128.0, 84.0), "power": 2.3},
+        "leaf": {"thick": 0.05, "cup": 0.24},
+    },
+}
+
+
+def carve_parts(key, spec, front, side, H):
+    """体（丸いかたまり）と、そのうしろに立つ1枚の葉を別々に削り出して合わせる。"""
+    import numpy as np
+
+    def frame(mask):
+        rows = np.where(mask.any(axis=1))[0]
+        cols = np.where(mask.any(axis=0))[0]
+        top, bottom = rows.min(), rows.max()
+        px = H / (bottom - top)
+        mid = (cols.min() + cols.max()) * 0.5
+        return top, bottom, px, mid, (cols.max() - cols.min()) * px
+
+    ft, fb, fpx, fmid, width = frame(front)
+    st, sb, spx, smid, depth = frame(side)
+    xs = np.arange(-width / 2 - 0.03, width / 2 + 0.03, VOXEL)
+    ys = np.arange(-depth / 2 - 0.03, depth / 2 + 0.03, VOXEL)
+    zs = np.arange(0.0, H + 0.02, VOXEL)
+    X, Y, Z = np.meshgrid(xs, ys, zs, indexing="ij")
+
+    # --- 体: 正面・横の楕円を合わせた丸いかたまり（下は少し平ら）
+    b = spec["body"]
+    fcol, frow, fax, faz = b["front"]
+    scol, say = b["side"]
+    cx = (fcol - fmid) * fpx
+    cz = (fb - frow) * fpx
+    cy = (scol - smid) * spx
+    ax, az, ay = fax * fpx, faz * fpx, say * spx
+    p = b["power"]
+    body = (np.abs((X - cx) / ax) ** p + np.abs((Y - cy) / ay) ** p + np.abs((Z - cz) / az) ** p) <= 1.0
+    body &= Z >= 0.015
+
+    # --- 葉: 正面の輪郭の形で、横の絵のいちばんうしろに沿って立つ。左右のふちほど前へ反る（体を包むように）
+    leaf = spec["leaf"]
+    fc = np.clip(np.round(fmid + X[:, 0, :] / fpx).astype(int), 0, front.shape[1] - 1)
+    fr = np.clip(np.round(fb - Z[:, 0, :] / fpx).astype(int), 0, front.shape[0] - 1)
+    front_in = front[fr, fc]  # [x, z]
+    fdist = distance_inside(front, 0.06 / fpx + 2) * fpx
+    rim = np.sqrt(np.clip(fdist[fr, fc] / 0.06, 0.0, 1.0))  # ふちほど薄く（丸いふち）
+    half = np.zeros(len(zs))
+    rear = np.full(len(zs), np.nan)
+    for k in range(len(zs)):
+        cols_in = np.where(front_in[:, k])[0]
+        if len(cols_in):
+            half[k] = max(abs(xs[cols_in[0]]), abs(xs[cols_in[-1]]))
+        row = int(np.clip(round(sb - zs[k] / spx), 0, side.shape[0] - 1))
+        cols = np.where(side[row])[0]
+        if len(cols):
+            rear[k] = (cols.max() - smid) * spx
+    ok = ~np.isnan(rear)
+    rear = np.interp(np.arange(len(zs)), np.where(ok)[0], rear[ok])
+    t = leaf["thick"]
+    u = X[:, 0, :] / np.maximum(half[None, :], 1e-3)
+    surface = rear[None, :] - t * 0.5 - leaf["cup"] * u ** 2  # [x, z]
+    allowed = t * 0.5 * np.maximum(rim, 0.35)
+    leaf_in = front_in[:, None, :] & (np.abs(Y - surface[:, None, :]) <= allowed[:, None, :])
+
+    inside = body | leaf_in
+    # 足（小さな丸）。前後の位置は体の前のふちに合わせる
+    fx, rx, ry, rz = FEET.get(key, FEET["akane"])
+    fy = cy - ay * 0.62
+    body_feet = body.copy()
+    for sx in (-1, 1):
+        d = ((X - sx * fx) / rx) ** 2 + ((Y - fy) / ry) ** 2 + ((Z - rz) / rz) ** 2
+        inside |= d <= 1.0
+        body_feet |= d <= 1.0
+    info = {"xs": xs, "ys": ys, "zs": zs, "front": front, "fpx": fpx, "fb": fb, "fmid": fmid,
+            "feet": [(sx * fx, fy, rz, max(rx, ry, rz)) for sx in (1, -1)],
+            "body": (cx, cy, cz, ax, ay, az, p),
+            # 部品ごとの形（make_characters_fit.py が体と葉を別々に型へ写すのに使う）。
+            # 葉は y = surface ± allowed の板（[x, z] ごと。front_in の所だけ）
+            "parts": {"body_feet": body_feet, "leaf_surface": surface, "leaf_allowed": allowed, "leaf_front_in": front_in}}
+    return inside, info
+
+
+class BodyFirstProjection:
+    """
+    体と葉を分けたキャラの色。葉は4面の絵をそのまま投影する。
+    体は正面の絵だけを使い（横・うしろの絵は体の所に葉が描かれているので、体に葉のすじが乗る）、
+    正面の絵でも暗い葉の色の所（体のふちのうしろに見えている葉）は体の色にする。
+    """
+
+    BODY = (0.80, 0.91, 0.74)
+
+    def __init__(self, base, body):
+        self.base = base
+        self.body = body
+
+    @property
+    def ok(self):
+        return self.base.ok
+
+    def is_body(self, co):
+        cx, cy, cz, ax, ay, az, p = self.body
+        return (abs((co.x - cx) / ax) ** p + abs((co.y - cy) / ay) ** p + abs((co.z - cz) / az) ** p) <= 1.08 or (co.z < 0.2 and co.y < cy)
+
+    def __call__(self, co, n):
+        if not self.is_body(co):
+            return self.base(co, n)
+        c, vein = self.base._sample("front", co)
+        lum = max(c[0], c[1], c[2])
+        # 暗い（葉の）色ほど体の色へ寄せる
+        k = nc.smoothstep(0.86, 0.72, lum)
+        c = tuple(c[i] * (1 - k) + self.BODY[i] * k for i in range(3))
+        return c, vein * (1 - k)
+
+
 def carve(key):
     """ボクセルで形を削り出す。戻り値: (inside[x, y, z] の bool 配列, 原点の座標, ボクセルの大きさ, 補助情報)"""
     import numpy as np
     H = HEIGHT[key]
+    if key in PARTS:
+        # 葉のふちのぎざぎざ（絵の切り抜きの小さな欠け）をならす
+        front = smooth_mask(load_mask(os.path.join(mc.PROJ_DIR, f"{key}_front_mask.png")), 8)
+        side = smooth_mask(load_mask(os.path.join(mc.PROJ_DIR, f"{key}_left_mask.png")), SIDE_SMOOTH.get(key, 0))
+        return carve_parts(key, PARTS[key], front, side, H)
     front = load_mask(os.path.join(mc.PROJ_DIR, f"{key}_front_mask.png"))
-    side = load_mask(os.path.join(mc.PROJ_DIR, f"{key}_left_mask.png"))
+    side = smooth_mask(load_mask(os.path.join(mc.PROJ_DIR, f"{key}_left_mask.png")), SIDE_SMOOTH.get(key, 0))
 
     def frame(mask):
         rows = np.where(mask.any(axis=1))[0]
@@ -296,6 +435,8 @@ def build_character(key, args):
     mc.PROJECTION = mc.Projection(key, body)
     if not mc.PROJECTION.ok:
         raise RuntimeError(f"{key}: 投影用の絵がありません（Tools/prepare_projection.py を先に実行）")
+    if "body" in info:
+        mc.PROJECTION = BodyFirstProjection(mc.PROJECTION, info["body"])
     mc.BAKED = mc.bake_texture(body, None, os.path.join(mc.OUT_DIR, f"tex_{key}.png"),
                                fns=(lambda co, n: (1.0, 1.0, 1.0), mask_fn))
     face = nc.face_patch(body, (0.0, face_z), size, size, steps=16, offset=0.006)
@@ -309,16 +450,17 @@ def build_character(key, args):
         export_rigged(key, body, face, info)
 
 
-def export_rigged(key, body, face, info):
+def export_rigged(key, body, face, info, extra=()):
     """
     骨とアニメーションを付けて書き出す。Unity で +Z が正面になるよう、先に形を Z 軸まわりに 180° 回して
     +Y を正面にしてから骨を作る（骨とアニメーションは回さずに書き出せる）。
+    extra = 体と一緒に動かす別の部品（飾りなど）。
     """
     import bpy
     import rig_character as rc
     from mathutils import Matrix
     flip = Matrix.Rotation(math.pi, 4, "Z")
-    for o in (body, face):
+    for o in (body, face, *extra):
         o.data.transform(flip)
         o.data.update()
     H = HEIGHT[key]
@@ -326,8 +468,10 @@ def export_rigged(key, body, face, info):
     fv = [v.co for v in face.data.vertices]
     face_center = (sum(v.y for v in fv) / len(fv), sum(v.z for v in fv) / len(fv))
     arm = rc.rig(body, face, H, feet, face_center)
+    for o in extra:
+        rc.skin(o, arm, H, feet)
     path = os.path.join(mc.OUT_DIR, f"chr_{key}.fbx")
-    rc.export_fbx(path, [body, face], arm)
+    rc.export_fbx(path, [body, face, *extra], arm)
     if "--anim-preview" in nc.args():
         render_walk(key, body, face, arm)
     print(f"  rigged -> {os.path.basename(path)}")

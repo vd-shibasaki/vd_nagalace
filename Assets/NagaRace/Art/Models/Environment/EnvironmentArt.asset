@@ -63,6 +63,15 @@ MonoBehaviour:
     _variants:
     - {fileID: -7716409086462354473, guid: 5d0a8d137ba9e7b409f81dcebc9f5688, type: 3}
     - {fileID: -8673580186907159798, guid: 5d57b2299b68ba04aa573ea6fd9dacd4, type: 3}
+  - _key: commentary_booth
+    _variants:
+    - {fileID: -3984099439722202865, guid: 74641cfe34b80c542a4670548373a3e4, type: 3}
+  - _key: commentator_otter
+    _variants:
+    - {fileID: 7670877409372545174, guid: d1c7a761f185c3742b67dec6f872290c, type: 3}
+  - _key: commentator_turtle
+    _variants:
+    - {fileID: -7837635254013983751, guid: 61e3efec655b14d449e29d368879f34a, type: 3}
   - _key: fence
     _variants:
     - {fileID: 1684415692966020481, guid: 3db267ddda080f44b9e9f527251173a7, type: 3}

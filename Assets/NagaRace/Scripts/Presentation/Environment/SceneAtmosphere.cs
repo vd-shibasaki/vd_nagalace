@@ -48,6 +48,21 @@ namespace NagaRace.Presentation.Environment
             }
 
             EnsureVolume();
+            // 色調は毎回昼の基本に戻す（レースの夜・雨の色調がホームへ残らないように）
+            SetGrade(0.1f, 26f, Color.white);
+        }
+
+        /// <summary>【2026-11-27】色調（露出・彩度・色の重ね）を変える（RaceSkyLook の時間帯・天気）。</summary>
+        public static void SetGrade(float exposure, float saturation, Color filter)
+        {
+            EnsureVolume();
+            if (_volume == null || _volume.sharedProfile == null) return;
+            if (_volume.sharedProfile.TryGet<ColorAdjustments>(out var color))
+            {
+                color.postExposure.Override(exposure);
+                color.saturation.Override(saturation);
+                color.colorFilter.Override(filter);
+            }
         }
 
         /// <summary>

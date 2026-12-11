@@ -102,9 +102,9 @@ namespace NagaRace.Presentation.Main
             return new GuidedAction
             {
                 Title = daysToRace == 0 ? "今日は出られる大会がありません" : $"次のレースまであと {daysToRace}日",
-                Description = "レースの日までに「ならし」で鍛えましょう。天気に合ったならしが伸びやすい（★の多いもの）。",
-                ButtonLabel = "育成する",
-                Run = () => ui.Show<TrainingScreen>(),
+                Description = "大会の日までの予定を組みましょう。予報に合ったならしが伸びやすい（★）。語り手に組んでもらうこともできます。",
+                ButtonLabel = "今週の予定を組む",
+                Run = () => ui.Show<WeekPlanScreen>(),
             };
         }
 
@@ -115,7 +115,7 @@ namespace NagaRace.Presentation.Main
             var settings = services.Settings;
             var eligible = services.RaceDay.Offerings(services.Session, services.Session.Day, characterId).Where(o => o.Eligible).ToList();
             if (eligible.Count == 0) return null;
-            var safe = eligible.Where(o => !services.RaceDay.Prepare(services.Session, o.Tournament.Id, characterId, settings.PlayerAiStyle, settings.AutoFurnace).Risk.LostPossible).ToList();
+            var safe = eligible.Where(o => !services.RaceDay.Prepare(services.Session, o.Tournament.Id, characterId, settings.PlayerAiStyle, settings.AutoFurnace, settings.ManualSteer).Risk.LostPossible).ToList();
             return (safe.Count > 0 ? safe : eligible).OrderByDescending(o => o.Tournament.Grade).First();
         }
     }
@@ -127,13 +127,18 @@ namespace NagaRace.Presentation.Main
     public sealed class HomeScreen : UiScreen
     {
         private RectTransform _leafTabs;
+        private Text _characterName;
         private Text _character;
         private Text _characterDetail;
+        /// <summary>能力のアイコンとランクの並び（名札の下）。</summary>
+        private RectTransform _stats;
         private Text _date;
         private Image _weatherIcon;
         private Text _raceDays;
         private Text _coins;
-        private RawImage _statusFace;
+        /// <summary>名札の全身アイコン（【2026-11-27】顔だけの丸い絵はやめた）。</summary>
+        private Image _statusIcon;
+        private Text _narrator;
         private RectTransform _week;
         private Text _actionTitle;
         private Text _actionDescription;
@@ -165,9 +170,11 @@ namespace NagaRace.Presentation.Main
             top.pivot = new Vector2(0, 1);
             top.anchoredPosition = Vector2.zero;
             top.sizeDelta = new Vector2(1100, 52);
-            _date = UiKit.Pill(top, string.Empty, UiSprites.Weather(0), out _weatherIcon, 24, 52);
-            _raceDays = UiKit.Pill(top, string.Empty, null, out _, 24, 52);
-            _coins = UiKit.Pill(top, string.Empty, UiSprites.Koishi, out _, 24, 52);
+            // 【2026-11-26 和風】3D の上でも読めるよう、不透明の生成りの札にアイコン
+            _date = UiKit.InfoChip(top, UiSprites.Weather(0), string.Empty, 24, 52);
+            _weatherIcon = _date.transform.parent.Find("Icon")?.GetComponent<Image>();
+            _raceDays = UiKit.InfoChip(top, UiSprites.Icon("race"), string.Empty, 24, 52);
+            _coins = UiKit.InfoChip(top, UiSprites.Koishi, string.Empty, 24, 52);
 
             // その下: 育てる葉っぱの切り替え（小さな丸いタブ）
             _leafTabs = UiKit.HStack("LeafTabs", root, 10, 60);
@@ -176,34 +183,56 @@ namespace NagaRace.Presentation.Main
             _leafTabs.anchoredPosition = new Vector2(0, -66);
             _leafTabs.sizeDelta = new Vector2(760, 60);
 
-            // 左下: 名札（ガラス）。名前・種族と時期・様子と疲れ、能力のランクは1行で小さく
-            var plate = UiKit.GlassPanel("NamePlate", root);
+            // 左下: 名札（和紙の板）。名前（筆文字）・種族と時期・様子、能力はアイコンとランクで1行に
+            var plate = UiKit.WafuPanel("NamePlate", root);
             plate.rectTransform.anchorMin = plate.rectTransform.anchorMax = new Vector2(0, 0);
             plate.rectTransform.pivot = new Vector2(0, 0);
             plate.rectTransform.anchoredPosition = Vector2.zero;
-            plate.rectTransform.sizeDelta = new Vector2(700, 206);
+            plate.rectTransform.sizeDelta = new Vector2(720, 210);
             var faceHolder = UiKit.Rect("FaceHolder", plate.transform);
             faceHolder.anchorMin = faceHolder.anchorMax = new Vector2(0, 1);
             faceHolder.pivot = new Vector2(0, 1);
             faceHolder.anchoredPosition = new Vector2(16, -14);
             faceHolder.sizeDelta = new Vector2(88, 88);
-            // 調子・疲れ・傷みは数値で出さず、顔の表情で見せる（Q-10, Q-22）
-            _statusFace = UiKit.FacePortrait(faceHolder, 84);
-            var portrait = (RectTransform)_statusFace.transform.parent.parent;
-            portrait.anchorMin = Vector2.zero;
-            portrait.anchorMax = Vector2.one;
-            portrait.offsetMin = Vector2.zero;
-            portrait.offsetMax = Vector2.zero;
-            _character = UiKit.Text("Name", plate.transform, string.Empty, 25, TextAnchor.UpperLeft, Color.white);
-            Place(_character.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(120, -108), new Vector2(-170, -10));
-            _characterDetail = UiKit.Text("Detail", plate.transform, string.Empty, 24, TextAnchor.LowerLeft, new Color(0.92f, 0.96f, 1f));
-            Place(_characterDetail.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(20, 12), new Vector2(-16, 92));
+            // 【2026-11-27】顔だけの丸い絵はやめ、全身のアイコンにする（調子はキャラ（3D）の表情と「様子」の言葉で伝える: Q-22）
+            _statusIcon = UiKit.LeafIcon(faceHolder, null, 88);
+            UiKit.Stretch(_statusIcon.rectTransform);
+            _characterName = UiKit.Text("Name", plate.transform, string.Empty, 42, TextAnchor.UpperLeft);
+            Place(_characterName.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(120, -66), new Vector2(-170, -8));
+            _character = UiKit.Text("Kind", plate.transform, string.Empty, 23, TextAnchor.UpperLeft, UiKit.SubText);
+            Place(_character.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(122, -104), new Vector2(-16, -68));
+            _characterDetail = UiKit.Text("Detail", plate.transform, string.Empty, 23, TextAnchor.MiddleLeft, UiKit.TextColor);
+            Place(_characterDetail.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(22, 58), new Vector2(-16, 92));
+            _stats = UiKit.HStack("Stats", plate.transform, 6, 40);
+            _stats.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+            Place(_stats, new Vector2(0, 0), new Vector2(1, 0), new Vector2(18, 12), new Vector2(-16, 54));
             var detail = UiKit.Button(plate.transform, "詳しく見る", () => Ui.Show<CharacterDetailScreen>(), UiKit.Muted, 150, 56, 22);
             var detailRect = (RectTransform)detail.transform;
             detailRect.anchorMin = detailRect.anchorMax = new Vector2(1, 1);
             detailRect.pivot = new Vector2(1, 1);
             detailRect.anchoredPosition = new Vector2(-14, -16);
             detailRect.sizeDelta = new Vector2(150, 56);
+
+            // 名札の上: 語り手のひとこと（【v1.2/U-02】数値で出さない様子を、段階と固定で対応する言葉で伝える）
+            var bubble = UiKit.WafuPanel("Narrator", root);
+            bubble.rectTransform.anchorMin = bubble.rectTransform.anchorMax = new Vector2(0, 0);
+            bubble.rectTransform.pivot = new Vector2(0, 0);
+            bubble.rectTransform.anchoredPosition = new Vector2(0, 220);
+            bubble.rectTransform.sizeDelta = new Vector2(720, 104);
+            var talkIcon = UiKit.IconImage(bubble.transform, UiSprites.Icon("narrator"), 64);
+            if (talkIcon != null)
+            {
+                talkIcon.rectTransform.anchorMin = talkIcon.rectTransform.anchorMax = new Vector2(0, 0.5f);
+                talkIcon.rectTransform.pivot = new Vector2(0, 0.5f);
+                talkIcon.rectTransform.anchoredPosition = new Vector2(16, 0);
+                talkIcon.rectTransform.sizeDelta = new Vector2(64, 64);
+            }
+
+            float textLeft = talkIcon != null ? 94 : 18;
+            var who = UiKit.BrushText("Who", bubble.transform, "語り手", 22, TextAnchor.UpperLeft, UiKit.Ai);
+            Place(who.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(textLeft, -40), new Vector2(-18, -10));
+            _narrator = UiKit.Text("Line", bubble.transform, string.Empty, 25, TextAnchor.UpperLeft, UiKit.TextColor);
+            Place(_narrator.rectTransform, new Vector2(0, 0), new Vector2(1, 1), new Vector2(textLeft, 10), new Vector2(-18, -42));
 
             // 右: 今週の流れ（小さな札）・今日やること・その他（狭い列にまとめる）
             var right = UiKit.VStack("Right", root, 12);
@@ -215,8 +244,8 @@ namespace NagaRace.Presentation.Main
             _week = UiKit.HStack("Week", right, 6, 56);
             _week.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
 
-            var actionCard = UiKit.CardBox("TodayAction", right, UiKit.Card, 20, 8);
-            UiKit.Label(actionCard, "<b>★ 今日やること</b>", 24, new Color32(0xE0, 0x76, 0x1A, 0xFF));
+            var actionCard = UiKit.WafuCard("TodayAction", right, 20, 8);
+            UiKit.BrushHeading(actionCard, "今日やること", UiSprites.Icon("calendar"), UiKit.Shu, 28, 50);
             _actionTitle = UiKit.Label(actionCard, string.Empty, 32);
             _actionDescription = UiKit.Label(actionCard, string.Empty, 22, UiKit.SubText);
             _actionButton = UiKit.Button(actionCard, "育成する", () => _action?.Run(), UiKit.Accent, 500, 92, 38);
@@ -246,11 +275,13 @@ namespace NagaRace.Presentation.Main
             _date.text = $"{session.Date(b).Label}　{WeatherForecast.WeatherLabel(weather.Weather)}・水量{WeatherForecast.WaterLabel(weather.WaterLevel)}";
             if (_weatherIcon != null) _weatherIcon.sprite = UiSprites.Weather((int)weather.Weather);
             int nextRace = Services.RaceDay.NextRaceDay(session) - session.Day;
-            _raceDays.text = nextRace == 0 ? "<color=#ffd36a>今日はレースの日</color>" : $"レースまで <color=#ffe08a>{nextRace}日</color>";
+            _raceDays.text = nextRace == 0 ? "<color=#c93f2e><b>今日はレースの日</b></color>" : $"レースまで <color=#c93f2e><b>{nextRace}日</b></color>";
             _coins.text = $"{session.Coins:N0} コイシ";
+            UiKit.Clear(_stats);
             if (c == null)
             {
-                _character.text = "<b>現役の葉っぱがいません</b>";
+                _characterName.text = "現役の葉っぱがいません";
+                _character.text = string.Empty;
                 _characterDetail.text = string.Empty;
             }
             else
@@ -258,14 +289,26 @@ namespace NagaRace.Presentation.Main
                 var phase = c.PhaseOn(session.Day);
                 // 紅葉期・枯葉期の残り日数は寿命の残りそのものなので出さない（Q-22。寿命は語り手で伝える）
                 int left = phase < GrowthPhase.Autumn ? c.DaysLeftInPhase(session.Day) : -1;
-                UiKit.SetFace(_statusFace, c.SpeciesId, c.Id, (int)MoodFace(c));
-                _character.text =
-                    $"<size=44><b>{c.Name}</b></size>\n{SpeciesName(c.SpeciesId)} / {c.Generation}世代　{GrowthProfile.Label(phase)}期{(left > 0 ? $"（あと{left}日）" : string.Empty)}";
-                _characterDetail.text =
-                    $"様子 <color=#ffe08a>{EntryScreen.WoundLabel(c.Durability, c.MaxDurability)}</color>　疲れ <color=#ffe08a>{ResultScreen.FatigueLabel(c.Fatigue)}</color>　{c.Record.Starts}戦{c.Record.Wins}勝\n" +
-                    $"<size=22>流速 <color=#ffe08a>{UiKit.Rank(c.Stats.FlowSpeed, b)}</color> 加速 <color=#ffe08a>{UiKit.Rank(c.Stats.Acceleration, b)}</color> 浮力 <color=#ffe08a>{UiKit.Rank(c.Stats.Buoyancy, b)}</color> " +
-                    $"安定 <color=#ffe08a>{UiKit.Rank(c.Stats.Stability, b)}</color> 頑丈 <color=#ffe08a>{UiKit.Rank(c.Stats.Toughness, b)}</color> 判断 <color=#ffe08a>{UiKit.Rank(c.Stats.Judgement, b)}</color></size>";
+                UiKit.ApplyCharacterIcon(_statusIcon, c.SpeciesId, c.Id);
+                _characterName.text = $"<b>{c.Name}</b>";
+                _character.text = $"{SpeciesName(c.SpeciesId)} / {c.Generation}世代　{GrowthProfile.Label(phase)}期{(left > 0 ? $"（あと{left}日）" : string.Empty)}";
+                _characterDetail.text = $"様子 <b>{EntryScreen.WoundLabel(c.Durability, c.MaxDurability)}</b>　{c.Record.Starts}戦{c.Record.Wins}勝";
+                // 能力: アイコンとランクのバッジ（主能力のランクは表示してよい。CLAUDE.md §12）
+                foreach (var (key, value) in new[]
+                         {
+                             ("stats.flowSpeed", c.Stats.FlowSpeed), ("stats.acceleration", c.Stats.Acceleration), ("stats.buoyancy", c.Stats.Buoyancy),
+                             ("stats.stability", c.Stats.Stability), ("stats.toughness", c.Stats.Toughness), ("stats.judgement", c.Stats.Judgement),
+                         })
+                {
+                    var icon = UiSprites.ParameterIcon(key);
+                    if (icon != null) UiKit.IconImage(_stats, icon, 38);
+                    else UiKit.Text("Label", _stats, NagaRace.Domain.Characters.CharacterParameter.Parse(key).Label, 20).gameObject.AddComponent<LayoutElement>().preferredWidth = 44;
+                    UiKit.RankChip(_stats, UiKit.Rank(value, b), 34);
+                    UiKit.Rect("Gap", _stats).gameObject.AddComponent<LayoutElement>().preferredWidth = 6;
+                }
             }
+
+            _narrator.text = NarratorText(NarratorLines.Home(c, session.Day, b), onLight: true);
 
             _action = Guide.Next(Ui);
             _actionTitle.text = $"<b>{_action.Title}</b>";
@@ -286,6 +329,16 @@ namespace NagaRace.Presentation.Main
             return EntryScreen.ConditionFace(c.Condition);
         }
 
+        /// <summary>語り手のひとことを、重さに合わせた色で出す（onLight: 明るいカードの上に出すとき）。</summary>
+        public static string NarratorText(NarratorLine line, bool onLight = false)
+        {
+            if (line == null) return string.Empty;
+            string color = onLight
+                ? (line.Tone == NarratorTone.Warning ? "#d9442b" : line.Tone == NarratorTone.Notice ? "#b5651d" : "#2f5f73")
+                : (line.Tone == NarratorTone.Warning ? "#ffb39a" : line.Tone == NarratorTone.Notice ? "#ffe08a" : "#ffffff");
+            return $"<color={color}>「{line.Text}」</color>";
+        }
+
         /// <summary>休養（1日進む）。</summary>
         public void Rest()
         {
@@ -301,7 +354,9 @@ namespace NagaRace.Presentation.Main
                 return;
             }
 
-            Ui.Toast($"{c.Name} はゆっくり休んだ　疲れ {ResultScreen.FatigueLabel(result.FatigueBefore)}→{ResultScreen.FatigueLabel(result.FatigueAfter)}");
+            // 疲れの段階名は出さず、語り手のひとことで伝える（Q-22）
+            var line = NarratorLines.FatigueChanged(result.FatigueBefore, result.FatigueAfter, c.Name);
+            Ui.Toast($"{c.Name} はゆっくり休んだ　{(line != null ? $"「{line.Text}」" : string.Empty)}");
             Ui.RefreshHeader();
             OnShow();
         }
@@ -340,10 +395,27 @@ namespace NagaRace.Presentation.Main
             {
                 bool today = d == date.DayOfWeek;
                 bool race = d == raceDay;
-                var cell = today ? UiKit.Panel($"Day{d}", _week, UiKit.Accent) : UiKit.GlassPanel($"Day{d}", _week);
+                // 【2026-11-26】3D の上でも読めるよう、今日以外も不透明（生成り）にする
+                var cell = UiKit.Panel($"Day{d}", _week, today ? UiKit.Accent : new Color32(0xFF, 0xFC, 0xF2, 0xFF));
                 cell.gameObject.AddComponent<LayoutElement>().preferredWidth = 120;
-                string label = today ? (race ? "<b>今日 レース！</b>" : "<b>今日 育成</b>") : (race ? $"{d}日目 <color=#ffb347>レース</color>" : $"{d}日目");
-                var text = UiKit.Text("Label", cell.transform, label, 21, TextAnchor.MiddleCenter, Color.white);
+                // 【2026-11 テーマ】週の札はカプセル。今日は明るい緑に下の厚み
+                cell.sprite = UiSprites.Capsule;
+                cell.pixelsPerUnitMultiplier = 126f / 56f;
+                if (today)
+                {
+                    var lip = cell.gameObject.AddComponent<Shadow>();
+                    lip.effectColor = UiKit.Shade(UiKit.Accent, 0.6f);
+                    lip.effectDistance = new Vector2(0f, -4f);
+                }
+                else
+                {
+                    var border = cell.gameObject.AddComponent<Outline>();
+                    border.effectColor = UiKit.WafuLine;
+                    border.effectDistance = new Vector2(1.5f, -1.5f);
+                }
+
+                string label = today ? (race ? "<b>今日 レース！</b>" : "<b>今日 育成</b>") : (race ? $"{d}日目 <color=#c93f2e><b>レース</b></color>" : $"{d}日目");
+                var text = UiKit.Text("Label", cell.transform, label, 21, TextAnchor.MiddleCenter, today ? Color.white : UiKit.TextColor);
                 UiKit.Stretch(text.rectTransform, 4, 2, 4, 2);
             }
         }
@@ -369,18 +441,6 @@ namespace NagaRace.Presentation.Main
                 case "acorn": return "ドングリ";
                 case "bad_leaf": return "悪葉っぱ";
                 default: return id;
-            }
-        }
-
-        public static string ConditionLabel(Condition c)
-        {
-            switch (c)
-            {
-                case Condition.Excellent: return "絶好調";
-                case Condition.Good: return "好調";
-                case Condition.Poor: return "不調";
-                case Condition.Terrible: return "絶不調";
-                default: return "普通";
             }
         }
 

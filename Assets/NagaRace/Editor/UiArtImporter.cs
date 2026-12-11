@@ -22,7 +22,9 @@ namespace NagaRace.EditorTools
             importer.spriteImportMode = SpriteImportMode.Single;
             importer.mipmapEnabled = false;
             importer.alphaIsTransparency = true;
-            importer.wrapMode = TextureWrapMode.Clamp;
+            // 和紙・青海波・麻の葉はタイルで敷くので繰り返す（1枚の四角で描ける）
+            string file = Path.GetFileNameWithoutExtension(assetPath);
+            importer.wrapMode = file == "ui_washi" || file == "ui_seigaiha" || file == "ui_asanoha" ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
             importer.filterMode = FilterMode.Bilinear;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
             importer.maxTextureSize = 2048;

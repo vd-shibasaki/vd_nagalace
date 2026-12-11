@@ -21,7 +21,8 @@ namespace NagaRace.Domain.Race
         {
             _balance = balance;
             _conditions = conditions;
-            _waterLevelModifier = Lookup(balance.Conditions.WaterLevelFlowModifier, conditions.WaterLevel.ToString(), 1.0);
+            // 水量と大会の格（格が上ほど流れが速い: 04 §2.2）
+            _waterLevelModifier = Lookup(balance.Conditions.WaterLevelFlowModifier, conditions.WaterLevel.ToString(), 1.0) * conditions.FlowSpeedMultiplier;
             _roughnessAdd = conditions.WaterLevel == WaterLevel.High ? balance.Conditions.HighWaterRoughnessAdd : 0.0;
             // 【16 B-01】天候: 雨で水面が荒れ（浮力・安定が効く）、風であおられて姿勢を崩しやすい（安定が効く）
             string weather = conditions.Weather.ToString();
@@ -43,8 +44,16 @@ namespace NagaRace.Domain.Race
         /// <summary>天候補正込みの Segment 危険度（1〜4）。</summary>
         public int EffectiveDanger(FlowSegment segment)
         {
-            int add = _conditions.Weather == Weather.HeavyRain ? _balance.Conditions.HeavyRainDangerAdd : 0;
+            int add = WeatherDangerAdd(_balance, _conditions.Weather);
             return MathUtil.Clamp(segment.Danger + add, 1, 4);
+        }
+
+        /// <summary>天候による危険度の上乗せ（大雨 +1、台風 +2 など。2026-11-27）。</summary>
+        public static int WeatherDangerAdd(BalanceConfig balance, Weather weather)
+        {
+            var table = balance.Conditions.WeatherDangerAdd;
+            if (table != null && table.TryGetValue(weather.ToString(), out int add)) return add;
+            return weather == Weather.HeavyRain ? balance.Conditions.HeavyRainDangerAdd : 0;
         }
 
         /// <summary>レース中に変化しない倍率（流速・調子・疲労・距離適性）。</summary>
@@ -53,6 +62,16 @@ namespace NagaRace.Domain.Race
             double flowRate = MathUtil.LerpByStat(_balance.Stats.FlowRateRange, entrant.Stats.FlowSpeed);
             double condition = Lookup(_balance.Condition.SpeedModifier, entrant.Condition.ToString(), 1.0);
             return flowRate * condition * FatigueModifier(entrant.Fatigue) * AffinityModifier(entrant.Affinities[_distanceAffinity]) * entrant.SpeedMultiplier;
+        }
+
+        /// <summary>
+        /// 出走表の予想に使う倍率（流速・距離適性・成長フェーズ）。
+        /// 調子・疲労は見えない値なので含めない（12 画面に数値で出さないもの。16 U-06）。
+        /// </summary>
+        public double PublicStaticFactor(RaceEntrant entrant)
+        {
+            double flowRate = MathUtil.LerpByStat(_balance.Stats.FlowRateRange, entrant.Stats.FlowSpeed);
+            return flowRate * AffinityModifier(entrant.Affinities[_distanceAffinity]) * entrant.SpeedMultiplier;
         }
 
         /// <summary>

@@ -3,6 +3,7 @@ using System.Collections;
 using System.IO;
 using System.Linq;
 using NagaRace.Domain.Race;
+using NagaRace.Presentation.Environment;
 using NagaRace.Presentation.Race;
 using NUnit.Framework;
 using UnityEngine;
@@ -28,6 +29,9 @@ namespace NagaRace.Tests.PlayMode
             SceneManager.LoadScene("Race");
             yield return null;
             yield return null;
+            // スタート前のファンファーレとカウントダウン（約6秒）は、動きを確かめるテストでは待たない（スクリーンショットのテストでは使う）
+            var presenter = Object.FindFirstObjectByType<RacePresenter>();
+            if (presenter != null) presenter.CountdownEnabled = false;
         }
 
         [UnityTearDown]
@@ -274,6 +278,54 @@ namespace NagaRace.Tests.PlayMode
             Assert.IsTrue(presenter.Simulator.Events.Any(e => e.EntrantIndex == presenter.PlayerIndex && e.Type == RaceEventType.FurnaceStart));
         }
 
+        [UnityTest]
+        public IEnumerator 実況席の2人が前口上に合わせて動く()
+        {
+            var presenter = Object.FindFirstObjectByType<RacePresenter>();
+            presenter.CountdownEnabled = true;
+            presenter.StartRace(0, 3);
+            presenter.ConfirmPanel();
+            yield return null;
+            var booth = Object.FindFirstObjectByType<CommentatorBooth>();
+            if (booth == null) Assert.Ignore("実況席のモデル（env_commentary_booth）が一覧にないためスキップ");
+
+            string dir = Environment.GetEnvironmentVariable("NAGARACE_SCREENSHOT_DIR");
+            bool shots = !string.IsNullOrEmpty(dir) && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+            if (shots) Directory.CreateDirectory(dir);
+
+            bool announcer = false, analyst = false, boothShot = false, startShot = false;
+            for (int i = 0; i < 400 && !(announcer && analyst && startShot); i++)
+            {
+                if (booth.ReactionAge >= 0f)
+                {
+                    if (booth.AnalystSpeaking) analyst = true;
+                    else announcer = true;
+                }
+
+                if (presenter.IsBoothShot)
+                {
+                    boothShot = true;
+                    // 解説が話し始めた少しあと（カメがかしげている）を撮る
+                    if (shots && analyst && booth.ReactionAge > 0.4f && !File.Exists(Path.Combine(dir, "booth_intro.png")))
+                    {
+                        Capture(presenter, Path.Combine(dir, "booth_intro.png"));
+                    }
+                }
+                else if (boothShot)
+                {
+                    startShot = true;
+                }
+
+                yield return null;
+            }
+
+            presenter.CountdownEnabled = false;
+            Assert.IsTrue(boothShot, "前口上の始めに実況席を映す");
+            Assert.IsTrue(startShot, "実況席のショットのあとはスタートの絵に戻る");
+            Assert.IsTrue(announcer, "前口上で実況（カワウソ）が話す");
+            Assert.IsTrue(analyst, "前口上で解説（カメ）が話す");
+        }
+
         /// <summary>
         /// 目視確認用のスクリーンショット。環境変数 NAGARACE_SCREENSHOT_DIR が設定されている場合だけ保存する。
         /// （-nographics では描画されないため、通常のテスト実行ではスキップ）
@@ -328,6 +380,10 @@ namespace NagaRace.Tests.PlayMode
             for (int course = 0; course < presenter.CourseIds.Count; course++)
             {
                 if (!string.IsNullOrEmpty(only) && Array.IndexOf(only.Split(','), presenter.CourseIds[course]) < 0) continue;
+                // 古都川だけ進路を「自分で」にして、左右のボタンを写す（Q-16 改）。寄せの入力は送らない
+                presenter.ManualSteer = presenter.CourseIds[course] == "kotogawa";
+                // ファンファーレ・前口上・カウントダウンも写す
+                presenter.CountdownEnabled = true;
                 presenter.StartRace(course, 3);
                 yield return null;
                 Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_0_risk.png"));
@@ -336,11 +392,107 @@ namespace NagaRace.Tests.PlayMode
                 for (int i = 0; i < 40 && presenter.IsPreheatRising; i++) yield return null;
                 Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_0b_preheat.png"));
                 yield return FinishPreheat(presenter);
+                int wait = 0;
+                while (!presenter.IsCountingDown && wait++ < 300) yield return null;
+                for (int i = 0; i < 8; i++) yield return null;
+                Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_0c_countdown.png"));
+                wait = 0;
+                while (presenter.Simulator.Tick == 0 && wait++ < 300) yield return null;
+                for (int i = 0; i < 4; i++) yield return null;
+                Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_0d_go.png"));
+                presenter.CountdownEnabled = false;
                 for (int i = 0; i < 120; i++) yield return null;
                 Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_1_start.png"));
 
                 presenter.PlaybackSpeed = 4f;
-                while (presenter.Simulator.Racers[presenter.PlayerIndex].Progress < 0.45) yield return null;
+                // 広い淵（画面一杯の川幅）と、前方の加速の帯を、それぞれ初めて見えたときに撮る（04 §5.2）
+                var runner = presenter.Simulator.Racers[presenter.PlayerIndex];
+                bool wideShot = false, boostShot = false, hazardShot = false, boostHitShot = false, steerShot = false;
+                bool blossomShot = false, mudShot = false, slipShot = false;
+                int boostHits = runner.BoostPadHits;
+                while (runner.Progress < 0.45)
+                {
+                    // 【2026-11-27】川に浮かぶ物（花いかだ・泥のにごり）が前に見えたとき、引き波に入ったとき
+                    if (!blossomShot && runner.Segment.Flow.Hazards.Any(h => h.Kind == HazardKind.Blossom && h.Offset - runner.Offset > 8 && h.Offset - runner.Offset < 20))
+                    {
+                        blossomShot = true;
+                        presenter.PlaybackSpeed = 1f;
+                        for (int i = 0; i < 3; i++) yield return null;
+                        Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_1g_blossom_ahead.png"));
+                        presenter.PlaybackSpeed = 4f;
+                    }
+
+                    if (!mudShot && runner.Segment.Flow.Hazards.Any(h => h.Kind == HazardKind.Mud && h.Offset - runner.Offset > 8 && h.Offset - runner.Offset < 22))
+                    {
+                        mudShot = true;
+                        presenter.PlaybackSpeed = 1f;
+                        for (int i = 0; i < 3; i++) yield return null;
+                        Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_1h_mud_ahead.png"));
+                        presenter.PlaybackSpeed = 4f;
+                    }
+
+                    if (!slipShot && runner.InWake)
+                    {
+                        slipShot = true;
+                        presenter.PlaybackSpeed = 1f;
+                        for (int i = 0; i < 12; i++) yield return null;
+                        Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_1i_slipstream.png"));
+                        presenter.PlaybackSpeed = 4f;
+                    }
+
+                    // 【2026-11-27】加速の帯に乗った直後（光の尾・火の粉・集中線）
+                    if (!boostHitShot && runner.BoostPadHits > boostHits)
+                    {
+                        boostHitShot = true;
+                        presenter.PlaybackSpeed = 1f;
+                        for (int i = 0; i < 8; i++) yield return null;
+                        Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_1e_boost_hit.png"));
+                        presenter.PlaybackSpeed = 4f;
+                    }
+
+                    // 【2026-11-27】進路「自分で」の川で、右へ寄せている途中（傾きと反対側のしぶき）
+                    if (!steerShot && presenter.ManualSteer && runner.Progress > 0.3)
+                    {
+                        steerShot = true;
+                        presenter.PlaybackSpeed = 1f;
+                        presenter.TestSteer = runner.Lateral > 0.3 ? -1 : 1;
+                        for (int i = 0; i < 40; i++) yield return null;
+                        Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_1f_steer.png"));
+                        presenter.TestSteer = 0;
+                        presenter.PlaybackSpeed = 4f;
+                    }
+
+                    if (!hazardShot && runner.Segment.Flow.Hazards.Any(h => h.Offset - runner.Offset > 10 && h.Offset - runner.Offset < 24))
+                    {
+                        hazardShot = true;
+                        presenter.PlaybackSpeed = 1f;
+                        for (int i = 0; i < 3; i++) yield return null;
+                        Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_1d_hazard_ahead.png"));
+                        presenter.PlaybackSpeed = 4f;
+                    }
+
+                    if (!wideShot && runner.Segment.Width >= 30 && runner.Offset > 60)
+                    {
+                        wideShot = true;
+                        presenter.PlaybackSpeed = 1f;
+                        for (int i = 0; i < 10; i++) yield return null;
+                        Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_1b_wide_river.png"));
+                        presenter.PlaybackSpeed = 4f;
+                    }
+
+                    if (!boostShot && runner.Segment.Flow.Boosts.Any(p => p.Offset - runner.Offset > 12 && p.Offset - runner.Offset < 28))
+                    {
+                        boostShot = true;
+                        presenter.PlaybackSpeed = 1f;
+                        for (int i = 0; i < 3; i++) yield return null;
+                        Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_1c_boost_ahead.png"));
+                        presenter.PlaybackSpeed = 4f;
+                    }
+
+                    yield return null;
+                }
+
+                presenter.ManualSteer = false;
                 presenter.PlaybackSpeed = 1f;
                 for (int i = 0; i < 20; i++) yield return null;
                 Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_2_mid.png"));
@@ -373,6 +525,24 @@ namespace NagaRace.Tests.PlayMode
                 while (!presenter.Simulator.IsFinished) yield return null;
                 for (int i = 0; i < 90; i++) yield return null;
                 Capture(presenter, Path.Combine(dir, $"{presenter.CourseIds[course]}_4_result.png"));
+
+                // 【2026-11-27】ゴールの先・スタートの手前の川（途切れずに続いているか）を、別のカメラで高い所から見下ろして撮る
+                var geo = presenter.Geometry;
+                var shot = new GameObject("BeyondShot").AddComponent<Camera>();
+                shot.CopyFrom(presenter.RaceCamera);
+                shot.farClipPlane = 3000f;
+                shot.fieldOfView = 55f;
+                var goal = geo.Center(1.0);
+                shot.transform.position = goal - geo.Tangent(1.0) * 60f + Vector3.up * 90f;
+                shot.transform.rotation = Quaternion.LookRotation(geo.BeyondCenter(geo.AfterLength * 0.5f) - shot.transform.position, Vector3.up);
+                yield return null;
+                ScreenshotUtil.Render(shot, new Canvas[0], 1600, 900, Path.Combine(dir, $"{presenter.CourseIds[course]}_5_beyond_goal.png"));
+                var start = geo.Center(0.0);
+                shot.transform.position = start + geo.Tangent(0.0) * 60f + Vector3.up * 90f;
+                shot.transform.rotation = Quaternion.LookRotation(geo.BeyondCenter(-geo.BeforeLength * 0.5f) - shot.transform.position, Vector3.up);
+                yield return null;
+                ScreenshotUtil.Render(shot, new Canvas[0], 1600, 900, Path.Combine(dir, $"{presenter.CourseIds[course]}_5_before_start.png"));
+                Object.Destroy(shot.gameObject);
             }
         }
 
@@ -454,6 +624,63 @@ namespace NagaRace.Tests.PlayMode
         }
 
         /// <summary>カメラと HUD を RenderTexture へ描いて PNG 保存する（16:9 / 4:3 / 21:9）。</summary>
+        /// <summary>
+        /// 【2026-11-27】時間帯（早朝・昼・夕方・夜）と天気（晴れ〜台風）の見た目。NAGARACE_SCREENSHOT_DIR があるときだけ撮る。
+        /// NAGARACE_SKY_COURSE でコースを変えられる（既定 otomiyako）。
+        /// </summary>
+        [UnityTest]
+        [Timeout(900000)]
+        public IEnumerator 時間帯と天気のスクリーンショット()
+        {
+            string dir = Environment.GetEnvironmentVariable("NAGARACE_SCREENSHOT_DIR");
+            if (string.IsNullOrEmpty(dir) || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                Assert.Ignore("NAGARACE_SCREENSHOT_DIR 未設定、またはグラフィックスなしのためスキップ");
+            }
+
+            Directory.CreateDirectory(dir);
+            var presenter = Object.FindFirstObjectByType<RacePresenter>();
+            string courseId = Environment.GetEnvironmentVariable("NAGARACE_SKY_COURSE");
+            int course = Math.Max(0, presenter.CourseIds.ToList().IndexOf(string.IsNullOrEmpty(courseId) ? "otomiyako" : courseId));
+            var shots = new (NagaRace.Domain.Tournament.TimeOfDay time, Weather weather)[]
+            {
+                (NagaRace.Domain.Tournament.TimeOfDay.Morning, Weather.Sunny),
+                (NagaRace.Domain.Tournament.TimeOfDay.Day, Weather.Sunny),
+                (NagaRace.Domain.Tournament.TimeOfDay.Evening, Weather.Sunny),
+                (NagaRace.Domain.Tournament.TimeOfDay.Night, Weather.Sunny),
+                (NagaRace.Domain.Tournament.TimeOfDay.Day, Weather.Cloudy),
+                (NagaRace.Domain.Tournament.TimeOfDay.Day, Weather.Rain),
+                (NagaRace.Domain.Tournament.TimeOfDay.Day, Weather.Wind),
+                (NagaRace.Domain.Tournament.TimeOfDay.Day, Weather.Typhoon),
+                (NagaRace.Domain.Tournament.TimeOfDay.Night, Weather.HeavyRain),
+            };
+            foreach (var (time, weather) in shots)
+            {
+                presenter.DebugTimeOfDay = time;
+                presenter.DebugWeather = weather;
+                presenter.CountdownEnabled = false;
+                presenter.StartRace(course, 5);
+                yield return null;
+                presenter.ConfirmPanel();
+                yield return FinishPreheat(presenter);
+                presenter.PlaybackSpeed = 4f;
+                var me = presenter.Simulator.Racers[presenter.PlayerIndex];
+                // 台風などで途中で抜けることもあるので、抜けたら待たない（時間でも打ち切る）
+                float waited = 0f;
+                while (me.Progress < 0.2 && !me.IsFinished && !me.IsOut && waited < 60f)
+                {
+                    waited += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                presenter.PlaybackSpeed = 1f;
+                for (int i = 0; i < 30; i++) yield return null;
+                Capture(presenter, Path.Combine(dir, $"sky_{time}_{weather}.png"));
+            }
+
+            presenter.DebugTimeOfDay = NagaRace.Domain.Tournament.TimeOfDay.Day;
+            presenter.DebugWeather = Weather.Sunny;
+        }
+
         private static void Capture(RacePresenter presenter, string path)
         {
             Capture(presenter, path, 1600, 900);

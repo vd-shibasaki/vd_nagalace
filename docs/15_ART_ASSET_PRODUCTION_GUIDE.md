@@ -139,7 +139,7 @@ handoff の Tripo ブリーフで「別モデルで納品」とされている�
 | 能力のアイコン | 流速・加速・浮力・安定・頑丈・判断（12 の stats） | B | 文字 | — |
 | 出来事の挿絵の枠 | 葉っぱの個性 / 自然 / 川辺の出会い（Q-28） | B | なし | 06 §15 |
 | 引き上げボタン | 1秒長押し・円形ゲージ | A | `RaceHud` | 03 §7 |
-| フォント | 今は M PLUS Rounded 1c（Medium / Bold、OFL）。正式な日本語フォントは未決（09 M10） | — | `Assets/NagaRace/Art/Fonts/` | — |
+| フォント | 本文は M PLUS Rounded 1c（Medium / Bold、OFL）。見出しの筆文字は Yuji Syuku（OFL。2026-11-26 追加。ライセンスは `YujiSyuku-OFL.txt`）。正式な日本語フォントは未決（09 M10） | — | `Assets/NagaRace/Art/Fonts/` | — |
 
 ### 2.6 音（一覧のみ）
 

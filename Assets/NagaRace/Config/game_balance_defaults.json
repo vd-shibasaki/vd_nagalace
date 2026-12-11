@@ -108,7 +108,8 @@
     "lateralSpeedMulByAgility": [
       0.8,
       1.2
-    ]
+    ],
+    "manualSteerSpeedMultiplier": 1.15
   },
   "flow": {
     "_comment": "【Q-17】川の横断面: 流心・岸・渦・岩と位置取り AI（04 §5.2）。値は暫定。",
@@ -142,6 +143,19 @@
       3.0
     ],
     "rockSnagSpeedFactor": 0.05,
+    "_boostComment": "加速の帯（川底が絞られて水が走る所）。乗ると少しの間だけ速くなる（04 §5.2）。暫定",
+    "boostPadSpeedBoost": 0.18,
+    "boostPadSeconds": 1.6,
+    "boostPadKick": 0.5,
+    "boostPadAttraction": 0.12,
+    "_hazardComment": "流木（ぶつかると減速）と水草の茂み（中にいる間は遅い）。仮の値（04 §5.2）",
+    "logSlowdown": 0.4,
+    "weedSlow": 0.25,
+    "hazardPenalty": 0.25,
+    "_floatingComment": "川に浮かぶ物（2026-11-27）。花いかだ = 触れると少しの間速い（加速の帯の上乗せで短く）、泥のにごり = 中にいる間は少し遅い。仮の値",
+    "blossomSeconds": 0.9,
+    "blossomAttraction": 0.08,
+    "mudSlow": 0.12,
     "coreRoughnessAdd": 0.15,
     "bankRoughnessRelief": 0.1,
     "whirlpoolSlow": 0.3,
@@ -180,18 +194,26 @@
     },
     "highWaterRoughnessAdd": 0.15,
     "heavyRainDangerAdd": 1,
+    "_typhoonComment": "【2026-11-27】台風（夏・秋のみ）。必ず増水、水面が大きく荒れ、風で姿勢を崩しやすく、危険度 +2。仮の値",
+    "weatherDangerAdd": {
+      "HeavyRain": 1,
+      "Typhoon": 2
+    },
     "_comment": "【16 B-01】天候で水面の荒れ（浮力・安定が効く）・姿勢の崩しやすさ（安定が効く）・区間ごとのゆらぎを変える。調子・疲労の速度への効きは小さくし、勝敗をレース中の出来事と能力で決める（2026-11-13 調整）",
     "weatherRoughnessAdd": {
       "Rain": 0.12,
-      "HeavyRain": 0.2
+      "HeavyRain": 0.2,
+      "Typhoon": 0.35
     },
     "weatherStumbleMultiplier": {
-      "Wind": 2.0
+      "Wind": 2.0,
+      "Typhoon": 2.2
     },
     "weatherJitterMultiplier": {
       "Wind": 1.4,
       "Rain": 1.15,
-      "HeavyRain": 1.25
+      "HeavyRain": 1.25,
+      "Typhoon": 1.5
     }
   },
   "personality": {
@@ -278,10 +300,9 @@
     "poorZoneStumbleMultiplier": 1.5,
     "pulsePeriodSeconds": 1.0,
     "perfectIgnitionWindowSeconds": 0.1,
-    "cooldownSecondsByCooling": [
-      14,
-      7
-    ],
+    "_cooldownComment": "1回の稼働で使った秒数 → 冷却秒数（04 §8.1）。小出しなら短く、長く回すほど急に長くなる。冷却の能力で倍率を掛ける。暫定",
+    "cooldownByActiveSeconds": [[0, 0.3], [1, 0.5], [2, 1], [3, 6], [4, 9], [6, 12]],
+    "cooldownMultiplierByCooling": [1.2, 0.8],
     "fragilityByFurnaceDurability": [
       1.5,
       0.6
@@ -390,7 +411,9 @@
     "gradedMinPrize": 3000,
     "g1MinPrize": 8000,
     "mostHigherRiverMinPrize": 20000,
-    "placeRates": [1.0, 0.4, 0.25]
+    "placeRates": [1.0, 0.4, 0.25],
+    "_flowComment": "格が上の大会ほど川の流れが速い（04 §2.2）。全区間の流速に掛ける。暫定",
+    "flowSpeedMultiplier": {"Debut": 0.86, "Local": 0.97, "Graded": 1.0, "G1": 1.05, "MostHigherRiver": 1.1}
   },
   "calendar": {
     "daysPerWeek": 4,
@@ -439,14 +462,14 @@
         "Cloudy": 15,
         "Rain": 15,
         "HeavyRain": 10,
-        "Wind": 10
+        "Wind": 10, "Typhoon": 4
       },
       "Autumn": {
         "Sunny": 35,
         "Cloudy": 25,
         "Rain": 15,
         "HeavyRain": 5,
-        "Wind": 20
+        "Wind": 20, "Typhoon": 6
       },
       "Winter": {
         "Sunny": 30,
@@ -458,7 +481,7 @@
     },
     "highWaterChance": {
       "Rain": 0.4,
-      "HeavyRain": 0.9
+      "HeavyRain": 0.9, "Typhoon": 1.0
     },
     "lowWaterChance": {
       "Sunny": 0.25
@@ -651,6 +674,18 @@
       "rangeMeters": 10,
       "durationSeconds": 5.0,
       "boostMultiplier": 0.6
+    },
+    "drop": {
+      "_comment": "いが落とし: すぐ後ろに相手がいるとき、自分の後ろの水面に栗のいがを落とす。仮の値",
+      "cooldownSeconds": 15,
+      "triggerBehindMeters": 20,
+      "dropBehindMeters": 2.5,
+      "durationSeconds": 14,
+      "widthMeters": 1.3,
+      "lengthMeters": 1.6,
+      "slowdown": 0.2,
+      "stunSeconds": 0.6,
+      "damage": 0
     }
   }
 }

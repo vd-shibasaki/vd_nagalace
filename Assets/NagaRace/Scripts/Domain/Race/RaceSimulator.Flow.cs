@@ -5,8 +5,8 @@ using NagaRace.Domain.Common;
 namespace NagaRace.Domain.Race
 {
     /// <summary>
-    /// 川の横断面（04 §5.2【Q-17】）: 流心・よどみ・渦の状態、岩との衝突と引っかかり、位置取り AI。
-    /// プレイヤーは進路を操作しない。葉っぱの AI が流れを読んで横位置を選ぶ（Q-16: 関われるのはレース前の AI作戦だけ）。
+    /// 川の横断面（04 §5.2【Q-17】）: 流心・よどみ・渦の状態、岩との衝突と引っかかり、加速の帯、位置取り AI。
+    /// 進路は「おまかせ」なら葉っぱの AI が流れを読んで横位置を選ぶ。「自分で」を選んだプレイヤーは左右の寄せを入力する（Q-16 改: 04 §5.3）。
     /// </summary>
     public sealed partial class RaceSimulator
     {
@@ -30,9 +30,23 @@ namespace NagaRace.Domain.Race
             racer.FlowSampleSeconds += dt;
             if (flow.IsFlat)
             {
-                racer.InCore = racer.InEddy = racer.InWhirlpool = false;
+                racer.InCore = racer.InEddy = racer.InWhirlpool = racer.InWeed = racer.InMud = false;
                 racer.LastRockHit = null;
+                racer.LastHazard = null;
                 return;
+            }
+
+            // 流木・水草（04 §5.2）
+            var hazard = Flow.HazardAt(segment, racer.Offset, racer.Lateral);
+            racer.InWeed = hazard != null && hazard.Kind == HazardKind.Weed;
+            racer.InMud = hazard != null && hazard.Kind == HazardKind.Mud;
+            if (hazard == null)
+            {
+                racer.LastHazard = null;
+            }
+            else if (hazard != racer.LastHazard)
+            {
+                HitHazard(racer, hazard, tick);
             }
 
             double t = racer.Offset / segment.Length;
@@ -48,6 +62,16 @@ namespace NagaRace.Domain.Race
             }
 
             racer.InCore = inCore;
+
+            var boost = Flow.BoostAt(segment, racer.Offset, racer.Lateral);
+            if (boost == null)
+            {
+                racer.LastBoostPad = null;
+            }
+            else if (boost != racer.LastBoostPad)
+            {
+                HitBoostPad(racer, boost, tick);
+            }
 
             bool inEddy = Flow.InEddy(segment, racer.Offset, racer.Lateral);
             if (inEddy && !racer.InEddy) _events.Add(new RaceEvent(tick, RaceEventType.EddyTrapped, racer.Index, segment.Id));
@@ -66,6 +90,52 @@ namespace NagaRace.Domain.Race
             {
                 HitRock(racer, rock, tick);
             }
+        }
+
+        /// <summary>加速の帯に乗った。少しの間だけ速くなり、乗った瞬間に少し押し出される（04 §5.2）。</summary>
+        private void HitBoostPad(RacerState racer, BoostPad boost, int tick)
+        {
+            var f = _balance.Flow;
+            racer.LastBoostPad = boost;
+            racer.BoostPadHits++;
+            racer.BoostRemaining = Math.Max(racer.BoostRemaining, f.BoostPadSeconds);
+            _pendingSpeed[racer.Index] = Math.Max(_pendingSpeed[racer.Index], racer.CurrentSpeed * (1.0 + f.BoostPadSpeedBoost * f.BoostPadKick));
+            _events.Add(new RaceEvent(tick, RaceEventType.BoostPad, racer.Index, racer.Segment.Id));
+        }
+
+        /// <summary>
+        /// 流木にぶつかった（減速＋姿勢崩れ。傷はつかない）・水草に入った（中にいる間は遅い: Decide で掛ける）。
+        /// どちらも乱数は使わない。
+        /// </summary>
+        private void HitHazard(RacerState racer, Hazard hazard, int tick)
+        {
+            racer.LastHazard = hazard;
+            racer.HazardHits++;
+            if (hazard.Kind == HazardKind.Blossom)
+            {
+                // 花いかだ: 加速の帯と同じ上乗せで、続く秒数が短い（触れた瞬間に少し押し出される）
+                var f = _balance.Flow;
+                racer.BlossomHits++;
+                racer.BoostRemaining = Math.Max(racer.BoostRemaining, f.BlossomSeconds);
+                _pendingSpeed[racer.Index] = Math.Max(_pendingSpeed[racer.Index], racer.CurrentSpeed * (1.0 + f.BoostPadSpeedBoost * f.BoostPadKick));
+            }
+
+            if (hazard.Kind == HazardKind.Log)
+            {
+                double resist = racer.IsFurnaceActive ? _furnace.ContactSlowdownMultiplier : 1.0;
+                _pendingSpeed[racer.Index] = Math.Min(_pendingSpeed[racer.Index], racer.CurrentSpeed * (1.0 - _balance.Flow.LogSlowdown * resist));
+                racer.StunRemaining = Math.Max(racer.StunRemaining, MathUtil.LerpByStat(_balance.Stats.StunSecondsByStability, racer.Entrant.Stats.Stability));
+            }
+
+            _events.Add(new RaceEvent(tick, RaceEventType.HazardHit, racer.Index, racer.Segment.Id, -1, (int)hazard.Kind));
+        }
+
+        /// <summary>【Q-16 改】左右の寄せを押した・離した（04 §5.3）。離したら今いる所で止まる。</summary>
+        private void SetSteer(RacerState racer, int direction)
+        {
+            racer.SteerDirection = direction;
+            racer.TargetLateral = direction != 0 ? direction : racer.Lateral;
+            racer.SinceLaneChangeSeconds = 0;
         }
 
         /// <summary>
@@ -141,12 +211,12 @@ namespace NagaRace.Domain.Race
                 samples++;
             }
 
-            // 岩の判定点（2m刻み）。岩のない区間の点は飛ばす
+            // 岩と加速の帯の判定点（2m刻み）。どちらもない区間の点は飛ばす
             int rockPoints = 0;
             for (double d = 0; d <= look && rockPoints < _rockSegments.Length; d += 2.0)
             {
                 var (seg, off) = Ahead(racer, d);
-                if (seg.Flow.Rocks.Count == 0) continue;
+                if (seg.Flow.Rocks.Count == 0 && seg.Flow.Boosts.Count == 0 && seg.Flow.Hazards.Count == 0 && _droppedItems.Count == 0) continue;
                 _rockSegments[rockPoints] = seg;
                 _rockOffsets[rockPoints] = off;
                 rockPoints++;
@@ -173,13 +243,36 @@ namespace NagaRace.Domain.Race
                     score -= f.CoreRoughPenalty * seg.Flow.CoreProximity(c, t) * (seg.Roughness + f.CoreRoughnessAdd) * roughSensitivity * aversion / 4.0;
                 }
 
-                // 岩: まっすぐ進んだときに当たるか
-                for (int k = 0; k < rockPoints; k++)
+                // 岩: まっすぐ進んだときに当たるか。加速の帯: 乗れるか
+                bool rockHit = false, boostHit = false, hazardHit = false;
+                for (int k = 0; k < rockPoints && !(rockHit && boostHit && hazardHit); k++)
                 {
-                    if (Flow.RockAt(_rockSegments[k], _rockOffsets[k], c) != null)
+                    // 流木・水草・泥・いが: 避ける（危険の避け方の性格・作戦は岩と同じく効かせる）。花いかだは狙う
+                    if (!hazardHit)
+                    {
+                        var hazardAhead = Flow.HazardAt(_rockSegments[k], _rockOffsets[k], c);
+                        if (hazardAhead != null && hazardAhead.Kind == HazardKind.Blossom)
+                        {
+                            score += f.BlossomAttraction;
+                            hazardHit = true;
+                        }
+                        else if (hazardAhead != null || DroppedItemAt(racer, _rockSegments[k], _rockOffsets[k], c) != null)
+                        {
+                            score -= f.HazardPenalty * aversion;
+                            hazardHit = true;
+                        }
+                    }
+
+                    if (!rockHit && Flow.RockAt(_rockSegments[k], _rockOffsets[k], c) != null)
                     {
                         score -= f.RockPenalty * aversion;
-                        break;
+                        rockHit = true;
+                    }
+
+                    if (!boostHit && Flow.BoostAt(_rockSegments[k], _rockOffsets[k], c) != null)
+                    {
+                        score += f.BoostPadAttraction;
+                        boostHit = true;
                     }
                 }
 
@@ -219,9 +312,29 @@ namespace NagaRace.Domain.Race
         }
 
         /// <summary>前の葉っぱの引き波に入っているか（同じ Segment、前方 min〜max m、横は出走者の幅×倍率以内）。</summary>
-        private bool InWake(RacerState racer)
+        /// <summary>
+        /// 引き波（スリップストリーム）に入ったか調べ、入った瞬間に出来事を出す（同じ葉っぱは間を空ける）。
+        /// </summary>
+        private bool UpdateWake(RacerState racer, int tick)
+        {
+            bool wake = InWake(racer, out int leader);
+            if (wake && !racer.InWake && tick - racer.LastSlipstreamEventTick >= SlipstreamEventIntervalSeconds * TickRate)
+            {
+                racer.LastSlipstreamEventTick = tick;
+                racer.SlipstreamHits++;
+                _events.Add(new RaceEvent(tick, RaceEventType.Slipstream, racer.Index, racer.Segment.Id, leader));
+            }
+
+            return wake;
+        }
+
+        /// <summary>引き波の出来事を出す間隔（秒）。後ろについたり離れたりをくり返しても実況が続かないように。</summary>
+        private const double SlipstreamEventIntervalSeconds = 5.0;
+
+        private bool InWake(RacerState racer, out int leader)
         {
             var f = _balance.Flow;
+            leader = -1;
             if (f.WakeBoost <= 0) return false;
             double x = Flow.LateralMeters(racer.Segment, racer.Lateral);
             double width = _balance.Lane.RacerWidthMeters * f.WakeWidthRatio;
@@ -230,7 +343,11 @@ namespace NagaRace.Domain.Race
                 if (other == racer || other.IsOut || other.Segment != racer.Segment) continue;
                 double gap = other.Offset - racer.Offset;
                 if (gap < f.WakeMinGapMeters || gap > f.WakeMaxGapMeters) continue;
-                if (Math.Abs(Flow.LateralMeters(other.Segment, other.Lateral) - x) <= width) return true;
+                if (Math.Abs(Flow.LateralMeters(other.Segment, other.Lateral) - x) <= width)
+                {
+                    leader = other.Index;
+                    return true;
+                }
             }
 
             return false;

@@ -60,7 +60,7 @@ namespace NagaRace.Domain.Training
     /// </summary>
     public static class WeatherForecast
     {
-        private static readonly Weather[] Weathers = { Weather.Sunny, Weather.Cloudy, Weather.Rain, Weather.HeavyRain, Weather.Wind };
+        private static readonly Weather[] Weathers = { Weather.Sunny, Weather.Cloudy, Weather.Rain, Weather.HeavyRain, Weather.Wind, Weather.Typhoon };
 
         public static RaceConditions For(ulong worldSeed, GameDate date, BalanceConfig balance)
         {
@@ -92,6 +92,39 @@ namespace NagaRace.Domain.Training
             return new RaceConditions(weather, level);
         }
 
+        /// <summary>
+        /// 【Q-27】その日の天気予報（05 §12）。本当の天気を、季節ごとの外れやすさでずらして作る。
+        /// 予報も世界 Seed と日付だけで決まるので、セーブ・ロードしても変わらない。
+        /// 外れるときは、本当の天気とは違う天気を季節の出やすさで選ぶ。
+        /// </summary>
+        public static Weather Predict(ulong worldSeed, GameDate date, BalanceConfig balance)
+        {
+            var actual = For(worldSeed, date, balance).Weather;
+            var random = RandomStreams.Create(worldSeed ^ RandomStreams.SplitMix64((ulong)date.Day * 0xC2B2AE3D27D4EB4FUL + 0x51UL), RandomStreams.SharedIndex, RandomStreamId.Event);
+            var w = balance.Weather;
+            double miss = Lookup(w.ForecastMissChance, date.Season.ToString());
+            double roll = random.NextDouble();
+            double pick = random.NextDouble();
+            if (roll >= miss) return actual;
+
+            var weights = w.SeasonWeights != null && w.SeasonWeights.TryGetValue(date.Season.ToString(), out var table) ? table : null;
+            double total = 0;
+            foreach (var k in Weathers)
+            {
+                if (k != actual) total += weights != null ? Lookup(weights, k.ToString()) : 1.0;
+            }
+
+            double r = pick * total;
+            foreach (var k in Weathers)
+            {
+                if (k == actual) continue;
+                r -= weights != null ? Lookup(weights, k.ToString()) : 1.0;
+                if (r < 0) return k;
+            }
+
+            return actual;
+        }
+
         public static string WeatherLabel(Weather weather)
         {
             switch (weather)
@@ -100,6 +133,7 @@ namespace NagaRace.Domain.Training
                 case Weather.Rain: return "雨";
                 case Weather.HeavyRain: return "大雨";
                 case Weather.Wind: return "強風";
+                case Weather.Typhoon: return "台風";
                 default: return "晴れ";
             }
         }

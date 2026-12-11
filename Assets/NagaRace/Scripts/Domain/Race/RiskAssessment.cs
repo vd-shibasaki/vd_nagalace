@@ -73,6 +73,7 @@ namespace NagaRace.Domain.Race
             if (courseDanger >= 4) reasons.Add("極めて危険なコース");
             else if (courseDanger >= 3) reasons.Add("危険なコース");
             if (conditions.Weather == Weather.HeavyRain) reasons.Add("大雨で増水");
+            if (conditions.Weather == Weather.Typhoon) reasons.Add("台風で川が大荒れ");
             if (entrant.Durability < d.DamagedMin) reasons.Add("耐久がかなり低い");
             else if (entrant.Durability < d.LightDamageMin) reasons.Add("耐久が低い");
             if (entrant.Fatigue >= balance.Risk.CautionFatigueMin) reasons.Add("疲労が高い");

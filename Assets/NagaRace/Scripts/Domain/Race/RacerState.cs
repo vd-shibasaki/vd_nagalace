@@ -17,6 +17,7 @@ namespace NagaRace.Domain.Race
             FurnaceRandom = RandomStreams.Create(raceSeed, index, RandomStreamId.Furnace);
             EventRandom = RandomStreams.Create(raceSeed, index, RandomStreamId.Event);
             AutoControl = !entrant.IsPlayer || entrant.AutoFurnace;
+            ManualSteer = entrant.IsPlayer && entrant.ManualSteer;
         }
 
         /// <summary>出走リスト上の番号。枠番を兼ねる。</summary>
@@ -47,6 +48,28 @@ namespace NagaRace.Domain.Race
         public double CoreSeconds { get; internal set; }
         /// <summary>前の葉っぱの引き波に乗っている。</summary>
         public bool InWake { get; internal set; }
+        /// <summary>【Q-16 改】進路を自分で操作している（位置取り AI・よける AI を使わない）。</summary>
+        public bool ManualSteer { get; }
+        /// <summary>今押している左右の寄せ（-1 左 / 0 なし / +1 右）。</summary>
+        public int SteerDirection { get; internal set; }
+        /// <summary>加速の帯の効果の残り秒数。</summary>
+        public double BoostRemaining { get; internal set; }
+        /// <summary>このレースで加速の帯に乗った回数。</summary>
+        public int BoostPadHits { get; internal set; }
+        internal BoostPad LastBoostPad { get; set; }
+        /// <summary>このレースで流木・水草に当たった回数と、いがに当たった回数。</summary>
+        public int HazardHits { get; internal set; }
+        public int ItemHits { get; internal set; }
+        /// <summary>水草の茂みの中にいる（絡まって遅い）。</summary>
+        public bool InWeed { get; internal set; }
+        /// <summary>【2026-11-27】泥のにごりの中にいる（少し遅い）。</summary>
+        public bool InMud { get; internal set; }
+        /// <summary>【2026-11-27】花いかだに触れた回数。</summary>
+        public int BlossomHits { get; internal set; }
+        /// <summary>【2026-11-27】引き波（スリップストリーム）に入った回数。</summary>
+        public int SlipstreamHits { get; internal set; }
+        internal int LastSlipstreamEventTick { get; set; } = int.MinValue / 2;
+        internal Hazard LastHazard { get; set; }
         public int RockHits { get; internal set; }
         public int RockSnags { get; internal set; }
         internal Rock LastRockHit { get; set; }
@@ -123,6 +146,8 @@ namespace NagaRace.Domain.Race
         /// <summary>予算の残り（秒）。0 になった後も回し続けると OVER FLOW。</summary>
         public double BudgetRemainingSeconds { get; internal set; }
         public double FurnaceCooldownRemaining { get; internal set; }
+        /// <summary>今の冷却の全体の秒数（解除した時点で、使った秒数から決まる。HUD のゲージ用）。</summary>
+        public double FurnaceCooldownTotal { get; internal set; }
         /// <summary>最後に起きた故障。</summary>
         public FurnaceFailure LastFailure { get; internal set; }
         /// <summary>AI が炉を操作するか（NPC と「おまかせ炉」）。プレイヤーが炉を操作すると false になる。</summary>
@@ -156,7 +181,7 @@ namespace NagaRace.Domain.Race
         public double MudRemaining { get; internal set; }
         /// <summary>【Q-15】炉冷ましを受けている残り秒数（炉のブーストが下がる）。</summary>
         public double FurnaceCoolRemaining { get; internal set; }
-        internal double[] SkillCooldowns { get; } = new double[4];
+        internal double[] SkillCooldowns { get; } = new double[5];
         internal double GlobalSkillCooldown { get; set; }
 
         internal IRandomProvider FurnaceRandom { get; }

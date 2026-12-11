@@ -55,6 +55,7 @@ namespace NagaRace.Presentation.Main
                 new CharactersScreen(Ui),
                 new CharacterDetailScreen(Ui),
                 new TrainingScreen(Ui),
+                new WeekPlanScreen(Ui),
                 new CalendarScreen(Ui),
                 new EntryScreen(Ui),
                 new ResultScreen(Ui),
@@ -256,7 +257,13 @@ namespace NagaRace.Presentation.Main
             return _trainee;
         }
 
-        private bool IsTrainingShown => _trainee != null && _ui != null && _ui.Current is TrainingScreen && _trainingWindow != null && _trainingWindow.gameObject.activeInHierarchy;
+        /// <summary>育成画面（と、レースを終えた子の顔を見せるリザルト）で、枠の中にキャラを映しているか。</summary>
+        private Vector2 _windowCenter;
+        private float _windowHeight;
+        private bool _windowReady;
+
+        private bool IsTrainingShown => _trainee != null && _ui != null && (_ui.Current is TrainingScreen || _ui.Current is ResultScreen)
+            && _trainingWindow != null && _trainingWindow.gameObject.activeInHierarchy;
 
         /// <summary>育成画面の間はキャラに寄り、離れたらホームの眺めへ戻す（池の葉っぱたちは育成中は隠す）。</summary>
         private void UpdateTrainingFocus()
@@ -324,6 +331,7 @@ namespace NagaRace.Presentation.Main
             {
                 camera.transform.SetPositionAndRotation(homePosition, homeRotation);
                 camera.fieldOfView = homeFov;
+                _windowReady = false;
                 return;
             }
 
@@ -348,6 +356,23 @@ namespace NagaRace.Presentation.Main
                     height = Mathf.Clamp(max.y - min.y, 0.15f, 1f);
                 }
             }
+
+            // 【2026-11-27】枠が切り替わったとき（育成の演出で画面いっぱいに寄る など）は、カメラをなめらかに寄せる
+            if (!_windowReady)
+            {
+                _windowCenter = center;
+                _windowHeight = height;
+                _windowReady = true;
+            }
+            else
+            {
+                float k = 1f - Mathf.Exp(-Time.unscaledDeltaTime * 4.5f);
+                _windowCenter = Vector2.Lerp(_windowCenter, center, k);
+                _windowHeight = Mathf.Lerp(_windowHeight, height, k);
+            }
+
+            center = _windowCenter;
+            height = _windowHeight;
 
             // キャラ（葉っぱ・舟込みで高さ約 2.6）が枠の高さの 6 割に収まる距離
             Frame(camera, TrainingSpot + Vector3.up * 1.15f, center, 0.6f * height, LeafHeight, TrainingFov, new Vector3(0f, 0.42f, -1f),
@@ -433,7 +458,11 @@ namespace NagaRace.Presentation.Main
                 NagaRace.Presentation.Characters.FaceExpression.Love,
                 NagaRace.Presentation.Characters.FaceExpression.Smug,
             };
-            _leaves[index].SetExpression(moods[Random.Range(0, moods.Length)]);
+            var mood = moods[Random.Range(0, moods.Length)];
+            // 【2026-11-27】主役は、調子・疲れ・傷みに合わせた顔をよく見せる（名札の顔の絵の代わり。Q-22）
+            var selected = index == _spotIndex && _ui != null ? _ui.SelectedCharacter : null;
+            if (selected != null && Random.value < 0.6f) mood = HomeScreen.MoodFace(selected);
+            _leaves[index].SetExpression(mood);
             _moodTimers[index] = Random.Range(3f, 7f);
         }
     }

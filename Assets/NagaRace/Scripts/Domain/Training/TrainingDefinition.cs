@@ -19,8 +19,10 @@ namespace NagaRace.Domain.Training
             double conditionUp = 0,
             bool extreme = false,
             Personality? personalityShiftTo = null,
-            double personalityShiftChance = 0)
+            double personalityShiftChance = 0,
+            string reading = null)
         {
+            Reading = reading;
             Id = id;
             Name = name;
             Fatigue = fatigue;
@@ -37,6 +39,8 @@ namespace NagaRace.Domain.Training
 
         public string Id { get; }
         public string Name { get; }
+        /// <summary>名前の読み（ひらがな。画面のふりがな用。なければ null）。</summary>
+        public string Reading { get; }
         /// <summary>疲労の増減（負なら回復）。</summary>
         public int Fatigue { get; }
         /// <summary>耐久リスク 0〜3。</summary>

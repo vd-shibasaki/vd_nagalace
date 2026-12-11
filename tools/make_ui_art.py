@@ -688,6 +688,30 @@ def make_weather():
     fill_mask(img, wind, (120, 206, 236))
     outline_icon(img, leaf, vgrad(img.size, None, None, [(0, (180, 240, 110)), (1, (70, 170, 70))]), width=3)
     finish(img, "weather_wind")
+    # 台風（2026-11-27）: 暗い雲にうずまき、横なぐりの雨
+    img = canvas(s, s)
+    cm = cloud_mask(s, c, c - 12, 88)
+    spiral = Image.new("L", img.size, 0)
+    d = ImageDraw.Draw(spiral)
+    pts = []
+    for k in range(60):
+        a = k / 60 * math.pi * 3.2
+        r = 4 + k * 0.42
+        pts.append(((c + math.cos(a) * r) * SS, (c - 14 + math.sin(a) * r * 0.75) * SS))
+    d.line(pts, fill=255, width=int(6 * SS))
+    rain = Image.new("L", img.size, 0)
+    d = ImageDraw.Draw(rain)
+    for i in range(5):
+        x = c - 34 + i * 17
+        y0 = c + 24 + (i % 2) * 6
+        d.line([((x + 12) * SS, y0 * SS), ((x - 6) * SS, (y0 + 22) * SS)], fill=255, width=int(7 * SS))
+    shape = Image.fromarray(np.maximum(np.array(cm), np.array(rain)))
+    fill_mask(img, grow(shape, 6), WHITE)
+    fill_mask(img, grow(shape, 2.7), NAVY)
+    paste_masked(img, vgrad(img.size, None, None, [(0, (150, 140, 190)), (1, (70, 62, 110))]), cm)
+    fill_mask(img, multiply(spiral, cm), (255, 255, 255), 0.85)
+    paste_masked(img, vgrad(img.size, None, None, [(0, (140, 210, 255)), (1, (40, 130, 230))]), rain)
+    finish(img, "weather_typhoon")
 
 
 def make_risk():
@@ -934,8 +958,15 @@ def main():
     make_koishi()
     make_wound()
     make_nav()
-    with open(os.path.join(OUT, "ui_borders.json"), "w", encoding="utf-8") as fp:
-        json.dump(BORDERS, fp, ensure_ascii=False, indent=1, sort_keys=True)
+    # make_ui_wafu.py が書いた縁（和風の素材）を消さないように、既存の分に上書きで足す
+    path = os.path.join(OUT, "ui_borders.json")
+    borders = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as fp:
+            borders = json.load(fp)
+    borders.update(BORDERS)
+    with open(path, "w", encoding="utf-8") as fp:
+        json.dump(borders, fp, ensure_ascii=False, indent=1, sort_keys=True)
     contact_sheet()
     print("ok", len(os.listdir(OUT)))
 

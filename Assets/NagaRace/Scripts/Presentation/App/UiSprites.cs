@@ -68,6 +68,28 @@ namespace NagaRace.Presentation.App
         /// <summary>傷みの5段階（0 元気 … 4 限界）。</summary>
         public static Sprite Wound(int index) => FromArt(a => a.Wound(index));
 
+        /// <summary>実況カワウソの顔（0 通常 / 1 興奮 / 2 笑い）。なければ null。</summary>
+        public static Sprite Announcer(int index) => FromArt(a => a.Announcer(index));
+
+        /// <summary>解説カメの顔（0 通常 / 1 考え中 / 2 びっくり）。なければ null。</summary>
+        public static Sprite Analyst(int index) => FromArt(a => a.Analyst(index));
+
+        // ---- 和風（tools/make_ui_wafu.py）。なければ null（呼び出し側は今までの見た目にする） ----
+        public static Sprite Washi => FromArt(a => a.Washi);
+        public static Sprite Seigaiha => FromArt(a => a.Seigaiha);
+        public static Sprite BrushBand => FromArt(a => a.BrushBand);
+        public static Sprite Hanko => FromArt(a => a.Hanko);
+        public static Sprite CardWafu => FromArt(a => a.CardWafu);
+        public static Sprite Asanoha => FromArt(a => a.Asanoha);
+        public static Sprite CardGlass => FromArt(a => a.CardGlass);
+
+        /// <summary>アイコン（"fatigue" / "race" / "calendar" / "narrator" / "growth" / "heal" など）。なければ null。</summary>
+        public static Sprite Icon(string id) => FromArt(a => a.Icon(id));
+
+        /// <summary>能力のアイコン（キーは "stats.flowSpeed" / "affinity.rapid" / "furnace.output" など）。なければ null。</summary>
+        public static Sprite ParameterIcon(string parameterKey) =>
+            string.IsNullOrEmpty(parameterKey) ? null : Icon(parameterKey.Replace('.', '_').ToLowerInvariant());
+
         private static Sprite _rounded;
         private static Sprite _roundedSmall;
         private static Sprite _circle;
@@ -82,6 +104,18 @@ namespace NagaRace.Presentation.App
         public static Sprite RoundedSmall => Pick(FromArt(a => a.RoundedSmall), () => _roundedSmall ?? (_roundedSmall = CreateRounded(48, 14)));
 
         public static Sprite Circle => _circle ?? (_circle = CreateShape(64, (x, y) => Inside(x, y, 0.5f, 0.5f, 0.48f) ? 1f : 0f));
+
+        private static Sprite _smooth;
+        private static Sprite _capsule;
+
+        /// <summary>
+        /// 【2026-11 テーマ】なめらかな大きめの角丸（9スライス・縁 40px）。カードとボタンに使う。
+        /// 角の見た目の半径 = 40 / pixelsPerUnitMultiplier。
+        /// </summary>
+        public static Sprite Smooth => _smooth != null ? _smooth : (_smooth = CreateRounded(128, 40));
+
+        /// <summary>【2026-11 テーマ】両端が丸いカプセル（9スライス・縁 63px）。タグ・ピル・ドックに使う。pixelsPerUnitMultiplier = 126 / 高さ。</summary>
+        public static Sprite Capsule => _capsule != null ? _capsule : (_capsule = CreateRounded(128, 63));
 
         /// <summary>葉っぱ（タップエフェクト用）。</summary>
         public static Sprite Leaf => _leaf ?? (_leaf = CreateShape(64, LeafAlpha));

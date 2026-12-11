@@ -1496,6 +1496,8 @@ def cliff(seed, lite=False):
     層になった角ばった岩壁（幅 6 m・高さ約 6 m・奥行 3 m）。原点は前面の下の中心。正面 -Y。
     参考画像の崖: 横に重なった岩の層が少しずつずれて段になり、上は苔と草。lite は面取り無し・かたまりを減らした遠景用。
     """
+    # 2026-11: 箱を積んだだけだとレンガ塀に見えるので、層の段は残しつつ、ボクセルで一つの岩肌につないで丸め、
+    # 低い周波数のでこぼこで有機的な形にする。lite は同じ形を少ない面で（遠景の LOD がずれないように乱数の順番は同じ）。
     rnd = random.Random(seed)
     parts = []
     z = -0.4
@@ -1505,31 +1507,61 @@ def cliff(seed, lite=False):
         # 上へ行くほど幅をせばめ、少し奥へ（丸みのある崖の形）
         k = nc.clamp01(z / 6.0)
         half = 3.1 - k * k * 1.2 + rnd.uniform(-0.2, 0.2)
-        pieces = 1 if lite else rnd.randint(2, 3)
+        pieces = rnd.randint(2, 3)
         xs = sorted([-half] + [rnd.uniform(-half * 0.6, half * 0.6) for _ in range(pieces - 1)] + [half])
         for i in range(pieces):
             front = 0.15 * layer * 0.4 + rnd.uniform(-0.3, 0.3) + k * 0.6
-            parts.append(rock_block("b", xs[i] + 0.02, xs[i + 1] - 0.02, front, 3.0, z, z + h, rnd, bev=not lite, jitter=0.0 if lite else 0.12))
+            # 層のかたまりは少し重ねて、つなぎ目を岩の割れ目程度にする
+            parts.append(rock_block("b", xs[i] - 0.05, xs[i + 1] + 0.05, front, 3.0, z - 0.05, z + h + 0.05, rnd, bev=False, jitter=0.18))
         z += h
         layer += 1
-    if not lite:
-        # ふもとの割れ落ちた岩
-        for i in range(3):
-            x = rnd.uniform(-2.6, 2.6)
-            s_ = rnd.uniform(0.4, 0.7)
-            parts.append(rock_block("r", x - s_, x + s_, -0.6 - s_ * 0.6, -0.6 + s_ * 0.6, -0.4, -0.4 + s_ * 1.2, rnd))
+    rubble = []
+    for i in range(3):
+        x = rnd.uniform(-2.6, 2.6)
+        s_ = rnd.uniform(0.4, 0.7)
+        rubble.append((x, s_))
     o = nc.join(parts, "cliff")
+    nc.remesh(o, 0.14, smooth_iterations=2, smooth_factor=0.5)
+    lumpy(o, 0.3, 0.7, seed * 1.3)
+    lumpy(o, 0.1, 2.4, seed * 2.1)
+    # 面を大きく落として切り子の岩肌に。縁（角度の大きい所）は角を立て、面の中はなめらかに
+    # lite は 240 面だと箱に戻って遠景の峡谷が段々の箱の列に見えたので、輪郭の残る 500 面に
+    nc.decimate(o, 500 if lite else 900)
+    nc.shade_smooth(o, angle_deg=38)
     nc.paint(o, strata_color(seed))
-    # 上の草（苔の帽子）
+    if not lite:
+        # ふもとの割れ落ちた丸い岩
+        rocks = []
+        for i, (x, s_) in enumerate(rubble):
+            r = rock_shape(seed * 7 + i, flat_k=0.2, tris=120)
+            r.scale = (s_, s_, s_ * 0.8)
+            r.location = (x, -0.5, -0.4 + s_ * 0.85)
+            rocks.append(r)
+        o = nc.join([o] + rocks, "cliff")
+    # 上の草（苔の帽子）。乱数の順番は変えずに（lite と形をそろえるため）、置く高さだけ岩の実際の頂上に合わせる
+    # 2026-11: 層の高さ z に置くと岩より浮いた平たい皿になり、遠くから棚の段に見えたので、頂上に沈めて厚みを持たせる
     if not lite:
         top = []
+        rock_verts = [v.co.copy() for v in o.data.vertices]
         for i in range(4):
             x = rnd.uniform(-1.6, 1.6)
-            b_ = nc.ellipsoid("grass", (x, rnd.uniform(0.8, 2.2), z - 0.05), (rnd.uniform(0.7, 1.1), 0.7, 0.3), segments=8, rings=4)
-            lumpy(b_, 0.08, 2.0, seed + i)
-            smooth(b_)
-            solid(b_, GREEN, vary=0.08, top=GREEN_LIGHT, top_k=0.5)
-            top.append(b_)
+            y = rnd.uniform(0.8, 2.2)
+            sx = rnd.uniform(0.7, 1.1)
+            near = [v.z for v in rock_verts if abs(v.x - x) < sx * 0.8 and abs(v.y - y) < 0.7]
+            if not near:
+                continue
+            peak = max(near)
+            # 1枚の皿ではなく、大小の房を重ねたこんもりした茂みにする
+            tuft = random.Random(seed * 31 + i)
+            for k in range(3):
+                r = sx * (0.55 if k == 0 else tuft.uniform(0.3, 0.45))
+                cx = x + (0.0 if k == 0 else tuft.uniform(-0.6, 0.6) * sx)
+                cy = y + (0.0 if k == 0 else tuft.uniform(-0.35, 0.35))
+                b_ = nc.ellipsoid("grass", (cx, cy, peak - 0.1 + (0.05 if k == 0 else 0.0)), (r * 1.2, r, r * 0.75), segments=14, rings=8)
+                lumpy(b_, 0.12, 2.2, seed + i * 3 + k)
+                smooth(b_)
+                solid(b_, GREEN, vary=0.12, top=GREEN_LIGHT, top_k=0.55, bottom_dark=0.25)
+                top.append(b_)
         o = nc.join([o] + top, "cliff")
     return o
 
@@ -1561,17 +1593,26 @@ def cliff_falls(seed):
             parts.append(rock_block("lip", x - 0.35, x + 0.35, front - 0.15, front + 0.5, top - 0.35, top + 0.08, rnd, jitter=0.08))
         z0 = top - 0.6
     parts.append(rock_block("back", -FALLS_NOTCH - 0.2, FALLS_NOTCH + 0.2, 3.0, 4.4, 7.4, 9.0, rnd))
-    # 両脇の岩の柱（層を積む）
+    # 両脇の岩の柱（層を積む）。崖（cliff）と同じく、ボクセルで一つの岩肌につないで切り子の面にする。
+    # 真ん中の段は水の段（Unity の AddCascade）と位置を合わせているので、形を変えない
     for side in (-1, 1):
         z = -0.4
+        col = []
         while z < 8.6:
             h = rnd.uniform(0.8, 1.3)
             inner = FALLS_NOTCH + rnd.uniform(0.0, 0.15)
             outer = rnd.uniform(3.8, 4.4) - nc.clamp01(z / 9.0) ** 2 * 0.8
             front = rnd.uniform(-0.4, 0.2) + nc.clamp01(z / 9.0) * 0.8
             x0, x1 = (inner, outer) if side > 0 else (-outer, -inner)
-            parts.append(rock_block("col", x0, x1, front, 4.4, z, z + h, rnd))
+            col.append(rock_block("col", x0 - 0.05, x1, front, 4.4, z - 0.05, z + h + 0.05, rnd, bev=False, jitter=0.18))
             z += h
+        c = nc.join(col, "col")
+        nc.remesh(c, 0.14, smooth_iterations=2, smooth_factor=0.5)
+        lumpy(c, 0.28, 0.7, seed * 1.7 + side)
+        lumpy(c, 0.1, 2.4, seed * 2.3 + side)
+        nc.decimate(c, 900)
+        nc.shade_smooth(c, angle_deg=38)
+        parts.append(c)
     o = nc.join(parts, "falls")
     nc.paint(o, strata_color(seed))
     # 上の林

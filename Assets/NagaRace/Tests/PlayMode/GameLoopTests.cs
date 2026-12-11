@@ -73,9 +73,19 @@ namespace NagaRace.Tests.PlayMode
             screen.Select("stream");
             var catalog = GameServices.Instance.Trainings.Load();
             screen.Choose(catalog.Get("stream"), GameServices.Instance.Training.Preview(GameServices.Instance.Session, Ui.SelectedCharacter.Id, "stream"));
-            for (int i = 0; i < 60; i++) yield return null;
+            yield return null;
+            // 【2026-11-27】ならしをすると画面いっぱいの演出になる（見出しと下のメニューは隠れる）
+            Assert.IsTrue(screen.IsPerforming, "育成の演出が出ていない");
+            Assert.IsTrue(Ui.ChromeHidden, "演出の間は見出しと下のメニューを隠す");
+            Assert.AreEqual(Ui.SelectedCharacter.Id, Ui.Stage.Trainee.CharacterId, "演出で映すのは育成中のキャラ");
+            screen.SkipPerformance();
+            for (int i = 0; i < 10; i++) yield return null;
             Assert.AreNotEqual(TrainingReaction.None, performer.Reaction, "結果の反応をしていない");
             StringAssert.Contains(Ui.SelectedCharacter.Name, screen.StageCaption);
+            screen.ClosePerformance();
+            yield return null;
+            Assert.IsFalse(screen.IsPerforming, "演出を閉じても残っている");
+            Assert.IsFalse(Ui.ChromeHidden, "演出を閉じたら見出しと下のメニューを戻す");
 
             // ホームへ戻ると育成中のキャラは片付く
             Ui.ShowRoot<HomeScreen>();
@@ -180,6 +190,14 @@ namespace NagaRace.Tests.PlayMode
                     CloseDialogs();
                     Ui.ShowRoot<HomeScreen>();
                 }
+                else if (Ui.Current is WeekPlanScreen week)
+                {
+                    // 【Q-27】週の予定: 語り手に組んでもらって、そのまま進める
+                    week.AutoFill();
+                    week.Run();
+                    CloseDialogs();
+                    Ui.ShowRoot<HomeScreen>();
+                }
                 else if (Ui.Current is EntryScreen entry)
                 {
                     entry.Enter();
@@ -231,7 +249,40 @@ namespace NagaRace.Tests.PlayMode
                 ScreenshotUtil.Capture($"ui_04_training_{id}", 1600, 900);
             }
 
+            // 【2026-11-27】ならしをしたときの演出（ならしの様子 → 反応と成果）
+            {
+                var character = Ui.SelectedCharacter;
+                string id = character.Fatigue > 60 ? "rest" : "furnace_sync";
+                trainingScreen.Select(id);
+                trainingScreen.Choose(services.Trainings.Load().Get(id), services.Training.Preview(services.Session, character.Id, id));
+                CloseDialogs();
+                for (int i = 0; i < 50; i++) yield return null;
+                ScreenshotUtil.Capture("ui_04d_training_cutin", 1600, 900);
+                trainingScreen.SkipPerformance();
+                for (int i = 0; i < 60; i++) yield return null;
+                ScreenshotUtil.Capture("ui_04e_training_cutin_result", 1600, 900);
+                trainingScreen.ClosePerformance();
+                for (int i = 0; i < 30; i++) yield return null;
+                ScreenshotUtil.Capture("ui_04f_training_after", 1600, 900);
+            }
+
             Ui.ShowRoot<HomeScreen>();
+
+            // 【Q-27】週の予定（語り手に組んでもらった予定と、進めたあとのまとめ）
+            if (!services.RaceDay.IsRaceDay(services.Session))
+            {
+                Ui.Show<WeekPlanScreen>();
+                CloseDialogs();
+                var week = Ui.Get<WeekPlanScreen>();
+                week.AutoFill();
+                for (int i = 0; i < 10; i++) yield return null;
+                ScreenshotUtil.Capture("ui_04b_week_plan");
+                week.Run();
+                CloseDialogs();
+                for (int i = 0; i < 10; i++) yield return null;
+                ScreenshotUtil.Capture("ui_04c_week_result");
+                Ui.ShowRoot<HomeScreen>();
+            }
 
             // レースの日まで育成して、大会と出走登録を撮る
             while (!services.RaceDay.IsRaceDay(services.Session)) Train(Ui.SelectedCharacter);
@@ -241,19 +292,25 @@ namespace NagaRace.Tests.PlayMode
             var offering = services.RaceDay.Offerings(services.Session, services.Session.Day).First(o => o.Eligible);
             Ui.Get<EntryScreen>().SetTournament(offering.Tournament.Id);
             Ui.Show<EntryScreen>();
-            yield return null;
+            CloseDialogs();
+            for (int i = 0; i < 5; i++) yield return null;
             ScreenshotUtil.Capture("ui_06_entry");
             Ui.ShowRoot<HomeScreen>();
             yield return RunRace(offering.Tournament.Id);
             yield return null;
             Ui.Get<TitleScreen>(); // 型参照のため
             Ui.Show<ResultScreen>(remember: false);
-            yield return null;
+            CloseDialogs();
+            // 【16 U-10】順に出す演出を最後まで進めてから撮る
+            Ui.Get<ResultScreen>().FinishReveal();
+            // 走った子（3D）にカメラが寄るのを待つ
+            for (int i = 0; i < 40; i++) yield return null;
             ScreenshotUtil.Capture("ui_07_result");
 
             Ui.ShowRoot<HomeScreen>();
             Ui.Show<CharacterDetailScreen>();
-            yield return null;
+            CloseDialogs();
+            for (int i = 0; i < 5; i++) yield return null;
             ScreenshotUtil.Capture("ui_08_detail");
 
             // 2体を引退させて親木園で接ぎ木
@@ -267,7 +324,8 @@ namespace NagaRace.Tests.PlayMode
             screen.SelectForTests(trees[0].Id, trees[1].Id);
             yield return null;
             screen.GraftForTests();
-            yield return null;
+            CloseDialogs();
+            for (int i = 0; i < 5; i++) yield return null;
             ScreenshotUtil.Capture("ui_09_parent_tree");
         }
 

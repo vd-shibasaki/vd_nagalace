@@ -89,6 +89,14 @@ namespace NagaRace.Domain.Race
                         _inputLog.Add(new RaceInput(tick, index, type));
                         PullOut(racer, tick);
                         break;
+                    case RaceInputType.Steer:
+                        // 進路が「おまかせ」の出走者には効かない（記録もしない）
+                        if (!racer.ManualSteer) continue;
+                        int direction = Math.Sign(value);
+                        if (direction == racer.SteerDirection) continue;
+                        _inputLog.Add(new RaceInput(tick, index, type, direction));
+                        SetSteer(racer, direction);
+                        break;
                 }
             }
 
@@ -152,7 +160,9 @@ namespace NagaRace.Domain.Race
 
             _events.Add(new RaceEvent(tick, RaceEventType.FurnaceRelease, racer.Index, null, -1, racer.FurnaceActiveSeconds));
             racer.FurnacePhase = FurnacePhase.Cooldown;
-            racer.FurnaceCooldownRemaining = _furnace.Cooldown(racer.Entrant);
+            // 冷却は今回の稼働で使った秒数で決まる（小出しなら短い: 04 §8.1）
+            racer.FurnaceCooldownRemaining = _furnace.Cooldown(racer.Entrant, racer.FurnaceActiveSeconds);
+            racer.FurnaceCooldownTotal = racer.FurnaceCooldownRemaining;
             racer.FurnacePhaseSeconds = 0;
         }
 
@@ -249,7 +259,8 @@ namespace NagaRace.Domain.Race
                     slowdown = _furnace.MinorSlowdown;
                     stun = _furnace.MinorStunSeconds;
                     racer.FurnacePhase = FurnacePhase.Cooldown;
-                    racer.FurnaceCooldownRemaining = _furnace.Cooldown(racer.Entrant);
+                    racer.FurnaceCooldownRemaining = _furnace.Cooldown(racer.Entrant, racer.FurnaceActiveSeconds);
+                    racer.FurnaceCooldownTotal = racer.FurnaceCooldownRemaining;
                     break;
                 case FurnaceFailure.FurnaceDamage:
                     slowdown = _furnace.MinorSlowdown;

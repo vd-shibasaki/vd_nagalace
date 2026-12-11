@@ -67,11 +67,16 @@ namespace NagaRace.Presentation.Environment
 
             // 見せ場: スタート・ゴール以外の長い区間に1つずつ。種類はテーマから順に
             var random = new System.Random(seed ^ 0x2f1a);
-            Showpiece[] kinds = Theme == CourseTheme.Village
-                ? new[] { Showpiece.WaterWheel, Showpiece.Village, Showpiece.Torii, Showpiece.Village }
-                : Theme == CourseTheme.Rapids
-                    ? new[] { Showpiece.Waterfall, Showpiece.Torii, Showpiece.Waterfall }
-                    : new[] { Showpiece.Waterfall, Showpiece.Torii };
+            Showpiece[] kinds;
+            switch (Theme)
+            {
+                case CourseTheme.Village: kinds = new[] { Showpiece.WaterWheel, Showpiece.Village, Showpiece.Torii, Showpiece.Village }; break;
+                case CourseTheme.Rapids: kinds = new[] { Showpiece.Waterfall, Showpiece.Torii, Showpiece.Waterfall }; break;
+                case CourseTheme.Town: kinds = new[] { Showpiece.Village, Showpiece.Torii, Showpiece.Village, Showpiece.WaterWheel }; break;
+                case CourseTheme.Riverbed: kinds = new[] { Showpiece.Torii, Showpiece.Village }; break;
+                case CourseTheme.Bamboo: kinds = new[] { Showpiece.Torii, Showpiece.WaterWheel, Showpiece.Torii, Showpiece.Village }; break;
+                default: kinds = new[] { Showpiece.Waterfall, Showpiece.Torii }; break;
+            }
             int kind = random.Next(kinds.Length);
             foreach (var segment in course.Segments)
             {
@@ -109,7 +114,21 @@ namespace NagaRace.Presentation.Environment
         public CourseTheme Theme { get; }
 
         /// <summary>丘の高さの倍率（滝のコースは深い谷、急流は山あい）。</summary>
-        public float Hills => Theme == CourseTheme.Falls ? 1.7f : Theme == CourseTheme.Rapids ? 1.3f : 1f;
+        public float Hills
+        {
+            get
+            {
+                switch (Theme)
+                {
+                    case CourseTheme.Falls: return 1.7f;
+                    case CourseTheme.Rapids: return 1.3f;
+                    case CourseTheme.Bamboo: return 1.25f;
+                    case CourseTheme.Town: return 0.7f;
+                    case CourseTheme.Riverbed: return 0.5f;
+                    default: return 1f;
+                }
+            }
+        }
 
         public bool NearJunction(FlowSegment segment, double offset, double margin = 14)
         {
@@ -141,9 +160,12 @@ namespace NagaRace.Presentation.Environment
             if (Reserved(segment, offset, side)) return false;
             if (Festive(segment, offset)) return true;
             if (CourseThemes.Rocky(Theme, segment) || segment.HasTag(SegmentTags.Whirlpool)) return false;
-            // 里の川はほとんど石垣。ところどころ岩の岸にして単調にしない
+            // 城下町は切れ目なく石垣、河川敷は石垣なし（草の土手と小石の河原）
+            if (Theme == CourseTheme.Town) return true;
+            if (Theme == CourseTheme.Riverbed) return false;
+            // 里の川はほとんど石垣。ところどころ岩の岸にして単調にしない。竹林は半分ほど
             float n = Mathf.PerlinNoise((float)offset * 0.011f + side * 17.3f + segment.StartNode * 3.1f, 5.3f + segment.EndNode * 1.7f);
-            return n > 0.2f;
+            return n > (Theme == CourseTheme.Bamboo ? 0.5f : 0.2f);
         }
 
         /// <summary>石垣の土手の上の高さ（水面から）。石垣が無い・土手の外なら null。</summary>
@@ -176,13 +198,17 @@ namespace NagaRace.Presentation.Environment
         {
             foreach (var segment in _geometry.Course.Segments)
             {
-                bool village = !CourseThemes.Rocky(Theme, segment);
-                for (double offset = 14 + random.NextDouble() * 10; offset < segment.Length - 12; offset += 28 + random.NextDouble() * 26)
+                // 河川敷は、スタート・ゴールのそばだけ（岩場と同じ）
+                bool village = !CourseThemes.Rocky(Theme, segment) && Theme != CourseTheme.Riverbed;
+                // 城下町は家がぎっしり、竹林はまばら
+                double gap = Theme == CourseTheme.Town ? 16 : 28;
+                double skip = Theme == CourseTheme.Town ? 0.1 : Theme == CourseTheme.Bamboo ? 0.7 : 0.45;
+                for (double offset = 14 + random.NextDouble() * 10; offset < segment.Length - 12; offset += gap + random.NextDouble() * gap * 0.9)
                 {
                     if (NearJunction(segment, offset, 20)) continue;
                     // 岩場のコースは、スタート・ゴールのそばだけ
                     if (!village && !Festive(segment, offset)) continue;
-                    if (village && !Festive(segment, offset) && random.NextDouble() < 0.45) continue;
+                    if (village && !Festive(segment, offset) && random.NextDouble() < skip) continue;
                     float side = random.NextDouble() < 0.5 ? -1f : 1f;
                     if (Reserved(segment, offset, side)) continue;
                     Houses.Add((segment, offset, side));
@@ -240,6 +266,12 @@ namespace NagaRace.Presentation.Environment
                             // 岩場の急流: 大きな岩がぎっしり
                             step = 1.6 + random.NextDouble() * 1.6;
                             r = 1.0f + (float)random.NextDouble() * 1.4f;
+                        }
+                        else if (Theme == CourseTheme.Riverbed)
+                        {
+                            // 河川敷: 小石の河原なので、大きな岩はまばらに
+                            step = 7.0 + random.NextDouble() * 6.0;
+                            r = 0.5f + (float)random.NextDouble() * 0.5f;
                         }
                         else
                         {
@@ -321,7 +353,13 @@ namespace NagaRace.Presentation.Environment
                             var b = geometry.Point(segment, offset + 1.0, side * (half + 1.9f)) + Vector3.up * topY;
                             RiversideProps.Banner(chunk(b.z), b, facing, Cloths[(index / 12 + (side > 0 ? 1 : 0)) % Cloths.Length]);
                         }
-                        else if (random.NextDouble() < 0.05)
+                        else if (plan.Theme == CourseTheme.Town && index % 3 == (side > 0 ? 1 : 0))
+                        {
+                            // 城下町: 石垣の上に赤い提灯が並ぶ
+                            var l = geometry.Point(segment, offset - 0.8, side * (half + 1.6f)) + Vector3.up * topY;
+                            RiversideProps.Chochin(detail(l.z), l, facing, random);
+                        }
+                        else if (random.NextDouble() < (plan.Theme == CourseTheme.Bamboo ? 0.16 : 0.05))
                         {
                             var l = geometry.Point(segment, offset - 0.8, side * (half + 2.0f)) + Vector3.up * topY;
                             RiversideProps.Lantern(detail(l.z), l, random);
@@ -460,9 +498,11 @@ namespace NagaRace.Presentation.Environment
                 bool rocky = CourseThemes.Rocky(plan.Theme, segment);
                 // 滝のコースの崖の所は、崖の上に木を置いている
                 if (rocky && plan.Theme == CourseTheme.Falls) continue;
+                // 河川敷は木がまばら（広い草の土手を見せる）
+                double spacing = plan.Theme == CourseTheme.Riverbed ? 2.4 : 1.0;
                 foreach (float side in new[] { -1f, 1f })
                 {
-                    for (double offset = 2 + random.NextDouble() * 3; offset < segment.Length; offset += 4.2 + random.NextDouble() * 2.8)
+                    for (double offset = 2 + random.NextDouble() * 3; offset < segment.Length; offset += (4.2 + random.NextDouble() * 2.8) * spacing)
                     {
                         if (plan.NearJunction(segment, offset, 8)) continue;
                         float half = geometry.WidthAt(segment, offset) / 2f;
@@ -487,8 +527,21 @@ namespace NagaRace.Presentation.Environment
                 if (d < extra - 1.5f || d < 1.8f) return;
                 var at = new Vector3(p.x, y - 0.05f, p.z);
                 double roll = random.NextDouble();
-                double cherry = rocky ? 0.18 : plan.Theme == CourseTheme.Village ? 0.55 : 0.35;
-                double pine = rocky ? 0.62 : 0.2;
+                // 【2026-11-27】城下町は柳、竹林は竹やぶ（どちらも1列目は多め、2列目も手で作る）
+                if (!rocky && plan.Theme == CourseTheme.Town && roll < (edge ? 0.5 : 0.3))
+                {
+                    RiversideProps.Willow(chunk(p.z), at, 1.2f + (float)random.NextDouble() * 0.4f, random);
+                    return;
+                }
+
+                if (!rocky && plan.Theme == CourseTheme.Bamboo && roll < 0.62)
+                {
+                    RiversideProps.Bamboo(chunk(p.z), at, 1.1f + (float)random.NextDouble() * 0.5f, random);
+                    return;
+                }
+
+                double cherry = rocky ? 0.18 : plan.Theme == CourseTheme.Village ? 0.55 : plan.Theme == CourseTheme.Riverbed ? 0.25 : 0.35;
+                double pine = rocky ? 0.62 : plan.Theme == CourseTheme.Bamboo ? 0.4 : 0.2;
                 if (!edge && EnvironmentArt.Has("tree_lite_green"))
                 {
                     // 2列目は1列目の陰になるので、軽い木（約 200 tris）で数をそろえる
@@ -541,7 +594,16 @@ namespace NagaRace.Presentation.Environment
         public static void Crossings(RaceCourseGeometry geometry, BankPlan plan, System.Random random, System.Func<float, MeshBuilder> chunk, GroundQuery ground)
         {
             var course = geometry.Course;
-            double spacing = plan.Theme == CourseTheme.Village ? 170 : plan.Theme == CourseTheme.Rapids ? 260 : 210;
+            double spacing;
+            switch (plan.Theme)
+            {
+                case CourseTheme.Village: spacing = 170; break;
+                case CourseTheme.Rapids: spacing = 260; break;
+                case CourseTheme.Town: spacing = 115; break;
+                case CourseTheme.Riverbed: spacing = 330; break;
+                case CourseTheme.Bamboo: spacing = 200; break;
+                default: spacing = 210; break;
+            }
             double next = 110;
             double travelled = 0;
             int index = 0;
@@ -576,6 +638,13 @@ namespace NagaRace.Presentation.Environment
                     if (da < 1.5f || dc < 1.5f) continue;
                     a.y = ay;
                     c.y = cy;
+                    if (plan.Theme == CourseTheme.Riverbed)
+                    {
+                        // 河川敷: 川をまたぐ赤い鉄橋（たもとの灯籠・のぼりは置かない）
+                        RiversideProps.TrussBridge(chunk((a.z + c.z) / 2f), geometry.Point(segment, offset, -(half + 6f)), geometry.Point(segment, offset, half + 6f), Mathf.Max(ay, cy));
+                        continue;
+                    }
+
                     RiversideProps.ArchBridge(chunk((a.z + c.z) / 2f), a, c, 4.6f, 3.4f);
                     // 橋のたもとの灯籠とのぼり
                     foreach (float side in new[] { -1f, 1f })
@@ -624,7 +693,8 @@ namespace NagaRace.Presentation.Environment
         /// </summary>
         public static void ValleyForest(RaceCourseGeometry geometry, BankPlan plan, System.Random random, System.Func<float, MeshBuilder> chunk, GroundQuery ground)
         {
-            if (plan.Theme == CourseTheme.Village || !EnvironmentArt.Has("forest")) return;
+            if (plan.Theme == CourseTheme.Village || plan.Theme == CourseTheme.Town || plan.Theme == CourseTheme.Riverbed || !EnvironmentArt.Has("forest")) return;
+            bool bamboo = plan.Theme == CourseTheme.Bamboo;
             foreach (var segment in geometry.Course.Segments)
             {
                 for (double offset = random.NextDouble() * 6; offset < segment.Length; offset += 15 + random.NextDouble() * 7)
@@ -638,7 +708,61 @@ namespace NagaRace.Presentation.Environment
                         float y = ground(p.x, p.z, out float d);
                         if (d < 9f || TerrainStyle.OnPath(d)) continue;
                         float s = 1.1f + (float)random.NextDouble() * 0.5f;
+                        if (bamboo && random.NextDouble() < 0.7)
+                        {
+                            // 竹林の古都: 谷の斜面は竹やぶ（いくつか寄せて大きなかたまりに）
+                            for (int k = 0; k < 3; k++)
+                            {
+                                var q = p + new Vector3(((float)random.NextDouble() - 0.5f) * 5f, 0f, ((float)random.NextDouble() - 0.5f) * 5f);
+                                float qy = ground(q.x, q.z, out _);
+                                RiversideProps.Bamboo(chunk(q.z), new Vector3(q.x, qy - 0.1f, q.z), 1.3f + (float)random.NextDouble() * 0.6f, random);
+                            }
+
+                            continue;
+                        }
+
                         EnvironmentArt.Place(chunk(p.z), "forest", random.Next(1000), new Vector3(p.x, y - 0.25f, p.z), EnvironmentArt.RandomYaw(random), new Vector3(s, s * (0.95f + (float)random.NextDouble() * 0.3f), s));
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 【2026-11-27】河川敷の水ぎわ（小石の河原）と、土手の菜の花畑。石垣がないので、岸を小石と草で見せる。
+        /// </summary>
+        public static void Riverbed(RaceCourseGeometry geometry, BankPlan plan, System.Random random, System.Func<float, MeshBuilder> detail, GroundQuery ground)
+        {
+            if (plan.Theme != CourseTheme.Riverbed) return;
+            var pebble = new Color(0.78f, 0.76f, 0.7f);
+            foreach (var segment in geometry.Course.Segments)
+            {
+                if (CourseThemes.Rocky(plan.Theme, segment)) continue;
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    for (double offset = random.NextDouble(); offset < segment.Length; offset += 0.9 + random.NextDouble() * 0.6)
+                    {
+                        if (plan.NearJunction(segment, offset, 10) || plan.Reserved(segment, offset, side)) continue;
+                        float half = geometry.WidthAt(segment, offset) / 2f;
+                        // 小石: 水ぎわから外へ 4m の帯に、平たい石を散らす
+                        for (int k = 0; k < 3; k++)
+                        {
+                            float extra = 0.2f + (float)random.NextDouble() * 4.2f;
+                            var p = geometry.Point(segment, offset + (random.NextDouble() - 0.5), side * (half + extra));
+                            float y = ground(p.x, p.z, out float d);
+                            if (d < 0.1f) continue;
+                            float r = 0.18f + (float)random.NextDouble() * 0.32f;
+                            var c = Color.Lerp(pebble, new Color(0.62f, 0.6f, 0.56f), (float)random.NextDouble());
+                            detail(p.z).AddBlob(new Vector3(p.x, y + r * 0.15f, p.z), new Vector3(r, r * 0.4f, r * 0.8f), Quaternion.Euler(0f, random.Next(360), 0f), c, Color.Lerp(c, Color.white, 0.25f), 0.12f, random, smooth: true);
+                        }
+
+                        // 菜の花: 土手の奥（8〜22m）に黄色いかたまり
+                        if (random.NextDouble() < 0.22)
+                        {
+                            float extra = 8f + (float)random.NextDouble() * 14f;
+                            var q = geometry.Point(segment, offset, side * (half + extra));
+                            float qy = ground(q.x, q.z, out float qd);
+                            if (qd > 6f && !TerrainStyle.OnPath(qd)) NatureProps.RapeBlossoms(detail(q.z), new Vector3(q.x, qy, q.z), random);
+                        }
                     }
                 }
             }

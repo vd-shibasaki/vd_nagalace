@@ -64,7 +64,7 @@ namespace NagaRace.Presentation.Main
         private static readonly (string label, Type screen)[] NavigationItems =
         {
             ("ホーム", typeof(HomeScreen)),
-            ("育成", typeof(TrainingScreen)),
+            ("育成", typeof(WeekPlanScreen)),
             ("大会", typeof(CalendarScreen)),
             ("葉っぱ", typeof(CharactersScreen)),
             ("親木園", typeof(ParentTreeScreen)),
@@ -76,6 +76,7 @@ namespace NagaRace.Presentation.Main
         private Image _background;
         private Text _headerTitle;
         private Text _headerInfo;
+        private Text _headerCoins;
         private Button _backButton;
         private GameObject _header;
         private GameObject _navigation;
@@ -104,6 +105,8 @@ namespace NagaRace.Presentation.Main
         private float _toastTime = -1f;
 
         public UiScreen Current { get; private set; }
+        /// <summary>見出しと下のメニューを一時的に隠しているか（育成の演出中など）。画面を切り替えると戻る。</summary>
+        public bool ChromeHidden { get; private set; }
         /// <summary>3D の背景（ホームの池）。育成画面はここで育成中のキャラを見せる。テストでは null のことがある。</summary>
         public HomeStage Stage { get; set; }
         public bool IsDialogOpen => _dialog != null && _dialog.activeSelf;
@@ -114,9 +117,22 @@ namespace NagaRace.Presentation.Main
         {
             var (_, safe) = UiKit.CreateCanvas("MainCanvas", 0, transform);
             _background = UiKit.Panel("Background", safe, Color.white, rounded: false);
-            // 上は空色がかった白、下は若葉色（のっぺりした一色にしない）
-            _background.gameObject.AddComponent<UiGradient>().Set(new Color(0.93f, 0.97f, 0.97f, 0.97f), new Color(0.86f, 0.94f, 0.85f, 0.98f));
             UiKit.Stretch(_background.rectTransform, -200, -200, -200, -200);
+            _background.color = Color.clear;
+            if (UiKit.SeeThroughBackdrop(_background.transform))
+            {
+                // 【2026-11-27】後ろの 3D（ホームの池）を透かす。うすい和紙のベール＋右下の藍の斜めの帯。左上だけ少し明るく
+                AddGlow(_background.transform, new Vector2(0.08f, 0.95f), 1100f, new Color(1f, 0.98f, 0.9f, 0.35f));
+            }
+            else
+            {
+                _background.color = Color.white;
+                // 【2026-11 テーマ】上は生成り、下は若葉色。やわらかい光の玉を重ねて奥行きを出す（のっぺりした一色にしない）
+                _background.gameObject.AddComponent<UiGradient>().Set(new Color(0.97f, 0.95f, 0.9f, 1f), new Color(0.84f, 0.92f, 0.85f, 1f));
+                AddGlow(_background.transform, new Vector2(0.08f, 0.95f), 1100f, new Color(1f, 0.98f, 0.9f, 0.75f));
+                AddGlow(_background.transform, new Vector2(0.95f, 0.6f), 900f, new Color(0.9f, 1f, 0.92f, 0.55f));
+                AddGlow(_background.transform, new Vector2(0.45f, 0.05f), 1000f, new Color(1f, 0.95f, 0.8f, 0.35f));
+            }
 
             foreach (var screen in screens)
             {
@@ -129,6 +145,17 @@ namespace NagaRace.Presentation.Main
             BuildToast(safe);
             BuildDialog(safe);
             TapEffects = TapEffectLayer.Create(transform);
+        }
+
+        /// <summary>背景のやわらかい光の玉。</summary>
+        private static void AddGlow(Transform parent, Vector2 anchor, float size, Color color)
+        {
+            var glow = UiKit.Rect("Glow", parent).gameObject.AddComponent<Image>();
+            glow.sprite = UiSprites.SoftCircle;
+            glow.color = color;
+            glow.raycastTarget = false;
+            glow.rectTransform.anchorMin = glow.rectTransform.anchorMax = anchor;
+            glow.rectTransform.sizeDelta = new Vector2(size, size);
         }
 
         public T Get<T>() where T : UiScreen => (T)_screens[typeof(T)];
@@ -182,9 +209,8 @@ namespace NagaRace.Presentation.Main
             Current.Layout();
             Current.Root.gameObject.SetActive(true);
             BeginScreenTransition(Current, direction);
-            bool ready = GameServices.Instance?.Session != null;
-            _header.SetActive(ready && Current.ShowHeader);
-            _navigation.SetActive(ready && Current.ShowNavigation);
+            ChromeHidden = false;
+            ApplyChrome();
             _background.gameObject.SetActive(Current.ShowBackground);
             _backButton.gameObject.SetActive(Current.ShowBack && _history.Count > 0);
             UpdateNavigation();
@@ -192,29 +218,46 @@ namespace NagaRace.Presentation.Main
             RefreshHeader();
         }
 
+        /// <summary>見出しと下のメニューを一時的に隠す / 戻す（演出の間だけ画面いっぱいを使う）。</summary>
+        public void SetChromeHidden(bool hidden)
+        {
+            ChromeHidden = hidden;
+            ApplyChrome();
+        }
+
+        private void ApplyChrome()
+        {
+            bool ready = GameServices.Instance?.Session != null && Current != null;
+            _header.SetActive(ready && !ChromeHidden && Current.ShowHeader);
+            _navigation.SetActive(ready && !ChromeHidden && Current.ShowNavigation);
+        }
+
         public void RefreshHeader()
         {
-            _headerTitle.text = Current != null ? $"<b>{Current.Title}</b>" : string.Empty;
+            _headerTitle.text = Current != null ? (UiKit.BrushFont != null ? Current.Title : $"<b>{Current.Title}</b>") : string.Empty;
             var services = GameServices.Instance;
             if (services?.Session == null)
             {
                 _headerInfo.text = string.Empty;
+                _headerCoins.text = string.Empty;
                 return;
             }
 
-            // 緑の帯の上では、文中の色（オレンジ・茶）が沈むので明るい金色に置き換える
-            _headerInfo.text = System.Text.RegularExpressions.Regex.Replace(DateLine(services), "<color=[^>]+>", "<color=#ffe08a>");
+            // 暗いガラスのピルの上では、文中の色（オレンジ・茶）が沈むので明るい金色に置き換える
+            _headerInfo.text = System.Text.RegularExpressions.Regex.Replace(DateLine(services, includeCoins: false), "<color=[^>]+>", "<color=#ffe08a>");
+            _headerCoins.text = $"<b>{services.Session.Coins:N0}</b> コイシ";
         }
 
-        /// <summary>日付・天気・レースまでの日数（ヘッダーとホームで共通）。</summary>
-        public static string DateLine(GameServices services)
+        /// <summary>日付・天気・レースまでの日数（ヘッダーとホームで共通）。includeCoins: 末尾に所持金を付ける。</summary>
+        public static string DateLine(GameServices services, bool includeCoins = true)
         {
             var b = services.Balance;
             var date = services.Session.Date(b);
             var weather = services.Session.TodayConditions(b);
             int nextRace = services.RaceDay.NextRaceDay(services.Session) - services.Session.Day;
             string race = nextRace == 0 ? $"<color={UiKit.HexHighlight}><b>今日はレースの日</b></color>" : $"レースまで <b>{nextRace}日</b>";
-            return $"{date.Label}　{WeatherForecast.WeatherLabel(weather.Weather)}・水量{WeatherForecast.WaterLabel(weather.WaterLevel)}　{race}　<color=#8a6d1f>{services.Session.Coins:N0}コイシ</color>";
+            string line = $"{date.Label}　{WeatherForecast.WeatherLabel(weather.Weather)}・水量{WeatherForecast.WaterLabel(weather.WaterLevel)}　{race}";
+            return includeCoins ? $"{line}　<color=#8a6d1f>{services.Session.Coins:N0}コイシ</color>" : line;
         }
 
         /// <summary>確認ダイアログ（03 §4: 危険度が高い場合のみ確認）。</summary>
@@ -241,6 +284,7 @@ namespace NagaRace.Presentation.Main
         public void Toast(string message)
         {
             _toast.text = message;
+            _toastFrame = Time.frameCount;
             _toastRemaining = 2.5f;
             _toastBox.SetActive(true);
             _toastTime = 0f;
@@ -253,9 +297,25 @@ namespace NagaRace.Presentation.Main
             UpdateTransitions(10f);
         }
 
+        /// <summary>出ているトーストを消す（同じ画面の中で表示が大きく切り替わるとき用）。</summary>
+        public void HideToast()
+        {
+            if (_toastBox == null || !_toastBox.activeSelf) return;
+            _toastBox.SetActive(false);
+            _toastRemaining = 0f;
+        }
+
+        /// <summary>トーストの上端（画面上端から。見出しの帯の下）。</summary>
+        private const float ToastTop = 104f;
+        /// <summary>トーストを出したフレーム（同じフレームで画面を移るときは消さない）。</summary>
+        private int _toastFrame = -1;
+
         /// <summary>direction: 1 = 右から入る（進む）、-1 = 左から入る（戻る）、0 = その場でフェード。</summary>
         private void BeginScreenTransition(UiScreen screen, float direction)
         {
+            // 前の画面のお知らせは次の画面へ持ち越さない（ボタンに重なって残るため）
+            if (_toastFrame != Time.frameCount) HideToast();
+
             _entering = screen;
             _enteringBase = screen.Root.anchoredPosition;
             _enteringDirection = direction;
@@ -304,7 +364,7 @@ namespace NagaRace.Presentation.Main
             {
                 _toastTime += dt;
                 float t = Mathf.Clamp01(_toastTime / DialogPopSeconds);
-                _toastRect.anchoredPosition = new Vector2(0, NavigationHeight + 30 - 50f * (1f - EaseOutCubic(t)));
+                _toastRect.anchoredPosition = new Vector2(0, -ToastTop + 40f * (1f - EaseOutCubic(t)));
                 if (t >= 1f) _toastTime = -1f;
             }
         }
@@ -373,14 +433,12 @@ namespace NagaRace.Presentation.Main
             {
                 var (button, icon, text) = _navButtons[i];
                 bool active = i == _activeNav;
-                // 今いる画面はクリーム色の札、ほかは帯に溶け込む白い文字
-                UiKit.SetButtonColor(button, UiKit.Muted);
+                // 【2026-11 テーマ】今いる画面は生成りのカプセルが浮き上がり、ほかはドックに溶け込む白い文字
                 var image = button.GetComponent<Image>();
-                image.color = active ? new Color(1f, 0.97f, 0.86f, 1f) : new Color(1f, 1f, 1f, 0.1f);
-                var outline = button.GetComponent<Outline>();
-                if (outline != null) outline.enabled = false;
-                text.color = active ? UiKit.AccentDark : Color.white;
-                icon.color = active ? UiKit.Warning : new Color(1f, 1f, 1f, 0.92f);
+                image.color = active ? new Color(1f, 0.99f, 0.95f, 1f) : new Color(1f, 1f, 1f, 0f);
+                foreach (var shadow in button.GetComponents<Shadow>()) shadow.enabled = active;
+                text.color = active ? UiKit.AiDeep : new Color(1f, 1f, 1f, 0.82f);
+                icon.color = active ? UiKit.Warning : new Color(1f, 1f, 1f, 0.9f);
                 icon.rectTransform.localScale = Vector3.one;
                 icon.rectTransform.localRotation = Quaternion.identity;
             }
@@ -394,6 +452,7 @@ namespace NagaRace.Presentation.Main
                 case SettingsScreen _:
                     return 0;
                 case TrainingScreen _:
+                case WeekPlanScreen _:
                     return 1;
                 case CalendarScreen _:
                 case EntryScreen _:
@@ -411,60 +470,111 @@ namespace NagaRace.Presentation.Main
 
         private void BuildHeader(RectTransform safe)
         {
-            // 深い緑のグラデーションの帯に、白い見出し（ゲームらしい帯。art_reference の画面サンプル）
-            var bar = UiKit.Panel("Header", safe, Color.white, rounded: false);
-            bar.gameObject.AddComponent<UiGradient>().Set(new Color(0.22f, 0.6f, 0.34f, 0.97f), new Color(0.12f, 0.42f, 0.24f, 0.97f));
-            var rect = bar.rectTransform;
+            // 【2026-11 テーマ】帯は敷かない。左に丸い「戻る」と森の緑のリボン見出し、右に日付とコイシのガラスのピル
+            var rect = UiKit.Rect("Header", safe);
             rect.anchorMin = new Vector2(0, 1);
             rect.anchorMax = new Vector2(1, 1);
             rect.pivot = new Vector2(0.5f, 1);
-            rect.sizeDelta = new Vector2(0, 92);
-            UiKit.AddShadow(bar.gameObject, 4f, 0.25f);
-            _header = bar.gameObject;
+            rect.sizeDelta = new Vector2(0, 96);
+            _header = rect.gameObject;
 
-            // 金色の下線
-            var line = UiKit.Panel("Line", rect, new Color(1f, 0.8f, 0.3f), rounded: false).rectTransform;
-            line.anchorMin = new Vector2(0, 0);
-            line.anchorMax = new Vector2(1, 0);
-            line.pivot = new Vector2(0.5f, 0);
-            line.sizeDelta = new Vector2(0, 5);
+            var left = UiKit.HStack("Left", rect, 14, 72);
+            left.anchorMin = new Vector2(0, 0.5f);
+            left.anchorMax = new Vector2(0, 0.5f);
+            left.pivot = new Vector2(0, 0.5f);
+            left.anchoredPosition = new Vector2(30, -4);
+            left.sizeDelta = new Vector2(900, 72);
+            left.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
 
-            _backButton = UiKit.Button(rect, "‹ 戻る", Back, UiKit.Muted, 170, 60, 28);
-            var backRect = (RectTransform)_backButton.transform;
-            backRect.anchorMin = backRect.anchorMax = new Vector2(0, 0.5f);
-            backRect.pivot = new Vector2(0, 0.5f);
-            backRect.anchoredPosition = new Vector2(28, 2);
-            backRect.sizeDelta = new Vector2(170, 60);
+            _backButton = UiKit.Button(left, "‹", Back, UiKit.Muted, 72, 72, 46);
+            // 丸いボタンにする
+            var backImage = _backButton.GetComponent<Image>();
+            backImage.sprite = UiSprites.Capsule;
+            backImage.pixelsPerUnitMultiplier = 126f / 72f;
 
-            _headerTitle = UiKit.Text("Title", rect, string.Empty, 42, TextAnchor.MiddleLeft, Color.white);
-            UiKit.AddShadow(_headerTitle.gameObject, 3f, 0.35f);
-            _headerTitle.rectTransform.anchorMin = new Vector2(0, 0);
-            _headerTitle.rectTransform.anchorMax = new Vector2(0.45f, 1);
-            _headerTitle.rectTransform.offsetMin = new Vector2(230, 0);
-            _headerTitle.rectTransform.offsetMax = Vector2.zero;
+            // 【2026-11-27】深い藍の札に麻の葉と金の縁（すける画面の上でも、見出しがはっきり読める）
+            var ribbon = UiKit.Panel("Ribbon", left, UiKit.AiDeep);
+            ribbon.sprite = UiSprites.Capsule;
+            ribbon.pixelsPerUnitMultiplier = 126f / 68f;
+            // UiGradient は頂点の色に掛け算するので、明るさの倍率（白基準）で渡す
+            ribbon.gameObject.AddComponent<UiGradient>().Set(new Color(1.5f, 1.5f, 1.5f, 1f), new Color(1f, 1f, 1f, 1f));
+            var ribbonRim = ribbon.gameObject.AddComponent<Outline>();
+            ribbonRim.effectColor = UiKit.GoldLine;
+            ribbonRim.effectDistance = new Vector2(2.5f, -2.5f);
+            UiKit.AddShadow(ribbon.gameObject, 8f, 0.2f);
+            UiKit.AddPattern(ribbon, UiSprites.Asanoha, new Color(1f, 1f, 1f, 0.12f), 0.5f);
+            var ribbonLayout = ribbon.gameObject.AddComponent<HorizontalLayoutGroup>();
+            ribbonLayout.padding = new RectOffset(26, 36, 4, 8);
+            ribbonLayout.spacing = 14;
+            ribbonLayout.childAlignment = TextAnchor.MiddleLeft;
+            ribbonLayout.childControlWidth = true;
+            ribbonLayout.childControlHeight = true;
+            ribbonLayout.childForceExpandWidth = false;
+            ribbonLayout.childForceExpandHeight = false;
+            var ribbonElement = ribbon.gameObject.AddComponent<LayoutElement>();
+            ribbonElement.preferredHeight = 68;
+            ribbonElement.minHeight = 68;
+            var leaf = UiKit.Rect("Leaf", ribbon.transform).gameObject.AddComponent<Image>();
+            leaf.sprite = UiSprites.NavLeaf;
+            leaf.color = UiKit.Gold;
+            leaf.preserveAspect = true;
+            leaf.raycastTarget = false;
+            var leafLayout = leaf.gameObject.AddComponent<LayoutElement>();
+            leafLayout.preferredWidth = 34;
+            leafLayout.preferredHeight = 34;
+            // 【2026-11-26 和風】画面の見出しは筆文字
+            _headerTitle = UiKit.BrushText("Title", ribbon.transform, string.Empty, 42, TextAnchor.MiddleLeft, Color.white);
+            _headerTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var titleShadow = _headerTitle.gameObject.AddComponent<Shadow>();
+            titleShadow.effectColor = new Color(0f, 0.12f, 0.06f, 0.45f);
+            titleShadow.effectDistance = new Vector2(0f, -2f);
 
-            _headerInfo = UiKit.Text("Info", rect, string.Empty, 26, TextAnchor.MiddleRight, new Color(0.93f, 0.98f, 0.92f));
-            _headerInfo.rectTransform.anchorMin = new Vector2(0.45f, 0);
-            _headerInfo.rectTransform.anchorMax = new Vector2(1, 1);
-            _headerInfo.rectTransform.offsetMin = Vector2.zero;
-            _headerInfo.rectTransform.offsetMax = new Vector2(-34, 0);
+            var right = UiKit.HStack("Right", rect, 12, 56);
+            right.anchorMin = new Vector2(1, 0.5f);
+            right.anchorMax = new Vector2(1, 0.5f);
+            right.pivot = new Vector2(1, 0.5f);
+            right.anchoredPosition = new Vector2(-30, -4);
+            right.sizeDelta = new Vector2(1100, 56);
+            var rightLayout = right.GetComponent<HorizontalLayoutGroup>();
+            rightLayout.childAlignment = TextAnchor.MiddleRight;
+            rightLayout.childForceExpandHeight = false;
+            _headerInfo = UiKit.Pill(right, string.Empty, null, out _, 25, 56);
+            _headerCoins = UiKit.Pill(right, string.Empty, UiSprites.Koishi, out _, 25, 56);
+            // 明るい背景の上ではすりガラスがくすむので、深い藍で塗る（見出しの札とそろえる）
+            foreach (var pill in new[] { _headerInfo, _headerCoins })
+            {
+                var image = pill.transform.parent.GetComponent<Image>();
+                image.color = new Color(UiKit.AiDeep.r, UiKit.AiDeep.g, UiKit.AiDeep.b, 0.9f);
+                image.gameObject.AddComponent<UiGradient>().Set(new Color(1.35f, 1.35f, 1.35f, 1f), Color.white);
+            }
+            _headerCoins.color = new Color(1f, 0.92f, 0.62f);
             _header.SetActive(false);
         }
 
         private void BuildNavigation(RectTransform safe)
         {
-            var bar = UiKit.Panel("Navigation", safe, Color.white, rounded: false);
-            bar.gameObject.AddComponent<UiGradient>().Set(new Color(0.2f, 0.56f, 0.32f, 0.97f), new Color(0.1f, 0.36f, 0.2f, 0.98f));
-            var rect = bar.rectTransform;
-            rect.anchorMin = new Vector2(0, 0);
-            rect.anchorMax = new Vector2(1, 0);
-            rect.pivot = new Vector2(0.5f, 0);
-            rect.sizeDelta = new Vector2(0, NavigationHeight);
-            UiKit.AddShadow(bar.gameObject, -4f, 0.12f);
-            _navigation = bar.gameObject;
+            // 【2026-11 テーマ】画面の下に浮いたドック（森の緑のすりガラス）。今いる画面は生成りのカプセルが浮き上がる
+            var holder = UiKit.Rect("Navigation", safe);
+            holder.anchorMin = new Vector2(0, 0);
+            holder.anchorMax = new Vector2(1, 0);
+            holder.pivot = new Vector2(0.5f, 0);
+            holder.sizeDelta = new Vector2(0, NavigationHeight);
+            _navigation = holder.gameObject;
 
-            var row = UiKit.HStack("Items", rect, 14, NavigationHeight - 24);
-            UiKit.Stretch(row, 40, 12, 40, 12);
+            // 【2026-11-27】深い藍のドックに麻の葉と金の縁
+            var dock = UiKit.Panel("Dock", holder, new Color(UiKit.AiDeep.r, UiKit.AiDeep.g, UiKit.AiDeep.b, 0.93f));
+            dock.sprite = UiSprites.Smooth;
+            dock.pixelsPerUnitMultiplier = 1.15f;
+            dock.gameObject.AddComponent<UiGradient>().Set(new Color(1.35f, 1.35f, 1.35f, 1f), new Color(0.8f, 0.8f, 0.8f, 1f));
+            var rim = dock.gameObject.AddComponent<Outline>();
+            rim.effectColor = new Color(UiKit.GoldLine.r, UiKit.GoldLine.g, UiKit.GoldLine.b, 0.85f);
+            rim.effectDistance = new Vector2(2f, -2f);
+            UiKit.AddShadow(dock.gameObject, 10f, 0.22f);
+            UiKit.Stretch(dock.rectTransform, 40, 10, 40, 12);
+            UiKit.AddPattern(dock, UiSprites.Asanoha, new Color(1f, 1f, 1f, 0.08f), 0.6f);
+
+            var row = UiKit.HStack("Items", dock.transform, 10, NavigationHeight - 40);
+            UiKit.Stretch(row, 14, 8, 14, 10);
             var layout = row.GetComponent<HorizontalLayoutGroup>();
             layout.childForceExpandWidth = true;
             layout.childAlignment = TextAnchor.MiddleCenter;
@@ -474,15 +584,32 @@ namespace NagaRace.Presentation.Main
             {
                 var (label, screen) = NavigationItems[i];
                 var target = screen;
-                var button = UiKit.Button(row, label, () => Navigate(target), UiKit.Muted, 300, NavigationHeight - 24, 30);
-                var icon = UiKit.LeafIcon(button.transform, null, 54);
+                var item = UiKit.Panel($"Nav {label}", row, Color.white);
+                item.sprite = UiSprites.Capsule;
+                item.pixelsPerUnitMultiplier = 126f / (NavigationHeight - 40);
+                item.raycastTarget = true;
+                var lip = item.gameObject.AddComponent<Shadow>();
+                lip.effectColor = new Color(0.85f, 0.65f, 0.2f, 1f);
+                lip.effectDistance = new Vector2(0f, -4f);
+                var button = item.gameObject.AddComponent<Button>();
+                button.transition = Selectable.Transition.None;
+                button.onClick.AddListener(() => Navigate(target));
+                item.gameObject.AddComponent<ButtonPress>();
+                item.gameObject.AddComponent<TapTag>().Kind = TapKind.Icon;
+                var element = item.gameObject.AddComponent<LayoutElement>();
+                element.preferredWidth = 300;
+                element.preferredHeight = NavigationHeight - 40;
+
+                var icon = UiKit.Rect("Icon", item.transform).gameObject.AddComponent<Image>();
                 icon.sprite = icons[i];
+                icon.preserveAspect = true;
+                icon.raycastTarget = false;
                 var iconRect = icon.rectTransform;
                 iconRect.anchorMin = iconRect.anchorMax = new Vector2(0.5f, 0.5f);
-                iconRect.anchoredPosition = new Vector2(-75, 0);
-                icon.GetComponent<LayoutElement>().ignoreLayout = true;
-                var text = button.GetComponentInChildren<Text>();
-                text.rectTransform.offsetMin = new Vector2(56, 4);
+                iconRect.sizeDelta = new Vector2(46, 46);
+                iconRect.anchoredPosition = new Vector2(-62, 0);
+                var text = UiKit.Text("Text", item.transform, $"<b>{label}</b>", 28, TextAnchor.MiddleCenter, Color.white);
+                UiKit.Stretch(text.rectTransform, 60, 0, 10, 2);
                 _navButtons.Add((button, icon, text));
             }
 
@@ -491,32 +618,67 @@ namespace NagaRace.Presentation.Main
 
         private void BuildDialog(RectTransform safe)
         {
-            var shade = UiKit.Panel("Dialog", safe, new Color(0.1f, 0.2f, 0.15f, 0.45f), rounded: false);
+            var shade = UiKit.Panel("Dialog", safe, new Color(0.04f, 0.12f, 0.08f, 0.55f), rounded: false);
             shade.raycastTarget = true;
             UiKit.Stretch(shade.rectTransform, -200, -200, -200, -200);
             _dialog = shade.gameObject;
             _dialogGroup = _dialog.AddComponent<CanvasGroup>();
 
-            var box = UiKit.Panel("Box", shade.transform, Color.white);
-            UiKit.AddShadow(box.gameObject, 8f, 0.25f);
+            // 【2026-11 テーマ】生成りのシート + 上の縁に葉っぱのしおり
+            var box = UiKit.Panel("Box", shade.transform, UiKit.Card);
+            box.sprite = UiSprites.Smooth;
+            box.pixelsPerUnitMultiplier = 1.1f;
+            // 【2026-11-27】和紙の板に金の縁（カードとそろえる）
+            if (UiSprites.CardWafu != null)
+            {
+                box.sprite = UiSprites.CardWafu;
+                box.color = Color.white;
+                box.pixelsPerUnitMultiplier = 1.0f;
+            }
+
+            var border = box.gameObject.AddComponent<Outline>();
+            border.effectColor = new Color(UiKit.GoldLine.r, UiKit.GoldLine.g, UiKit.GoldLine.b, 0.95f);
+            border.effectDistance = new Vector2(2.5f, -2.5f);
+            var lip = box.gameObject.AddComponent<Shadow>();
+            lip.effectColor = new Color(0.62f, 0.55f, 0.38f, 0.5f);
+            lip.effectDistance = new Vector2(0f, -7f);
+            UiKit.AddShadow(box.gameObject, 22f, 0.22f);
             _dialogBox = box.rectTransform;
             _dialogBox.sizeDelta = new Vector2(940, 440);
 
-            // 上部の緑の帯（ダイアログであることがすぐ分かるように）
-            var band = UiKit.Panel("Band", box.transform, UiKit.Accent).rectTransform;
-            band.anchorMin = new Vector2(0, 1);
-            band.anchorMax = new Vector2(1, 1);
-            band.pivot = new Vector2(0.5f, 1);
-            band.sizeDelta = new Vector2(0, 16);
+            // 上の縁に藍の帯（麻の葉）
+            var band = UiKit.Panel("Band", box.transform, UiKit.AiDeep, rounded: false);
+            band.rectTransform.anchorMin = new Vector2(0f, 1f);
+            band.rectTransform.anchorMax = new Vector2(1f, 1f);
+            band.rectTransform.pivot = new Vector2(0.5f, 1f);
+            band.rectTransform.offsetMin = new Vector2(14f, -30f);
+            band.rectTransform.offsetMax = new Vector2(-14f, -14f);
+            UiKit.AddPattern(band, UiSprites.Asanoha, new Color(1f, 1f, 1f, 0.14f), 0.4f);
+
+            var badge = UiKit.Panel("Badge", box.transform, UiKit.AiDeep);
+            badge.sprite = UiSprites.Circle;
+            var badgeRect = badge.rectTransform;
+            badgeRect.anchorMin = badgeRect.anchorMax = new Vector2(0.5f, 1f);
+            badgeRect.sizeDelta = new Vector2(84, 84);
+            badgeRect.anchoredPosition = new Vector2(0, 0);
+            var badgeRim = badge.gameObject.AddComponent<Outline>();
+            badgeRim.effectColor = UiKit.GoldLine;
+            badgeRim.effectDistance = new Vector2(4f, -4f);
+            var badgeIcon = UiKit.Rect("Icon", badge.transform).gameObject.AddComponent<Image>();
+            badgeIcon.sprite = UiSprites.NavLeaf;
+            badgeIcon.color = UiKit.Gold;
+            badgeIcon.preserveAspect = true;
+            badgeIcon.raycastTarget = false;
+            UiKit.Stretch(badgeIcon.rectTransform, 20, 20, 20, 20);
 
             _dialogText = UiKit.Text("Message", box.transform, string.Empty, 32, TextAnchor.MiddleCenter);
-            UiKit.Stretch(_dialogText.rectTransform, 50, 44, 50, 140);
+            UiKit.Stretch(_dialogText.rectTransform, 56, 60, 56, 140);
 
             var buttons = UiKit.HStack("Buttons", box.transform, 30, 84);
             buttons.anchorMin = new Vector2(0.5f, 0);
             buttons.anchorMax = new Vector2(0.5f, 0);
             buttons.pivot = new Vector2(0.5f, 0);
-            buttons.anchoredPosition = new Vector2(0, 36);
+            buttons.anchoredPosition = new Vector2(0, 40);
             buttons.sizeDelta = new Vector2(640, 84);
             buttons.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
             _dialogCancel = UiKit.Button(buttons, "やめる", () => _dialog.SetActive(false), UiKit.Muted, 290, 84);
@@ -526,15 +688,27 @@ namespace NagaRace.Presentation.Main
 
         private void BuildToast(RectTransform safe)
         {
-            var box = UiKit.Panel("Toast", safe, new Color(0.18f, 0.3f, 0.22f, 0.92f));
+            // 【2026-11 テーマ】森の緑のすりガラスのカプセル + 左に金の点
+            var box = UiKit.Panel("Toast", safe, new Color(0.07f, 0.2f, 0.14f, 0.92f));
+            box.sprite = UiSprites.Capsule;
+            box.pixelsPerUnitMultiplier = 126f / 76f;
+            UiKit.AddShadow(box.gameObject, 8f, 0.2f);
             var rect = box.rectTransform;
             _toastRect = rect;
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0);
-            rect.pivot = new Vector2(0.5f, 0);
-            rect.anchoredPosition = new Vector2(0, NavigationHeight + 30);
-            rect.sizeDelta = new Vector2(1300, 72);
+            // 画面上部（見出しの下）に出す。下に出すと各画面の決定ボタンに重なる
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = new Vector2(0, -ToastTop);
+            rect.sizeDelta = new Vector2(1300, 76);
+            var dot = UiKit.Rect("Dot", rect).gameObject.AddComponent<Image>();
+            dot.sprite = UiSprites.Circle;
+            dot.color = UiKit.Gold;
+            dot.raycastTarget = false;
+            dot.rectTransform.anchorMin = dot.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            dot.rectTransform.sizeDelta = new Vector2(16, 16);
+            dot.rectTransform.anchoredPosition = new Vector2(40, 0);
             _toast = UiKit.Text("Text", rect, string.Empty, 30, TextAnchor.MiddleCenter, Color.white);
-            UiKit.Stretch(_toast.rectTransform, 20, 0, 20, 0);
+            UiKit.Stretch(_toast.rectTransform, 60, 0, 40, 0);
             _toastBox = box.gameObject;
             _toastBox.SetActive(false);
         }

@@ -3,8 +3,8 @@ using UnityEngine;
 namespace NagaRace.Presentation.Race
 {
     /// <summary>
-    /// 水しぶきの仮演出（09 M2 Splash placeholder）。イベント位置に白い粒をバースト放出する。
-    /// 正式な水表現（06 §13）は M9。
+    /// イベント（接触・岩・滝・炉の始動など）の水しぶき。イベント位置に泡の粒（WaterSpray）をバースト放出する。
+    /// 走っている間に出続けるへさきのしぶきと泡の航跡は RacerView が持つ。
     /// </summary>
     public sealed class RaceVfxController : MonoBehaviour
     {
@@ -20,13 +20,22 @@ namespace NagaRace.Presentation.Race
             var main = _splash.main;
             main.playOnAwake = false;
             main.loop = false;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.8f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(2f, 6f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.15f, 0.45f);
-            main.startColor = new Color(0.95f, 0.98f, 1f, 0.9f);
-            main.gravityModifier = 1.2f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2.5f, 6.5f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.35f, 0.9f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = Color.white;
+            main.gravityModifier = 1.3f;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.maxParticles = 600;
+
+            // 跳ねた泡はふくらみながら薄れて消える（WaterSpray シェーダーは頂点カラーのアルファで薄まる）
+            var size = _splash.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.6f), new Keyframe(0.3f, 1f), new Keyframe(1f, 1.25f)));
+            var color = _splash.colorOverLifetime;
+            color.enabled = true;
+            color.color = FadeOut();
 
             var emission = _splash.emission;
             emission.enabled = false;
@@ -38,6 +47,18 @@ namespace NagaRace.Presentation.Race
 
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = particleMaterial;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        /// <summary>はじめはくっきり、後半で薄れて消えるアルファ。</summary>
+        internal static ParticleSystem.MinMaxGradient FadeOut(float startAlpha = 1f)
+        {
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(startAlpha, 0f), new GradientAlphaKey(startAlpha * 0.85f, 0.45f), new GradientAlphaKey(0f, 1f) });
+            return new ParticleSystem.MinMaxGradient(gradient);
         }
 
         public void Splash(Vector3 position, int count)

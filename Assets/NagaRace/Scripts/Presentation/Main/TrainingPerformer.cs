@@ -44,7 +44,11 @@ namespace NagaRace.Presentation.Main
         private float _expressionTimer;
         private int _expressionIndex;
         private float _actionTime = -1f;
+        private float _actionSeconds = ActionSeconds;
         private float _reactionTime = -1f;
+        /// <summary>反応の顔と動きを止めずに続ける（リザルトの顔見せ）。</summary>
+        private bool _hold;
+        private FaceExpression? _holdFace;
         private TrainingReaction _reaction;
         private float _nextSplash;
         private int _lastSparringBeat = -1;
@@ -57,6 +61,8 @@ namespace NagaRace.Presentation.Main
         public RacerView View => _view;
         /// <summary>今の反応（テスト用）。</summary>
         public TrainingReaction Reaction => _reactionTime >= 0f ? _reaction : TrainingReaction.None;
+        /// <summary>ならしを張り切ってしている最中か（演出の進み具合を見る）。</summary>
+        public bool IsActing => _actionTime >= 0f;
 
         public static TrainingPerformer Create(Transform parent, string characterId, RacerView view, Vector3 center, Material body, Material marker)
         {
@@ -84,8 +90,10 @@ namespace NagaRace.Presentation.Main
         /// <summary>見せるならしを切り替える（同じなら何もしない。結果の反応は続ける）。</summary>
         public void SetTraining(string trainingId)
         {
-            if (TrainingId == trainingId) return;
+            if (TrainingId == trainingId && !_hold) return;
             TrainingId = trainingId;
+            _hold = false;
+            _holdFace = null;
             _phase = 0f;
             _expressionIndex = 0;
             _expressionTimer = 0f;
@@ -122,12 +130,38 @@ namespace NagaRace.Presentation.Main
         }
 
         /// <summary>ならしをした: 張り切って動いてから、結果に合わせて反応する。</summary>
-        public void PlayAction(TrainingReaction reaction)
+        /// <param name="actionSeconds">張り切って動く秒数（育成の演出では長めに見せる）。</param>
+        public void PlayAction(TrainingReaction reaction, float actionSeconds = ActionSeconds)
         {
             _reaction = reaction;
+            _actionSeconds = Mathf.Max(0.1f, actionSeconds);
             _actionTime = 0f;
             _reactionTime = -1f;
             _expressionTimer = 0f;
+        }
+
+        /// <summary>張り切って動いている途中なら、すぐに結果の反応へ進める（演出を飛ばしたとき）。</summary>
+        public void SkipToReaction()
+        {
+            if (_actionTime < 0f) return;
+            _actionTime = -1f;
+            _reactionTime = 0f;
+            StartReaction();
+        }
+
+        /// <summary>
+        /// ならしをせずに、気持ちの顔と動きをずっと見せる（リザルトでレースを終えた子の顔見せ。2026-11-27）。
+        /// 次に SetTraining するまで続く。
+        /// </summary>
+        public void ShowFeeling(FaceExpression face, TrainingReaction reaction)
+        {
+            SetTraining(null);
+            _reaction = reaction;
+            _hold = true;
+            _holdFace = face;
+            _actionTime = -1f;
+            _reactionTime = 0f;
+            StartReaction();
         }
 
         private void Update()
@@ -138,7 +172,7 @@ namespace NagaRace.Presentation.Main
             {
                 _actionTime += dt;
                 speed = 2.2f;
-                if (_actionTime >= ActionSeconds)
+                if (_actionTime >= _actionSeconds)
                 {
                     _actionTime = -1f;
                     _reactionTime = 0f;
@@ -149,7 +183,7 @@ namespace NagaRace.Presentation.Main
             {
                 _reactionTime += dt;
                 speed = 0.5f;
-                if (_reactionTime >= ReactionSeconds)
+                if (_reactionTime >= ReactionSeconds && !_hold)
                 {
                     _reactionTime = -1f;
                     // 反応（へとへとはしなだれたまま止まる）から、ならしの動きへ戻す
@@ -192,7 +226,7 @@ namespace NagaRace.Presentation.Main
                     break;
             }
 
-            _view.SetExpression(ReactionFace(_reaction));
+            _view.SetExpression(_holdFace ?? ReactionFace(_reaction));
         }
 
         private static FaceExpression ReactionFace(TrainingReaction reaction)

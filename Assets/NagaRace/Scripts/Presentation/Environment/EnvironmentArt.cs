@@ -43,6 +43,27 @@ namespace NagaRace.Presentation.Environment
         public static readonly System.Collections.Generic.Dictionary<string, long> PlacedTris = new System.Collections.Generic.Dictionary<string, long>();
 #endif
 
+        /// <summary>モデルを置かない場所（水平の円: x, z, 半径）。実況席のまわりに木や灯籠が重ならないようにする。</summary>
+        private static readonly System.Collections.Generic.List<Vector3> Reserved = new System.Collections.Generic.List<Vector3>();
+
+        /// <summary>この円の中にはモデルを置かない（ClearReserved まで有効）。</summary>
+        public static void Reserve(Vector3 center, float radius) => Reserved.Add(new Vector3(center.x, center.z, radius));
+
+        public static void ClearReserved() => Reserved.Clear();
+
+        /// <summary>置かない場所の中か。</summary>
+        public static bool IsReserved(Vector3 position)
+        {
+            foreach (var r in Reserved)
+            {
+                float dx = position.x - r.x;
+                float dz = position.z - r.y;
+                if (dx * dx + dz * dz < r.z * r.z) return true;
+            }
+
+            return false;
+        }
+
         public static bool Has(string key) => Catalog != null && Catalog.Count(key) > 0;
 
         public static int Count(string key) => Catalog != null ? Catalog.Count(key) : 0;
@@ -53,6 +74,8 @@ namespace NagaRace.Presentation.Environment
             if (Catalog == null) return false;
             var mesh = Catalog.Get(key, variant);
             if (mesh == null) return false;
+            // 置かない場所なら、置いたことにして何もしない（呼び出し側が仮の形を作らないように true を返す）
+            if (IsReserved(position)) return true;
             b.AddMesh(mesh, Matrix4x4.TRS(position, rotation, scale), tint ?? Color.white);
 #if UNITY_EDITOR
             PlacedTris.TryGetValue(key, out long n);

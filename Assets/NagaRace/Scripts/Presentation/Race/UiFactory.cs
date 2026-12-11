@@ -29,14 +29,54 @@ namespace NagaRace.Presentation.Race
             image.sprite = NagaRace.Presentation.App.UiSprites.Rounded;
             image.type = Image.Type.Sliced;
             image.pixelsPerUnitMultiplier = size.y < 30f ? 6f : 2.4f;
-            if (IsGlass(color)) AddGlassRim(image);
+            if (IsGlass(color))
+            {
+                // 【2026-11-27】HUD のガラス板は深い藍に（ホーム側の見出しの札とそろえる）。麻の葉をうすく、縁に細い金の線
+                var ai = NagaRace.Presentation.App.UiKit.AiDeep;
+                image.color = new Color(ai.r, ai.g, ai.b, Mathf.Clamp(color.a + 0.06f, 0f, 0.9f));
+                var glassRim = AddGlassRim(image);
+                // 縁は金に染める（Outline は半透明の板の裏に板の形の写しを描くので、板全体が茶色くにごる）
+                if (glassRim != null) glassRim.color = new Color(1f, 0.84f, 0.5f, 1f);
+                AddWafuTrim(image);
+            }
+
             return image;
+        }
+
+        /// <summary>
+        /// 板に麻の葉（うすく）を足す。麻の葉は角の丸みの内側だけに敷く（板の外にはみ出す子は切らない）。
+        /// </summary>
+        public static void AddWafuTrim(Image panel)
+        {
+            var pattern = NagaRace.Presentation.App.UiSprites.Asanoha;
+            if (pattern == null) return;
+            var holder = Rect("Asanoha", panel.transform, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
+            holder.anchorMin = Vector2.zero;
+            holder.anchorMax = Vector2.one;
+            float inset = Mathf.Min(8f, panel.rectTransform.rect.height * 0.2f);
+            holder.offsetMin = new Vector2(inset, inset);
+            holder.offsetMax = new Vector2(-inset, -inset);
+            holder.SetAsFirstSibling();
+            holder.gameObject.AddComponent<RectMask2D>();
+            var layout = holder.gameObject.AddComponent<LayoutElement>();
+            layout.ignoreLayout = true;
+            var image = Rect("Pattern", holder, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero).gameObject.AddComponent<Image>();
+            image.rectTransform.anchorMin = Vector2.zero;
+            image.rectTransform.anchorMax = Vector2.one;
+            image.rectTransform.offsetMin = Vector2.zero;
+            image.rectTransform.offsetMax = Vector2.zero;
+            image.sprite = pattern;
+            image.type = Image.Type.Tiled;
+            image.pixelsPerUnitMultiplier = 2f;
+            image.color = new Color(1f, 1f, 1f, 0.07f);
+            image.raycastTarget = false;
         }
 
         /// <summary>暗い半透明の板（HUD のガラス板）か。</summary>
         private static bool IsGlass(Color c)
         {
-            return c.a > 0.2f && c.a < 0.95f && Mathf.Max(c.r, Mathf.Max(c.g, c.b)) < 0.3f;
+            // 画面全体のかげり（a 0.25 など）は含めない
+            return c.a > 0.3f && c.a < 0.95f && Mathf.Max(c.r, Mathf.Max(c.g, c.b)) < 0.3f;
         }
 
         /// <summary>

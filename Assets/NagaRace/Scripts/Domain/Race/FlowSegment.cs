@@ -69,6 +69,16 @@ namespace NagaRace.Domain.Race
             {
                 if (rock.Offset < 0 || rock.End > length) throw new ArgumentException($"Segment {id}: 岩が区間の外にあります。");
             }
+
+            foreach (var boost in Flow.Boosts)
+            {
+                if (boost.Offset < 0 || boost.End > length) throw new ArgumentException($"Segment {id}: 加速の帯が区間の外にあります。");
+            }
+
+            foreach (var hazard in Flow.Hazards)
+            {
+                if (hazard.Offset < 0 || hazard.End > length) throw new ArgumentException($"Segment {id}: 邪魔物が区間の外にあります。");
+            }
         }
 
         public string Id { get; }

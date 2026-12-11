@@ -60,7 +60,8 @@ namespace NagaRace.Infrastructure.Data
                     t.Value<double?>("conditionUp") ?? 0,
                     t.Value<bool?>("extreme") ?? false,
                     shiftTo,
-                    shiftChance));
+                    shiftChance,
+                    t.Value<string>("reading")));
             }
 
             var bodyTraits = new List<BodyTraitDefinition>();

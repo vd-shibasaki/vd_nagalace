@@ -144,6 +144,23 @@ namespace NagaRace.Presentation.Environment
             b.AddBlob(center, size, rotation, stone, top, 0.22f, r);
         }
 
+        /// <summary>【2026-11-27】菜の花のかたまり（土手の黄色い花畑）。</summary>
+        public static void RapeBlossoms(MeshBuilder b, Vector3 ground, System.Random r)
+        {
+            int count = 14 + r.Next(10);
+            float radius = 1.6f + (float)r.NextDouble() * 1.4f;
+            for (int i = 0; i < count; i++)
+            {
+                float a = (float)r.NextDouble() * Mathf.PI * 2f;
+                float d = Mathf.Sqrt((float)r.NextDouble()) * radius;
+                var p = ground + new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
+                float h = 0.35f + (float)r.NextDouble() * 0.3f;
+                b.AddCylinder(p, 0.03f, 0.03f, h, 4, new Color(0.45f, 0.65f, 0.3f));
+                var yellow = Color.Lerp(new Color(1f, 0.86f, 0.2f), new Color(1f, 0.93f, 0.4f), (float)r.NextDouble());
+                b.AddBlob(p + Vector3.up * h, new Vector3(0.2f, 0.16f, 0.2f), Quaternion.identity, yellow, Color.Lerp(yellow, Color.white, 0.25f), 0.12f, r);
+            }
+        }
+
         /// <summary>小さな花（色の点）。</summary>
         public static void Flowers(MeshBuilder b, Vector3 ground, System.Random r)
         {

@@ -15,6 +15,8 @@ namespace NagaRace.Presentation.Race
         public Sprite Icon;
         public Color Color;
         public bool IsPlayer;
+        /// <summary>1着との差（例: "+1.24秒"）。1着・ゴールしていない葉っぱは空。</summary>
+        public string Gap;
     }
 
     /// <summary>リザルトのボタン。</summary>
@@ -48,6 +50,11 @@ namespace NagaRace.Presentation.Race
         /// <summary>語り手のひとことの吹き出し（UI 素材がなければ null）。</summary>
         private readonly Image _comment;
         private readonly Text _commentText;
+        /// <summary>着順の下の札（優勝！ / 入賞！ / 完走）。</summary>
+        private readonly Image _verdict;
+        private readonly Text _verdictText;
+        /// <summary>レースのふりかえり（加速の帯・ぶつかった回数・炉の秒数）の札を並べる所。</summary>
+        private readonly RectTransform _stats;
         private float _age = -1f;
 
         public bool IsVisible => _root.activeSelf;
@@ -76,8 +83,18 @@ namespace NagaRace.Presentation.Race
             // タイトル
             var top = new Vector2(0.5f, 1f);
             _title = UiFactory.Label("Title", root, font, 72, TextAnchor.MiddleCenter, top, new Vector2(0.5f, 1f), new Vector2(-180f, -24f), new Vector2(600f, 100f), Color.white);
-            Gradient(_title, new Color(1f, 1f, 1f), new Color(0.75f, 0.9f, 1f), new Color(0.1f, 0.3f, 0.55f));
-            _title.text = "<b>リザルト</b>";
+            // 【2026-11-27】見出しは筆文字（金の地に藍の縁取り）
+            if (UiKit.BrushFont != null)
+            {
+                _title.font = UiKit.BrushFont;
+                _title.text = "リザルト";
+                Gradient(_title, new Color(1f, 0.96f, 0.78f), new Color(0.95f, 0.75f, 0.35f), UiKit.AiDeep);
+            }
+            else
+            {
+                Gradient(_title, new Color(1f, 1f, 1f), new Color(0.75f, 0.9f, 1f), new Color(0.1f, 0.3f, 0.55f));
+                _title.text = "<b>リザルト</b>";
+            }
             var coursePill = UiFactory.Panel("CoursePill", root, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -40f), new Vector2(560f, 56f), Glass);
             _course = UiFactory.Label("Course", coursePill.transform, font, 26, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(540f, 56f), Color.white);
 
@@ -87,25 +104,42 @@ namespace NagaRace.Presentation.Race
             BuildLaurel(_laurel);
             _place = UiFactory.Label("Place", _laurel, font, 150, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(420f, 220f), Color.white);
             Gradient(_place, new Color(1f, 0.97f, 0.6f), new Color(0.95f, 0.6f, 0.08f), Ink);
-            _player = UiFactory.Label("Player", root, font, 34, TextAnchor.MiddleCenter, left, new Vector2(0.5f, 0.5f), new Vector2(380f, -40f), new Vector2(520f, 110f), Color.white);
+            // 着順の札（月桂樹の下の帯）
+            _verdict = UiFactory.Panel("Verdict", root, left, new Vector2(0.5f, 0.5f), new Vector2(380f, 10f), new Vector2(300f, 58f), new Color(0.9f, 0.3f, 0.15f));
+            UiFactory.AddGlassRim(_verdict);
+            _verdictText = UiFactory.Label("Text", _verdict.transform, font, 36, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(300f, 58f), Color.white);
+            _player = UiFactory.Label("Player", root, font, 34, TextAnchor.MiddleCenter, left, new Vector2(0.5f, 0.5f), new Vector2(380f, -70f), new Vector2(520f, 110f), Color.white);
+            // ふりかえりの札（横に並べる）
+            _stats = UiFactory.Rect("Stats", root, left, new Vector2(0.5f, 0.5f), new Vector2(400f, -150f), new Vector2(720f, 46f));
+            var statsLayout = _stats.gameObject.AddComponent<HorizontalLayoutGroup>();
+            statsLayout.spacing = 8f;
+            statsLayout.childAlignment = TextAnchor.MiddleCenter;
+            statsLayout.childForceExpandWidth = false;
+            statsLayout.childForceExpandHeight = false;
 
             // 語り手のひとこと（白い吹き出し。素材がなければ名前の下に文字で）
             if (UiSprites.Bubble != null)
             {
-                _comment = UiFactory.Panel("Comment", root, left, new Vector2(0.5f, 1f), new Vector2(380f, -110f), new Vector2(560f, 96f), Color.white);
+                _comment = UiFactory.Panel("Comment", root, left, new Vector2(0.5f, 1f), new Vector2(420f, -190f), new Vector2(560f, 96f), Color.white);
                 _comment.sprite = UiSprites.Bubble;
                 _comment.pixelsPerUnitMultiplier = 1.4f;
                 _comment.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0.1f, 0.2f, 0.3f);
                 if (UiSprites.BubbleTail != null)
                 {
-                    var tail = UiFactory.Rect("Tail", _comment.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(-60f, -3f), new Vector2(30f, 30f)).gameObject.AddComponent<Image>();
+                    // しっぽは左（話し手の顔）へ向ける
+                    var tail = UiFactory.Rect("Tail", _comment.transform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-4f, 0f), new Vector2(30f, 30f)).gameObject.AddComponent<Image>();
                     tail.sprite = UiSprites.BubbleTail;
                     tail.raycastTarget = false;
-                    tail.transform.localRotation = Quaternion.Euler(0f, 0f, 180f);
+                    tail.transform.localRotation = Quaternion.Euler(0f, 0f, -90f);
                 }
 
                 _commentText = UiFactory.Label("Text", _comment.transform, font, 26, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(520f, 84f), new Color(0.12f, 0.3f, 0.55f));
                 _commentText.horizontalOverflow = HorizontalWrapMode.Wrap;
+                // 話し手（解説のゲンさん）の顔
+                var face = UiFactory.Rect("Face", _comment.transform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-6f, 0f), new Vector2(96f, 96f)).gameObject.AddComponent<Image>();
+                face.sprite = CommentatorPortraits.Of(NagaRace.Application.Race.CommentarySpeaker.Analyst);
+                face.preserveAspect = true;
+                face.raycastTarget = false;
                 _comment.gameObject.SetActive(false);
             }
 
@@ -127,12 +161,23 @@ namespace NagaRace.Presentation.Race
 
         /// <param name="placeOverride">着順の代わりに出す言葉（競走中止など）。null なら着順。</param>
         /// <param name="comment">語り手のひとこと（名前の下に出す）。</param>
+        /// <param name="stats">レースのふりかえり（「加速の帯 3回」など）。null なら出さない。</param>
         public void Show(string course, int playerRank, string playerName, string playerTime, IReadOnlyList<ResultRow> rows, IReadOnlyList<ResultButton> buttons,
-            string placeOverride = null, string comment = null)
+            string placeOverride = null, string comment = null, IReadOnlyList<string> stats = null)
         {
             _root.SetActive(true);
             _course.text = course;
-            _place.text = placeOverride != null ? $"<size=84><b>{placeOverride}</b></size>" : $"<b>{playerRank}<size=80>{Suffix(playerRank)}</size></b>";
+            // 着順は「1着」と日本語で大きく（英語の 1st より一目で分かる）
+            _place.text = placeOverride != null ? $"<size=84><b>{placeOverride}</b></size>" : $"<b>{playerRank}<size=90>着</size></b>";
+            _verdict.gameObject.SetActive(placeOverride == null);
+            if (placeOverride == null)
+            {
+                var (label, color) = Verdict(playerRank);
+                _verdictText.text = $"<b>{label}</b>";
+                _verdict.color = color;
+            }
+
+            BuildStats(stats);
             bool bubble = _comment != null && comment != null;
             _player.text = $"<b>{playerName}</b>\n<size=30>{playerTime}</size>" + (comment != null && !bubble ? $"\n<size=26>{comment}</size>" : string.Empty);
             if (_comment != null)
@@ -212,11 +257,37 @@ namespace NagaRace.Presentation.Race
                 icon.raycastTarget = false;
                 var name = UiFactory.Label("Name", row.transform, _font, 30, TextAnchor.MiddleLeft, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(152f, 0f), new Vector2(260f, rowHeight), Color.white);
                 name.text = $"<b>{r.Name}</b>";
-                var time = UiFactory.Label("Time", row.transform, _font, 28, TextAnchor.MiddleRight, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(190f, rowHeight), Color.white);
-                time.text = r.Time;
+                var time = UiFactory.Label("Time", row.transform, _font, 28, TextAnchor.MiddleRight, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(240f, rowHeight), Color.white);
+                // タイムの下に1着との差を小さく
+                time.text = string.IsNullOrEmpty(r.Gap) ? r.Time : $"{r.Time}\n<size=19>{r.Gap}</size>";
+                time.lineSpacing = 0.85f;
             }
 
             _list.sizeDelta = new Vector2(640f, rows.Count * (rowHeight + 4f) + 44f);
+        }
+
+        private void BuildStats(IReadOnlyList<string> stats)
+        {
+            foreach (Transform child in _stats) UnityEngine.Object.Destroy(child.gameObject);
+            if (stats == null) return;
+            foreach (string s in stats)
+            {
+                var chip = UiFactory.Panel("Stat", _stats, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(150f, 42f), Glass);
+                var label = UiFactory.Label("Text", chip.transform, _font, 20, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(400f, 42f), Color.white);
+                label.text = s;
+                label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var element = chip.gameObject.AddComponent<LayoutElement>();
+                element.preferredWidth = Mathf.Max(110f, label.preferredWidth + 34f);
+                element.preferredHeight = 42f;
+                label.rectTransform.sizeDelta = new Vector2(element.preferredWidth, 42f);
+            }
+        }
+
+        private static (string label, Color color) Verdict(int rank)
+        {
+            if (rank == 1) return ("優勝！", new Color(0.92f, 0.55f, 0.08f));
+            if (rank <= 3) return ("入賞！", new Color(0.3f, 0.6f, 0.9f));
+            return ("完走", new Color(0.35f, 0.55f, 0.4f));
         }
 
         private void BuildButtons(IReadOnlyList<ResultButton> buttons)
@@ -227,10 +298,23 @@ namespace NagaRace.Presentation.Race
             {
                 var image = UiFactory.Panel(b.Label, _buttons, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(320f, 88f), b.Color);
                 image.raycastTarget = true;
-                // 塗り＋白い太縁と紺の縁取り（素材がなければ上下のグラデーション）
-                if (!UiKit.StyleButton(image, true, 88f)) image.gameObject.AddComponent<UiGradient>().Set(Color.white, new Color(0.8f, 0.8f, 0.8f));
-                image.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0.1f, 0.2f, 0.35f);
-                image.gameObject.GetComponent<Shadow>().effectDistance = new Vector2(0f, -5f);
+                // 【2026-11-27】ホーム側の決定ボタンとそろえる: 控えめな角丸・上が明るい塗り・細い金の縁・下の厚み
+                // 青（確認用の「もういちど」など）は常盤の緑、橙（ホームへ）は朱に寄せる
+                var fill = b.Color.b > b.Color.r ? UiKit.Tokiwa : b.Color.r > 0.9f && b.Color.g > 0.5f ? new Color32(0xD8, 0x5A, 0x2A, 0xFF) : (Color)b.Color;
+                image.sprite = UiSprites.Smooth;
+                image.type = Image.Type.Sliced;
+                image.pixelsPerUnitMultiplier = 40f / (88f * 0.2f);
+                image.color = Color.white;
+                image.gameObject.AddComponent<UiGradient>().Set(UiKit.Shade(fill, 1.22f), UiKit.Shade(fill, 0.86f));
+                var rim = image.gameObject.AddComponent<Outline>();
+                rim.effectColor = UiKit.GoldLine;
+                rim.effectDistance = new Vector2(2f, -2f);
+                var lip = image.gameObject.AddComponent<Shadow>();
+                lip.effectColor = UiKit.Shade(fill, 0.62f);
+                lip.effectDistance = new Vector2(0f, -6f);
+                var drop = image.gameObject.AddComponent<Shadow>();
+                drop.effectColor = new Color(0f, 0.05f, 0.1f, 0.3f);
+                drop.effectDistance = new Vector2(0f, -12f);
                 image.gameObject.AddComponent<TapTag>().Kind = TapKind.Decide;
                 var element = image.gameObject.AddComponent<LayoutElement>();
                 element.preferredWidth = 320f;

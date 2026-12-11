@@ -67,6 +67,8 @@ namespace NagaRace.Presentation.Race
                     break;
                 case RaceEventType.GoodFlow:
                 case RaceEventType.FlowCoreEntered:
+                case RaceEventType.BoostPad:
+                case RaceEventType.Slipstream:
                     React(e.EntrantIndex, FaceExpression.Excited, 1.0f, 1);
                     break;
                 case RaceEventType.PerfectIgnition:

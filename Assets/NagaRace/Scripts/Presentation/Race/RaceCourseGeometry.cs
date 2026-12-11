@@ -39,13 +39,24 @@ namespace NagaRace.Presentation.Race
         private readonly Dictionary<FlowSegment, FlowSegment> _predecessor = new Dictionary<FlowSegment, FlowSegment>();
         /// <summary>手描きの中心線を等間隔に並べ直した点（コースの距離に合わせて縮めた後）。無ければ null。</summary>
         private readonly Vector2[] _path;
+        /// <summary>【2026-11-27】スタートの手前（上流。スタートから遠ざかる順）とゴールの先（下流）の点（2m 間隔）。</summary>
+        private Vector2[] _before;
+        private Vector2[] _after;
+
+        /// <summary>データがないときに伸ばす長さ（m）。</summary>
+        private const float SyntheticBeyond = 600f;
 
         public RaceCourseGeometry(RaceCourse course, Settings settings)
         {
             Course = course ?? throw new ArgumentNullException(nameof(course));
             _settings = settings ?? new Settings();
             Length = (float)course.Distance;
-            _path = BuildPath(course.Path, Length);
+            _path = BuildPath(course.Path, Length, out var origin, out float angle, out float scale);
+            if (_path != null)
+            {
+                _before = Transform(course.PathBefore, origin, angle, scale, reverse: true, _path[0]);
+                _after = Transform(course.PathAfter, origin, angle, scale, reverse: false, _path[_path.Length - 1]);
+            }
 
             foreach (var segment in course.Segments)
             {
@@ -119,9 +130,12 @@ namespace NagaRace.Presentation.Race
         public float WidthAt(FlowSegment segment, double offsetInSegment)
         {
             float width = (float)segment.Width;
-            if (_predecessor.TryGetValue(segment, out var previous) && offsetInSegment < _settings.WidthBlendMeters)
+            if (!_predecessor.TryGetValue(segment, out var previous)) return width;
+            // 川幅が大きく変わる所（広い淵 ⇔ 狭い瀬）は、差に応じて長く補間して漏斗のように見せない（区間の半分まで）
+            float blend = Mathf.Min(Mathf.Max(_settings.WidthBlendMeters, Mathf.Abs(width - (float)previous.Width) * 2.5f), (float)segment.Length * 0.5f);
+            if (offsetInSegment < blend)
             {
-                float t = (float)(offsetInSegment / _settings.WidthBlendMeters);
+                float t = (float)(offsetInSegment / blend);
                 width = Mathf.Lerp((float)previous.Width, width, Mathf.SmoothStep(0f, 1f, t));
             }
 
@@ -154,12 +168,112 @@ namespace NagaRace.Presentation.Race
             return position;
         }
 
+        // ============================================================
+        // 【2026-11-27】コースの外の川（スタートの手前・ゴールの先）。長い川の途中でレースをしているように見せる
+        // ============================================================
+
+        /// <summary>スタートの手前に見せる川の長さ（m）。</summary>
+        public float BeforeLength => _before != null && _before.Length > 1 ? (_before.Length - 1) * 2f : SyntheticBeyond;
+
+        /// <summary>ゴールの先に見せる川の長さ（m）。</summary>
+        public float AfterLength => _after != null && _after.Length > 1 ? (_after.Length - 1) * 2f : SyntheticBeyond;
+
+        /// <summary>
+        /// コースの外の川の中心。d &lt; 0 はスタートから上流へ |d| m、d &gt; 0 はゴールから下流へ d m。
+        /// 実在の川のデータがあればその形、なければゆるく蛇行させて伸ばす。
+        /// </summary>
+        public Vector3 BeyondCenter(float d)
+        {
+            bool upstream = d < 0f;
+            float dist = Mathf.Abs(d);
+            var points = upstream ? _before : _after;
+            float y = upstream ? Center(0.0).y + dist * _settings.DropPerMeter : Center(1.0).y - dist * _settings.DropPerMeter;
+            if (points != null && points.Length > 1)
+            {
+                float s = Mathf.Clamp(dist / 2f, 0f, points.Length - 1);
+                int i = Mathf.Min(points.Length - 2, Mathf.FloorToInt(s));
+                var p = Vector2.Lerp(points[i], points[i + 1], s - i);
+                return new Vector3(p.x, y, p.y);
+            }
+
+            // データがない: はしの向きのまま進み、少しずつ左右へ曲げる（まっすぐな棒に見えないように）
+            var origin = upstream ? Center(0.0) : Center(1.0);
+            var forward = upstream ? -Tangent(0.0) : Tangent(1.0);
+            var side = new Vector3(forward.z, 0f, -forward.x);
+            float bend = 22f * (1f - Mathf.Cos(dist / 420f * Mathf.PI)) * (upstream ? -1f : 1f);
+            var flat = origin + forward * dist + side * bend;
+            return new Vector3(flat.x, y, flat.z);
+        }
+
+        /// <summary>コースの外の川の流れの向き（下流向き）。</summary>
+        public Vector3 BeyondTangent(float d)
+        {
+            var a = BeyondCenter(d - 1f);
+            var b = BeyondCenter(d + 1f);
+            // 上流側は d が小さいほど遠いので、d−1 → d+1 がそのまま下流向き
+            var t = b - a;
+            t.y = 0f;
+            return t.sqrMagnitude > 1e-6f ? t.normalized : Vector3.forward;
+        }
+
+        /// <summary>コースの外の川の、流れに対して右向き。</summary>
+        public Vector3 BeyondRight(float d)
+        {
+            var t = BeyondTangent(d);
+            return new Vector3(t.z, 0f, -t.x).normalized;
+        }
+
+        /// <summary>
+        /// 上流・下流の点を、レースの区間と同じ回転・縮尺で並べ、2m 間隔にする。join（スタートかゴールの点）から始まるようにずらす。
+        /// reverse = true なら、データの終わり（スタート側）から上流へたどる順にする。
+        /// </summary>
+        private static Vector2[] Transform(IReadOnlyList<CoursePathPoint> points, Vector2 origin, float angle, float scale, bool reverse, Vector2 join)
+        {
+            if (points == null || points.Count < 2) return null;
+            float cos = Mathf.Cos(angle);
+            float sin = Mathf.Sin(angle);
+            var list = new List<Vector2>();
+            for (int k = 0; k < points.Count; k++)
+            {
+                var p = points[reverse ? points.Count - 1 - k : k];
+                var q = new Vector2((float)p.X, (float)p.Z) - origin;
+                list.Add(new Vector2(q.x * cos - q.y * sin, q.x * sin + q.y * cos) * scale);
+            }
+
+            // つなぎ目のずれ（数値の丸め）をなくす
+            var shift = join - list[0];
+            for (int k = 0; k < list.Count; k++) list[k] += shift;
+            var result = new List<Vector2> { list[0] };
+            float carry = 0f;
+            for (int k = 1; k < list.Count; k++)
+            {
+                var a = list[k - 1];
+                var b = list[k];
+                float seg = Vector2.Distance(a, b);
+                if (seg < 1e-4f) continue;
+                float t = 2f - carry;
+                while (t <= seg)
+                {
+                    result.Add(Vector2.Lerp(a, b, t / seg));
+                    t += 2f;
+                }
+
+                carry = seg - (t - 2f);
+            }
+
+            return result.Count > 1 ? result.ToArray() : null;
+        }
+
         /// <summary>
         /// 手描きの中心線を Catmull-Rom でなめらかにつなぎ、2m 間隔に並べ直して、全長がコースの距離になるよう縮める。
         /// 始点を原点に、全体の向きが +Z（下流）になるよう回す（カメラ・遠景の向きを他のコースとそろえる）。
+        /// origin / angle / scale は、上流・下流の点を同じように並べるための変換（元の点 − origin を angle 回して scale 倍）。
         /// </summary>
-        private static Vector2[] BuildPath(IReadOnlyList<CoursePathPoint> points, float length)
+        private static Vector2[] BuildPath(IReadOnlyList<CoursePathPoint> points, float length, out Vector2 origin, out float angle, out float scale)
         {
+            origin = Vector2.zero;
+            angle = 0f;
+            scale = 1f;
             if (points == null || points.Count < 2 || length <= 0f) return null;
 
             var control = new List<Vector2>();
@@ -191,10 +305,11 @@ namespace NagaRace.Presentation.Race
 
             // 始点→終点の向きを +Z にそろえ、始点を原点へ
             var dir = (dense[dense.Count - 1] - dense[0]).normalized;
-            float angle = Mathf.Atan2(dir.x, dir.y);
+            angle = Mathf.Atan2(dir.x, dir.y);
             float cos = Mathf.Cos(angle);
             float sin = Mathf.Sin(angle);
-            float scale = length / total;
+            scale = length / total;
+            origin = dense[0];
 
             int count = Mathf.Max(2, Mathf.CeilToInt(length / 2f) + 1);
             var result = new Vector2[count];

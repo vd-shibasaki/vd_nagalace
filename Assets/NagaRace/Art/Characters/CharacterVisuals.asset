@@ -46,7 +46,7 @@ MonoBehaviour:
     _leaf: {r: 0.298, g: 0.686, b: 0.416, a: 1}
     _shape: 2
     _model: {fileID: 919132149155446097, guid: 7fc1fade4d4d23641a5ddd75c720c802, type: 3}
-    _modelScale: 1.5
+    _modelScale: 1.25
     _modelTexture: {fileID: 2800000, guid: 6716155bad8335848b38762bcd77025b, type: 3}
     _motion: {fileID: 9100000, guid: 19fcce022ff96f546b80e6fc01d130f6, type: 2}
   - _key: sakurai

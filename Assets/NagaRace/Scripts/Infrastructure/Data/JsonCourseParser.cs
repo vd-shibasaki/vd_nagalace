@@ -61,13 +61,21 @@ namespace NagaRace.Infrastructure.Data
             }
 
             // 【Q-39】実在の川をおおまかに手で描いた中心線（見た目だけに使う）
+            var path = ReadPath(root["path"]);
+            // 【2026-11-27】スタートの手前（上流）とゴールの先（下流）の川。実在の川から作ったときは出典も入る（tools/fetch_river_paths.py）
+            return RaceCourse.Build(id, name, segments, target, path)
+                .WithSurroundings(ReadPath(root["pathBefore"]), ReadPath(root["pathAfter"]), root.Value<string>("pathSource"));
+        }
+
+        private static List<CoursePathPoint> ReadPath(JToken token)
+        {
             var path = new List<CoursePathPoint>();
-            foreach (var p in root["path"] as JArray ?? new JArray())
+            foreach (var p in token as JArray ?? new JArray())
             {
                 if (p is JArray xz && xz.Count == 2) path.Add(new CoursePathPoint(xz[0].Value<double>(), xz[1].Value<double>()));
             }
 
-            return RaceCourse.Build(id, name, segments, target, path);
+            return path;
         }
 
         /// <summary>【Q-17】流れの地図。省略時は平らな流れ。</summary>
@@ -102,6 +110,31 @@ namespace NagaRace.Infrastructure.Data
                     r.Value<double?>("length") ?? 3.0));
             }
 
+            // 加速の帯（04 §5.2）
+            var boosts = new List<BoostPad>();
+            foreach (var b in flow["boosts"] as JArray ?? new JArray())
+            {
+                boosts.Add(new BoostPad(
+                    b.Value<double>("lateral"),
+                    b.Value<double?>("width") ?? 1.6,
+                    b.Value<double>("at"),
+                    b.Value<double?>("length") ?? 6.0));
+            }
+
+            // 流木・水草（04 §5.2）
+            var hazards = new List<Hazard>();
+            foreach (var h in flow["hazards"] as JArray ?? new JArray())
+            {
+                string kindName = h.Value<string>("kind") ?? "log";
+                if (!Enum.TryParse(kindName, ignoreCase: true, out HazardKind kind)) throw new FormatException($"未知の邪魔物 '{kindName}'");
+                hazards.Add(new Hazard(
+                    kind,
+                    h.Value<double>("lateral"),
+                    h.Value<double?>("width") ?? (kind == HazardKind.Weed ? 3.0 : kind == HazardKind.Mud ? 3.4 : kind == HazardKind.Blossom ? 1.8 : 2.2),
+                    h.Value<double>("at"),
+                    h.Value<double?>("length") ?? (kind == HazardKind.Weed ? 8.0 : kind == HazardKind.Mud ? 7.0 : kind == HazardKind.Blossom ? 1.8 : 1.2)));
+            }
+
             return new FlowProfile(
                 coreStart,
                 coreEnd,
@@ -110,7 +143,9 @@ namespace NagaRace.Infrastructure.Data
                 flow.Value<double?>("bankWidth") ?? 0.3,
                 flow.Value<double?>("bankSlow") ?? 0.15,
                 whirlpools,
-                rocks);
+                rocks,
+                boosts,
+                hazards);
         }
 
         private static FurnaceZone ParseZone(string value, string segmentId)

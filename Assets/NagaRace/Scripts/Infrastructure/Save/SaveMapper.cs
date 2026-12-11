@@ -27,6 +27,7 @@ namespace NagaRace.Infrastructure.Save
                 Settings = new SettingsDto
                 {
                     AutoFurnace = settings.AutoFurnace,
+                    ManualSteer = settings.ManualSteer,
                     PlayerAiStyle = settings.PlayerAiStyle.ToString(),
                     PlaybackSpeed = settings.PlaybackSpeed,
                     SelectedCharacterId = settings.SelectedCharacterId,
@@ -65,6 +66,7 @@ namespace NagaRace.Infrastructure.Save
             var settings = new GameSettings
             {
                 AutoFurnace = s.AutoFurnace,
+                ManualSteer = s.ManualSteer,
                 PlayerAiStyle = ParseEnum(s.PlayerAiStyle, AiStyle.Standard),
                 PlaybackSpeed = s.PlaybackSpeed <= 0 ? 1f : s.PlaybackSpeed,
                 SelectedCharacterId = s.SelectedCharacterId,

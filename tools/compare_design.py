@@ -126,5 +126,11 @@ def compare(key):
 
 
 if __name__ == "__main__":
-    for k in sys.argv[1:]:
+    # --dir <フォルダ>: モデルの絵を読み、比べた絵を書くフォルダ（既定は shots/models。作り直し版は shots/models/v2）
+    argv = sys.argv[1:]
+    if "--dir" in argv:
+        i = argv.index("--dir")
+        SHOTS = os.path.abspath(argv[i + 1])
+        del argv[i:i + 2]
+    for k in argv:
         compare(k)

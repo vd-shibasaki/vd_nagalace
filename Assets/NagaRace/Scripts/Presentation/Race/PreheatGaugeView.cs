@@ -30,7 +30,7 @@ namespace NagaRace.Presentation.Race
         {
             var bottom = new Vector2(0.5f, 0f);
             var center = new Vector2(0.5f, 0.5f);
-            _root = UiFactory.Rect("Preheat", safeRoot, bottom, bottom, new Vector2(0f, 150f), new Vector2(Width + 40f, 210f));
+            _root = UiFactory.Rect("Preheat", safeRoot, bottom, bottom, new Vector2(0f, 182f), new Vector2(Width + 40f, 210f));
 
             UiFactory.Panel("Back", _root, center, center, Vector2.zero, new Vector2(Width + 40f, 210f), Glass);
             _title = UiFactory.Label("Title", _root, font, 34, TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(Width, 48f), Color.white);

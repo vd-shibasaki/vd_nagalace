@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 namespace NagaRace.Domain.Balance
 {
@@ -116,6 +116,8 @@ namespace NagaRace.Domain.Balance
         public double BlockDistanceMeters { get; set; }
         public double LateralSpeedPerSecond { get; set; }
         public double[] LateralSpeedMulByAgility { get; set; }
+        /// <summary>【Q-16 改】「自分で」進路を操作するときの横移動の速さの倍率（AI と同じ能力の補正に掛ける）。</summary>
+        public double ManualSteerSpeedMultiplier { get; set; } = 1.0;
         public double ContactSpeedDiffThreshold { get; set; }
         public double ClearLookAheadMeters { get; set; }
     }
@@ -146,6 +148,31 @@ namespace NagaRace.Domain.Balance
         /// <summary>引っかかって止まる秒数の範囲と、その間の速度倍率。</summary>
         public double[] RockSnagSeconds { get; set; }
         public double RockSnagSpeedFactor { get; set; }
+
+        // ---- 加速の帯 ----
+        /// <summary>加速の帯に乗ったときの速さの上乗せ（例 0.18 = +18%）と、続く秒数。</summary>
+        public double BoostPadSpeedBoost { get; set; }
+        public double BoostPadSeconds { get; set; }
+        /// <summary>乗った瞬間に、今の速さへ上乗せの何割を即座に足すか（0〜1。押し出される手応え）。</summary>
+        public double BoostPadKick { get; set; }
+        /// <summary>位置取り AI が加速の帯を狙う強さ（評価への加点）。</summary>
+        public double BoostPadAttraction { get; set; }
+
+        // ---- コースの邪魔物（流木・水草） ----
+        /// <summary>流木にぶつかったときの減速（今の速さに対する割合）。</summary>
+        public double LogSlowdown { get; set; }
+        /// <summary>水草の茂みの中にいる間の流速の減り。</summary>
+        public double WeedSlow { get; set; }
+        /// <summary>位置取り AI が邪魔物（流木・水草・いが）を避ける強さ。</summary>
+        public double HazardPenalty { get; set; }
+
+        // ---- 川に浮かぶ物（2026-11-27） ----
+        /// <summary>花いかだに触れたときに速い秒数（上乗せは加速の帯と同じ BoostPadSpeedBoost）。</summary>
+        public double BlossomSeconds { get; set; }
+        /// <summary>位置取り AI が花いかだを狙う強さ。</summary>
+        public double BlossomAttraction { get; set; }
+        /// <summary>泥のにごりの中にいる間の流速の減り。</summary>
+        public double MudSlow { get; set; }
 
         // ---- 流心・岸・渦 ----
         /// <summary>流心で足される荒れ（姿勢崩れ）と、岸で減る荒れ。</summary>
@@ -188,6 +215,8 @@ namespace NagaRace.Domain.Balance
         public Dictionary<string, double> WaterLevelFlowModifier { get; set; } = new Dictionary<string, double>();
         public double HighWaterRoughnessAdd { get; set; }
         public int HeavyRainDangerAdd { get; set; }
+        /// <summary>【2026-11-27】天候ごとの危険度の上乗せ（キーは Weather 名）。書いてない天候は、大雨だけ HeavyRainDangerAdd を使う。</summary>
+        public Dictionary<string, int> WeatherDangerAdd { get; set; } = new Dictionary<string, int>();
         /// <summary>
         /// 【16 B-01】天候ごとの水面の荒れの上乗せ（雨で荒れる → 浮力・安定が効く）。キーは Weather 名。
         /// </summary>
@@ -234,7 +263,13 @@ namespace NagaRace.Domain.Balance
         public double PerfectIgnitionWindowSeconds { get; set; }
         /// <summary>【Q-36】始動から何秒で rampAtFull に届くか。</summary>
         public double RampFullSeconds { get; set; }
-        public double[] CooldownSecondsByCooling { get; set; }
+        /// <summary>
+        /// 1回の稼働で使った秒数 → 解除後の冷却秒数の表（[[使った秒, 冷却秒], ...]。間は線形補間、範囲の外は端の値）。
+        /// 短く小出しにすれば冷却も短く、長く回すほど冷却が急に長くなる（04 §8.1）。
+        /// </summary>
+        public double[][] CooldownByActiveSeconds { get; set; }
+        /// <summary>炉能力「冷却」0〜100 で冷却秒数に掛ける倍率。</summary>
+        public double[] CooldownMultiplierByCooling { get; set; }
         public double[] FragilityByFurnaceDurability { get; set; }
         public double RampStart { get; set; }
         /// <summary>【Q-36】始動から RampFullSeconds 後のブースト倍率。</summary>
@@ -397,6 +432,17 @@ namespace NagaRace.Domain.Balance
         public Dictionary<string, Dictionary<string, double>> SeasonWeights { get; set; } = new Dictionary<string, Dictionary<string, double>>();
         public Dictionary<string, double> HighWaterChance { get; set; } = new Dictionary<string, double>();
         public Dictionary<string, double> LowWaterChance { get; set; } = new Dictionary<string, double>();
+        /// <summary>
+        /// 【Q-27】季節ごとの予報の外れやすさ（05 §12「天気予報」）。キーは Season 名。
+        /// 既定は仕様の暫定値（春・冬 10% / 夏 15% / 秋 25%）。
+        /// </summary>
+        public Dictionary<string, double> ForecastMissChance { get; set; } = new Dictionary<string, double>
+        {
+            { "Spring", 0.10 },
+            { "Summer", 0.15 },
+            { "Autumn", 0.25 },
+            { "Winter", 0.10 },
+        };
     }
 
     /// <summary>成長フェーズ（02 §6, 09 M6）。</summary>
@@ -420,6 +466,8 @@ namespace NagaRace.Domain.Balance
         public WhirlBalance Whirl { get; set; } = new WhirlBalance();
         /// <summary>【Q-15】葉力妨害は「炉冷まし」に置き換え（04 §10）。</summary>
         public FurnaceCoolBalance FurnaceCool { get; set; } = new FurnaceCoolBalance();
+        /// <summary>いが落とし: 自分の後ろの水面に、栗のいがを落としていく。</summary>
+        public DropBalance Drop { get; set; } = new DropBalance();
     }
 
     /// <summary>【Q-15】葉力の廃止に伴い、代償はクールダウンと自分のバランス悪化だけ。</summary>
@@ -461,6 +509,22 @@ namespace NagaRace.Domain.Balance
         public double RangeMeters { get; set; }
         public double DurationSeconds { get; set; }
         public double BoostMultiplier { get; set; }
+    }
+
+    /// <summary>いが落とし: 後ろの相手が当たると減速・姿勢崩れ（妨害扱い。Lost しない）。</summary>
+    public sealed class DropBalance : SkillBalance
+    {
+        /// <summary>後ろにこの距離（m）以内の相手がいるときに落とす。</summary>
+        public double TriggerBehindMeters { get; set; }
+        /// <summary>自分の何 m 後ろに落とすか。</summary>
+        public double DropBehindMeters { get; set; }
+        /// <summary>水面に残る秒数。</summary>
+        public double DurationSeconds { get; set; }
+        public double WidthMeters { get; set; }
+        public double LengthMeters { get; set; }
+        public double Slowdown { get; set; }
+        public double StunSeconds { get; set; }
+        public double Damage { get; set; }
     }
 
     /// <summary>接ぎ木（05 §7〜9）。</summary>
@@ -511,6 +575,8 @@ namespace NagaRace.Domain.Balance
         public int MostHigherRiverMinPrize { get; set; } = 20000;
         /// <summary>着順ごとの賞金の割合（1着 = 1.0）。この数より下の着順は賞金なし。</summary>
         public double[] PlaceRates { get; set; } = { 1.0, 0.4, 0.25 };
+        /// <summary>格のキー（Debut / Local / Graded / G1 / MostHigherRiver）→ 流れの速さの倍率（04 §2.2）。</summary>
+        public Dictionary<string, double> FlowSpeedMultiplier { get; set; } = new Dictionary<string, double>();
     }
 
     public sealed class CalendarBalance

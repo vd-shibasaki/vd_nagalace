@@ -83,6 +83,43 @@ namespace NagaRace.Domain.Race
             return null;
         }
 
+        /// <summary>この位置で乗る加速の帯（葉っぱの中心が帯の幅＋出走者の幅の半分以内）。無ければ null。</summary>
+        public BoostPad BoostAt(FlowSegment segment, double offset, double lateral)
+        {
+            var boosts = segment.Flow.Boosts;
+            if (boosts.Count == 0) return null;
+            double x = LateralMeters(segment, lateral);
+            foreach (var boost in boosts)
+            {
+                if (offset < boost.Offset || offset > boost.End) continue;
+                if (Math.Abs(x - LateralMeters(segment, boost.Lateral)) < (boost.WidthMeters + _racerWidth) / 2.0) return boost;
+            }
+
+            return null;
+        }
+
+        /// <summary>この位置で当たる邪魔物（流木・水草。出走者の幅を含めて重なるもの）。無ければ null。</summary>
+        public Hazard HazardAt(FlowSegment segment, double offset, double lateral)
+        {
+            var hazards = segment.Flow.Hazards;
+            if (hazards.Count == 0) return null;
+            double x = LateralMeters(segment, lateral);
+            foreach (var hazard in hazards)
+            {
+                if (offset < hazard.Offset || offset > hazard.End) continue;
+                if (Math.Abs(x - LateralMeters(segment, hazard.Lateral)) < (hazard.WidthMeters + _racerWidth) / 2.0) return hazard;
+            }
+
+            return null;
+        }
+
+        /// <summary>流れが遅い度合い 0〜1（岸の遅い帯・岩の裏のよどみ。見た目で「遅い所」を示すのに使う）。</summary>
+        public double Slowness(FlowSegment segment, double offset, double lateral)
+        {
+            double m = Multiplier(segment, offset, lateral);
+            return Math.Max(0, Math.Min(1, (1.0 - m) / 0.15));
+        }
+
         /// <summary>岩の裏のよどみにいるか。</summary>
         public bool InEddy(FlowSegment segment, double offset, double lateral)
         {

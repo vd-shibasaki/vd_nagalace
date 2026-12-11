@@ -68,6 +68,8 @@ namespace NagaRace.Presentation.Race
         [SerializeField] private RaceCourseGeometry.Settings _geometrySettings = new RaceCourseGeometry.Settings();
         [SerializeField] private bool _showDebugPanel = true;
         [SerializeField] private bool _autoFurnace;
+        [Tooltip("デバッグレース: 進路を自分で操作する（Q-16 改）")]
+        [SerializeField] private bool _manualSteer;
         [SerializeField] private AiStyle _playerAiStyle = AiStyle.Standard;
         [SerializeField] private int _playerDurability = 100;
         [SerializeField] private int _playerFatigue;
@@ -81,7 +83,18 @@ namespace NagaRace.Presentation.Race
 
         private RaceSimulator _simulator;
         private RaceCourseGeometry _geometry;
+
+        /// <summary>今のコースの見た目の中心線（テスト・スクリーンショット用）。</summary>
+        public RaceCourseGeometry Geometry => _geometry;
+
+        /// <summary>景色だけを撮るときに HUD を隠す（テスト・スクリーンショット用）。</summary>
+        public void HideHudForCapture(bool hide)
+        {
+            _hud.SetCanvasVisible(!hide);
+        }
         private Transform _riverRoot;
+        /// <summary>川辺の実況席（モデルがなければ null）。</summary>
+        private CommentatorBooth _booth;
         private readonly List<RacerView> _views = new List<RacerView>();
         private RacerExpressionTracker _expressions;
         private Vector3[] _previousPositions;
@@ -119,6 +132,8 @@ namespace NagaRace.Presentation.Race
         /// <summary>【Q-31】引き上げの長押しの秒数（実時間）。</summary>
         private float _pullHold;
         private bool _pullSent;
+        /// <summary>【Q-16 改】最後に送った左右の寄せ（押した・離したときだけ送る）。</summary>
+        private int _sentSteer;
         /// <summary>引き上げで早送りにする前の再生速度（次のレースで戻す）。負なら変えていない。</summary>
         private float _speedBeforePull = -1f;
         /// <summary>引き上げ・長押しに必要な秒数（04 §9.4: 誤操作防止の1秒）。</summary>
@@ -139,6 +154,39 @@ namespace NagaRace.Presentation.Race
         private float _preheatTime;
         private float _preheatLevel;
         private float _preheatResultRemaining;
+
+        // ---- スタート前の演出（ファンファーレ・実況の前口上・カウントダウン） ----
+        /// <summary>ファンファーレが鳴り終わるまで（カウントダウンはこのあと）。</summary>
+        private const float FanfareSeconds = 3.2f;
+        /// <summary>カウントダウン 3・2・1 の長さ（この後に GO でスタート）。</summary>
+        private const float CountdownSeconds = 3f;
+        /// <summary>前口上の1行を出しておく秒数。</summary>
+        private const float IntroLineSeconds = 1.7f;
+        /// <summary>前口上の始め（大会名と解説の紹介の2行）に実況席を映す秒数。</summary>
+        private const float BoothShotSeconds = IntroLineSeconds * 2f - 0.1f;
+        private const float BoothShotFov = 36f;
+        private RaceAudio _audio;
+        private CountdownView _countdownView;
+        /// <summary>スタート前の演出を始めたか（パネルを閉じた最初のフレームで始める）。</summary>
+        private bool _overtureStarted;
+        private float _overtureTime;
+        /// <summary>カウントダウン中の経過秒。負ならまだ始まっていない。</summary>
+        private float _countdownTime = -1f;
+        private int _countdownShown;
+        private bool _raceStarted;
+        private IReadOnlyList<CommentaryLine> _introLines;
+        private int _introShown;
+        private float _goVisible;
+        private readonly Dictionary<int, GameObject> _itemViews = new Dictionary<int, GameObject>();
+
+        /// <summary>スタート前のカウントダウンとファンファーレを使うか（テストで待ち時間を省くときは false）。</summary>
+        public bool CountdownEnabled { get; set; } = true;
+
+        /// <summary>カウントダウン中（3・2・1）。この間はレースを進めない。</summary>
+        public bool IsCountingDown => _countdownTime >= 0f;
+
+        /// <summary>今のカウントダウンの文字（テスト用）。</summary>
+        public string CountdownLabel => _countdownView != null && _countdownView.IsVisible ? _countdownView.Label : string.Empty;
 
         public RaceSimulator Simulator => _simulator;
 
@@ -170,6 +218,16 @@ namespace NagaRace.Presentation.Race
         {
             get => _autoFurnace;
             set => _autoFurnace = value;
+        }
+
+        /// <summary>デバッグレース: 進路を自分で操作する（次のレースから）。</summary>
+        /// <summary>テスト・スクリーンショット用: 押していることにする左右の寄せ（-1 / 0 / +1）。</summary>
+        public int TestSteer { get; set; }
+
+        public bool ManualSteer
+        {
+            get => _manualSteer;
+            set => _manualSteer = value;
         }
 
         public float PlaybackSpeed
@@ -220,6 +278,9 @@ namespace NagaRace.Presentation.Race
             _furnaceHud.Build(_hud.SafeRoot, _font);
             _furnaceHud.FurnacePressed += PressFurnace;
             _preheatView = new PreheatGaugeView(_hud.SafeRoot, _font);
+            _countdownView = new CountdownView(_hud.SafeRoot, _boldFont != null ? _boldFont : _font);
+            _audio = gameObject.AddComponent<RaceAudio>();
+            _audio.Build();
             _input = gameObject.AddComponent<RaceInputController>();
             _input.FurnacePressed += PressFurnace;
             _hud.PanelClicked += ConfirmPanel;
@@ -289,6 +350,8 @@ namespace NagaRace.Presentation.Race
             }
 
             if (_preheatPhase == PreheatPhase.Result) return;
+            // スタート前（ファンファーレ・カウントダウン）は炉を始動しない（フライングさせない）
+            if (!_raceStarted) return;
 
             if (_simulator == null || _simulator.IsFinished) return;
             var me = _simulator.Racers[_playerIndex];
@@ -303,6 +366,13 @@ namespace NagaRace.Presentation.Race
         }
 
         public IReadOnlyList<string> CourseIds => _courseIds;
+
+        /// <summary>【2026-11-27】デバッグレース（Race シーン単独）の時間帯と天気。大会のレースでは大会と当日の天気を使う。</summary>
+        public NagaRace.Domain.Tournament.TimeOfDay DebugTimeOfDay { get; set; } = NagaRace.Domain.Tournament.TimeOfDay.Day;
+        public Weather DebugWeather { get; set; } = Weather.Sunny;
+
+        /// <summary>今のレースの時間帯（見た目だけ）。</summary>
+        public NagaRace.Domain.Tournament.TimeOfDay CurrentTimeOfDay => _gameRace?.Tournament != null ? _gameRace.Tournament.TimeOfDay : DebugTimeOfDay;
 
         /// <summary>コースと Seed を指定してレースを始め直す（デバッグ・テスト用）。</summary>
         public void StartRace(int courseIndex, int seed)
@@ -335,10 +405,11 @@ namespace NagaRace.Presentation.Race
                 {
                     new RaceEntrant("player", "アカネ", "maple", new CharacterStats(65, 70, 50, 50, 50, 60),
                         personality: Personality.Gambler, aiStyle: _playerAiStyle, furnace: new FurnaceStats(70, 60, 50, 50, 45),
-                        isPlayer: true, durability: _playerDurability, autoFurnace: _autoFurnace, fatigue: _playerFatigue),
+                        isPlayer: true, durability: _playerDurability, autoFurnace: _autoFurnace, fatigue: _playerFatigue).WithManualSteer(_manualSteer),
                 };
                 entrants.AddRange(NpcFactory.Generate(new NpcSpec(_species, statOffset: 4), 2026UL, _balance.Race.EntrantCount - 1));
-                conditions = RaceConditions.Default;
+                conditions = DebugWeather == Weather.Sunny ? RaceConditions.Default
+                    : new RaceConditions(DebugWeather, DebugWeather == Weather.HeavyRain || DebugWeather == Weather.Typhoon ? WaterLevel.High : WaterLevel.Normal);
                 seed = (ulong)_seed;
             }
 
@@ -353,11 +424,25 @@ namespace NagaRace.Presentation.Race
             _lostShown = false;
             _pullHold = 0f;
             _pullSent = false;
+            _sentSteer = 0;
             if (_speedBeforePull >= 0f) _playbackSpeed = _speedBeforePull;
             _speedBeforePull = -1f;
             _postFinishSeconds = 0;
             _hud.HideLost();
             _hud.ClearNotices();
+            _overtureStarted = !CountdownEnabled;
+            _overtureTime = 0f;
+            _countdownTime = -1f;
+            _countdownShown = 0;
+            _raceStarted = !CountdownEnabled;
+            _goVisible = 0f;
+            _introShown = 0;
+            _countdownView.Hide();
+            _audio.StopAll();
+            foreach (var view in _itemViews.Values) Destroy(view);
+            _itemViews.Clear();
+            string raceName = _gameRace != null ? _gameRace.Tournament.Name : course.Name;
+            _introLines = _commentator.Intro(raceName);
 
             // 【Q-15】手動の炉なら、スタート前に予熱する（おまかせ炉は AI が作戦どおりに止める）
             var playerState = _simulator.Racers[_playerIndex];
@@ -402,8 +487,11 @@ namespace NagaRace.Presentation.Race
             _geometry = new RaceCourseGeometry(course, _geometrySettings);
             // 川・地形・草木・岩・遠景（06 §12〜13）。水面は流れの地図をそのまま見せる（04 §5.2）
             var flow = new FlowField(_balance, conditions);
-            _riverRoot = RiverEnvironmentBuilder.Build(_geometry, flow, _waterMaterial, _bankMaterial, _lineMaterial);
+            _riverRoot = RiverEnvironmentBuilder.Build(_geometry, flow, _waterMaterial, _bankMaterial, _lineMaterial, _glowMaterial);
+            _booth = _riverRoot.GetComponentInChildren<CommentatorBooth>();
             SceneAtmosphere.Apply(_camera, _skyMaterial);
+            // 【2026-11-27】大会の時間帯と当日の天気（空・光・霧・色調、雨と舞う葉）
+            RaceSkyLook.Apply(_camera, _skyMaterial, CurrentTimeOfDay, conditions.Weather, _splashMaterial);
 
             // ミニマップはコースごとに描き直す
             foreach (Transform child in _hud.MinimapRoot)
@@ -477,7 +565,7 @@ namespace NagaRace.Presentation.Race
             {
                 var racer = _simulator.Racers[i];
                 var view = RacerView.Create($"Racer {i} {racer.Entrant.Name}", LookOf(i), RacerColors[i % RacerColors.Length],
-                    racer.Entrant.IsPlayer, materials, _markerMaterial, i, _glowMaterial, racer.Entrant.Appearance, racer.Entrant.MutationId);
+                    racer.Entrant.IsPlayer, materials, _markerMaterial, i, _glowMaterial, racer.Entrant.Appearance, racer.Entrant.MutationId, _splashMaterial);
                 if (view.Rig != null)
                 {
                     view.Rig.SetCamera(_camera);
@@ -512,6 +600,16 @@ namespace NagaRace.Presentation.Race
                 if (_riskBannerRemaining <= 0f) _hud.HideRisk();
             }
 
+            // スタート前の演出: ファンファーレと前口上（予熱ゲージと同時に進む）
+            if (!_overtureStarted)
+            {
+                _overtureStarted = true;
+                _audio.PlayFanfare();
+                _audio.PlayCheer(0.6f);
+            }
+
+            if (!_raceStarted) UpdateOverture(Time.deltaTime);
+
             if (_preheatPhase != PreheatPhase.None)
             {
                 // スタート前なのでレースは進めない（予熱は最初の Step の前の入力だけが有効: 04 §8.6）
@@ -520,6 +618,27 @@ namespace NagaRace.Presentation.Race
                 UpdateCamera();
                 return;
             }
+
+            if (!_raceStarted)
+            {
+                // 3・2・1・GO!（ファンファーレが鳴り終わってから）
+                UpdateCountdown(Time.deltaTime);
+                if (!_raceStarted)
+                {
+                    UpdateHud();
+                    UpdateCamera();
+                    return;
+                }
+            }
+
+            if (_goVisible > 0f)
+            {
+                _goVisible -= Time.deltaTime;
+                _countdownView.Tick(Time.deltaTime);
+                if (_goVisible <= 0f) _countdownView.Hide();
+            }
+
+            UpdateSteer();
 
             // PlaybackScale: 接戦のゴール前のスロー（見た目の再生を遅くするだけ。固定 Tick なので結果は変わらない）
             _accumulator += Time.deltaTime * _playbackSpeed * _cameraController.PlaybackScale;
@@ -536,6 +655,7 @@ namespace NagaRace.Presentation.Race
             float alpha = _simulator.IsFinished ? 1f : (float)(_accumulator / _simulator.DeltaTime);
             ApplyPoses(alpha);
             SyncWhirlViews();
+            SyncDroppedItems();
             UpdateHud();
             UpdateCamera();
 
@@ -557,6 +677,105 @@ namespace NagaRace.Presentation.Race
                     ShowResult();
                 }
             }
+        }
+
+        /// <summary>前口上（実況と解説の掛け合い）を順に出す。カウントダウンが始まったら止める。</summary>
+        private void UpdateOverture(float deltaTime)
+        {
+            _overtureTime += deltaTime;
+            if (_introLines == null || IsCountingDown) return;
+            while (_introShown < _introLines.Count && _overtureTime >= _introShown * IntroLineSeconds)
+            {
+                var line = _introLines[_introShown++];
+                ShowCommentary(line);
+            }
+        }
+
+        /// <summary>実況を HUD に出し、実況席の2人を話し手と表情に合わせて動かす。</summary>
+        private void ShowCommentary(CommentaryLine line)
+        {
+            _hud.ShowCommentary(Highlight(line), line.AboutPlayer, line.Speaker, line.LineId);
+            if (_booth != null) _booth.React(line.Speaker == CommentarySpeaker.Analyst, CommentatorPortraits.MoodOf(line.Speaker, line.LineId));
+        }
+
+        /// <summary>
+        /// 【2026-11-27】実況を読みやすくする: 自キャラの名前は金、ほかの葉っぱは水色、出来事の言葉は色分け
+        /// （加速 = 黄 / ぶつかる・絡まる = 赤 / 葉脈炉 = 橙）。自キャラの話には、いまの順位を小さく添える。
+        /// </summary>
+        private string Highlight(CommentaryLine line)
+        {
+            string text = line.Text;
+            if (_simulator == null) return text;
+            var racers = _simulator.Racers;
+            // 長い名前から先に置き換える（短い名前が長い名前の一部のときに崩れないように）
+            var order = new List<int>();
+            for (int i = 0; i < racers.Count; i++) order.Add(i);
+            order.Sort((x, y) => racers[y].Entrant.Name.Length.CompareTo(racers[x].Entrant.Name.Length));
+            var marks = new Dictionary<string, string>();
+            foreach (int i in order)
+            {
+                string name = racers[i].Entrant.Name;
+                if (string.IsNullOrEmpty(name) || !text.Contains(name)) continue;
+                string mark = "\u0001" + i + "\u0002";
+                marks[mark] = i == _playerIndex ? $"<color=#ffc94a><b>{name}</b></color>" : $"<color=#a8dcff><b>{name}</b></color>";
+                text = text.Replace(name, mark);
+            }
+
+            foreach (var (word, color) in CommentaryWords)
+            {
+                if (text.Contains(word)) text = text.Replace(word, $"<color={color}>{word}</color>");
+            }
+
+            foreach (var pair in marks) text = text.Replace(pair.Key, pair.Value);
+            if (line.AboutPlayer && _playerIndex >= 0 && _playerIndex < racers.Count && !text.Contains("番手") && !text.Contains("着"))
+            {
+                text += $"  <size=24><color=#ffe08a>［いま{racers[_playerIndex].Rank}番手］</color></size>";
+            }
+
+            return text;
+        }
+
+        private static readonly (string word, string color)[] CommentaryWords =
+        {
+            ("加速の帯", "#ffd75e"), ("流心", "#ffd75e"), ("ダッシュ", "#ffd75e"), ("スリップストリーム", "#9fe3ff"), ("花いかだ", "#ffb3d1"),
+            ("岩", "#ff9a85"), ("流木", "#ff9a85"), ("水草", "#ff9a85"), ("渦", "#ff9a85"), ("接触", "#ff9a85"), ("いが", "#ff9a85"), ("よどみ", "#ff9a85"), ("泥のにごり", "#d9a66b"),
+            ("葉脈炉", "#ffb15e"), ("OVER FLOW", "#ff6b5e"),
+            ("最終直線", "#fff1a8"), ("先頭", "#fff1a8"),
+        };
+
+        /// <summary>カウントダウン（実時間）。ファンファーレが終わってから 3・2・1、そのあと GO でスタートする。</summary>
+        private void UpdateCountdown(float deltaTime)
+        {
+            if (_countdownTime < 0f)
+            {
+                if (_overtureTime < FanfareSeconds) return;
+                _countdownTime = 0f;
+                _countdownShown = 0;
+            }
+            else
+            {
+                _countdownTime += deltaTime;
+            }
+
+            int step = Mathf.FloorToInt(_countdownTime) + 1;
+            if (step > _countdownShown && step <= 3)
+            {
+                _countdownShown = step;
+                _countdownView.Show(4 - step);
+                _audio.PlayCountBeep();
+            }
+
+            _countdownView.Tick(deltaTime);
+            if (_countdownTime < CountdownSeconds) return;
+
+            // GO!
+            _countdownTime = -1f;
+            _raceStarted = true;
+            _countdownView.Show(0);
+            _goVisible = 0.9f;
+            _audio.PlayGo();
+            _audio.PlayCheer(1f);
+            _cameraController.Punch(0.3f);
         }
 
         /// <summary>予熱ゲージを進める（実時間。再生倍率は掛けない: 倍速でもタイミングの難しさを変えない）。</summary>
@@ -654,10 +873,25 @@ namespace NagaRace.Presentation.Race
             // カメラの追従はレース時間（倍速再生でも自キャラを見失わないように）、ショットの保持・切替は実時間
             float cameraDelta = Time.deltaTime * Mathf.Max(1f, _playbackSpeed) * _cameraController.PlaybackScale;
             _cameraController.UpdateCamera(BuildCameraContext(), cameraDelta, Time.deltaTime);
+            ApplyBoothShot();
             if (_camera != null)
             {
-                _hud.UpdatePlayerLabel(_camera.WorldToScreenPoint(_interpolated[_playerIndex] + Vector3.up * 2.5f));
+                // 実況席のショットの間は、自キャラの名札を出さない（z を負にすると隠れる）
+                _hud.UpdatePlayerLabel(IsBoothShot ? new Vector3(0f, 0f, -1f) : _camera.WorldToScreenPoint(_interpolated[_playerIndex] + Vector3.up * 2.5f));
             }
+        }
+
+        /// <summary>今、前口上の始めの実況席のショットを映しているか。</summary>
+        public bool IsBoothShot => _booth != null && _camera != null && CountdownEnabled && _overtureStarted && !_raceStarted && !IsCountingDown
+                                   && _overtureTime < BoothShotSeconds;
+
+        /// <summary>前口上の始めは、実況席の2人を映す（レースのカメラの上書き。時間が過ぎたらスタートの絵に切り替わる）。</summary>
+        private void ApplyBoothShot()
+        {
+            if (!IsBoothShot) return;
+            _booth.GetShot(_overtureTime / BoothShotSeconds, out var position, out var lookAt);
+            _camera.transform.SetPositionAndRotation(position, Quaternion.LookRotation(lookAt - position, Vector3.up));
+            _camera.fieldOfView = BoothShotFov;
         }
 
         /// <summary>
@@ -718,6 +952,24 @@ namespace NagaRace.Presentation.Race
         }
 
         /// <summary>
+        /// 【Q-16 改】進路を「自分で」操作しているときの左右の寄せ（キー・ゲームパッド・画面のボタン）。
+        /// 押した・離したときだけ入力を送る（Tick 番号付きで記録され、同じ入力なら同じレースになる）。
+        /// </summary>
+        private void UpdateSteer()
+        {
+            var me = _simulator.Racers[_playerIndex];
+            bool active = me.ManualSteer && !me.IsOut && !_simulator.IsFinished;
+            _hud.SetSteerVisible(active);
+            if (!active) return;
+            int dir = _input != null ? _input.SteerDirection : 0;
+            if (dir == 0) dir = _hud.SteerHeld;
+            if (dir == 0) dir = TestSteer;
+            if (dir == _sentSteer) return;
+            _simulator.SubmitInput(_playerIndex, RaceInputType.Steer, dir);
+            _sentSteer = dir;
+        }
+
+        /// <summary>
         /// 【Q-31】引き上げボタン / R キーの長押し（実時間で1秒）。完了したら引き上げの入力を送る（次の Tick で競走中止）。
         /// </summary>
         private void UpdatePullOut()
@@ -749,12 +1001,14 @@ namespace NagaRace.Presentation.Race
         {
             UpdatePullOut();
             var player = _simulator.Racers[_playerIndex];
-            _furnaceHud.Refresh(player, _simulator.CanActivateFurnace(_playerIndex), _simulator.IsPerfectIgnitionTick(_simulator.Tick + 1));
+            double cooldownIfReleased = player.IsFurnaceActive ? _simulator.FurnaceRules.Cooldown(player.Entrant, player.FurnaceActiveSeconds) : -1;
+            _furnaceHud.Refresh(player, _simulator.CanActivateFurnace(_playerIndex), _simulator.IsPerfectIgnitionTick(_simulator.Tick + 1), cooldownIfReleased);
             _cameraController.Boost = player.IsFurnaceActive && !player.IsFinished ? (player.FurnacePhase == FurnacePhase.ActiveRisk ? 1.2f : 1f) : 0f;
             _expressions?.Tick(Time.deltaTime * Mathf.Max(1f, _playbackSpeed));
             for (int i = 0; i < _views.Count; i++)
             {
                 _views[i].SetFurnacePhase(_simulator.Racers[i].FurnacePhase);
+                _views[i].SetSlipstream(_simulator.Racers[i].InWake && !_simulator.Racers[i].IsFinished);
                 _views[i].SetOut(_simulator.Racers[i].IsRetired);
                 if (_expressions != null) _views[i].SetExpression(_expressions.Evaluate(_simulator.Racers[i], _simulator.ElapsedSeconds));
             }
@@ -797,7 +1051,7 @@ namespace NagaRace.Presentation.Race
             var lines = _commentator.Lines;
             // 早送り中に何行もたまったら、最後の行だけ出す（読めない速さで流さない）
             if (lines.Count - _shownCommentary > 1) _shownCommentary = lines.Count - 1;
-            for (; _shownCommentary < lines.Count; _shownCommentary++) _hud.ShowCommentary(lines[_shownCommentary].Text, lines[_shownCommentary].AboutPlayer);
+            for (; _shownCommentary < lines.Count; _shownCommentary++) ShowCommentary(lines[_shownCommentary]);
         }
 
         private void ProcessEvents()
@@ -813,11 +1067,11 @@ namespace NagaRace.Presentation.Race
                 switch (e.Type)
                 {
                     case RaceEventType.GoodFlow:
-                        if (isPlayer) _hud.ShowNotice("流れに乗った！", new Color(0.6f, 1f, 0.7f));
+                        if (isPlayer) _hud.ShowNotice("流れに乗った！", new Color(0.6f, 1f, 0.7f), minor: true);
                         break;
                     // 【Q-17】川の横断面の出来事
                     case RaceEventType.FlowCoreEntered:
-                        if (isPlayer) _hud.ShowNotice("流心に乗った！", new Color(0.65f, 0.95f, 1f));
+                        if (isPlayer) _hud.ShowNotice("流心に乗った！", new Color(0.65f, 0.95f, 1f), minor: true);
                         break;
                     case RaceEventType.RockHit:
                         _vfx.Splash(position, 22);
@@ -827,6 +1081,86 @@ namespace NagaRace.Presentation.Race
                         {
                             _hud.ShowNotice("岩にぶつかった！", new Color(1f, 0.7f, 0.45f));
                             _cameraController.Punch(0.35f);
+                        }
+
+                        break;
+                    case RaceEventType.BoostPad:
+                        _vfx.Splash(position, 10);
+                        _views[e.EntrantIndex].BoostFlash();
+                        if (isPlayer)
+                        {
+                            _hud.ShowNotice("ダッシュ！ 加速の帯！", new Color(1f, 0.62f, 0.15f));
+                            _hud.FlashSpeedLines(1.3f, new Color(1f, 0.92f, 0.7f));
+                            _cameraController.Punch(0.35f);
+                            _audio.PlayBoost();
+                        }
+
+                        break;
+                    case RaceEventType.HazardHit when (HazardKind)(int)e.Value == HazardKind.Blossom:
+                        // 【2026-11-27】花いかだ: 加速の帯と同じく、火の粉・光の尾・集中線
+                        _vfx.Splash(position, 8);
+                        _views[e.EntrantIndex].BoostFlash();
+                        if (isPlayer)
+                        {
+                            _hud.ShowNotice("花いかだ！ ふわっと加速！", new Color(1f, 0.72f, 0.85f));
+                            _hud.FlashSpeedLines(0.9f, new Color(1f, 0.85f, 0.92f));
+                            _audio.PlayBoost();
+                        }
+
+                        break;
+                    case RaceEventType.HazardHit when (HazardKind)(int)e.Value == HazardKind.Mud:
+                        // 【2026-11-27】泥のにごり: 小さくぐらつく
+                        _vfx.Splash(position, 6);
+                        _views[e.EntrantIndex].Wobble(0.3f);
+                        if (isPlayer)
+                        {
+                            _hud.ShowNotice("泥のにごり… 足が重い", new Color(0.85f, 0.7f, 0.5f), minor: true);
+                            _audio.PlayBonk();
+                        }
+
+                        break;
+                    case RaceEventType.Slipstream:
+                        // 【2026-11-27】スリップストリーム: すぐ前の相手の後ろについた
+                        if (isPlayer)
+                        {
+                            _hud.ShowNotice("スリップストリーム！", new Color(0.65f, 0.92f, 1f), minor: true);
+                            _hud.FlashSpeedLines(0.7f, new Color(0.8f, 0.95f, 1f));
+                        }
+
+                        break;
+                    case RaceEventType.HazardHit:
+                    {
+                        bool weed = (HazardKind)(int)e.Value == HazardKind.Weed;
+                        _vfx.Splash(position, weed ? 8 : 20);
+                        if (!weed)
+                        {
+                            _views[e.EntrantIndex].Spin(1f, 0.8f, SpinDirection(e));
+                            _views[e.EntrantIndex].Wobble(0.6f);
+                        }
+                        else
+                        {
+                            _views[e.EntrantIndex].Wobble(0.4f);
+                        }
+
+                        if (isPlayer)
+                        {
+                            _hud.ShowNotice(weed ? "水草に絡まった…" : "流木にぶつかった！", weed ? new Color(0.6f, 0.9f, 0.5f) : new Color(1f, 0.7f, 0.45f));
+                            if (!weed) _cameraController.Punch(0.3f);
+                            _audio.PlayBonk();
+                        }
+
+                        break;
+                    }
+                    case RaceEventType.ItemHit:
+                        _vfx.Splash(position, 16);
+                        _views[e.EntrantIndex].Spin(1f, 0.9f, SpinDirection(e));
+                        _views[e.EntrantIndex].Wobble(0.7f);
+                        if (isPlayer)
+                        {
+                            string owner = e.OtherIndex >= 0 ? _simulator.Racers[e.OtherIndex].Entrant.Name : "悪葉っぱ";
+                            _hud.ShowNotice($"{owner}のいがを踏んだ！", new Color(0.85f, 0.6f, 1f));
+                            _cameraController.Punch(0.3f);
+                            _audio.PlayBonk();
                         }
 
                         break;
@@ -868,11 +1202,11 @@ namespace NagaRace.Presentation.Race
                     case RaceEventType.EnterSegment:
                         var segment = _simulator.Course.GetSegment(e.SegmentId);
                         if (segment.HasTag(SegmentTags.Waterfall) || segment.HasTag(SegmentTags.Rapid)) _vfx.Splash(position, 8);
-                        if (isPlayer && e.Tick > 0 && IsShowPiece(segment)) _hud.ShowNotice($"{SectionLabel(segment)}！", Color.white);
+                        if (isPlayer && e.Tick > 0 && IsShowPiece(segment)) _hud.ShowNotice($"{SectionLabel(segment)}！", Color.white, minor: true);
                         if (isPlayer && e.Tick > 0) ShowZoneHint(segment);
                         break;
                     case RaceEventType.BranchChoice:
-                        if (isPlayer) _hud.ShowNotice($"→ {SectionLabel(_simulator.Course.GetSegment(e.SegmentId))}へ", new Color(0.8f, 0.9f, 1f));
+                        if (isPlayer) _hud.ShowNotice($"→ {SectionLabel(_simulator.Course.GetSegment(e.SegmentId))}へ", new Color(0.8f, 0.9f, 1f), minor: true);
                         break;
                     case RaceEventType.FurnaceStart:
                         if (isPlayer)
@@ -917,7 +1251,7 @@ namespace NagaRace.Presentation.Race
 
                         break;
                     case RaceEventType.FurnaceRelease:
-                        if (isPlayer) _hud.ShowNotice($"解除（{e.Value:0.0}秒）", new Color(0.9f, 0.95f, 1f));
+                        if (isPlayer) _hud.ShowNotice($"解除（{e.Value:0.0}秒）", new Color(0.9f, 0.95f, 1f), minor: true);
                         break;
                     case RaceEventType.FurnaceFailureOccurred:
                         _vfx.Splash(position, 30);
@@ -944,7 +1278,12 @@ namespace NagaRace.Presentation.Race
                         if (isPlayer && !_simulator.Racers[_playerIndex].IsLost) _hud.ShowNotice("リタイア…", new Color(0.8f, 0.8f, 0.85f));
                         break;
                     case RaceEventType.Finish:
-                        if (isPlayer) _hud.ShowNotice($"ゴール！ {_simulator.Racers[_playerIndex].Rank}着", new Color(1f, 0.9f, 0.3f));
+                        if (isPlayer)
+                        {
+                            _hud.ShowNotice($"ゴール！ {_simulator.Racers[_playerIndex].Rank}着", new Color(1f, 0.9f, 0.3f));
+                            _audio.PlayCheer(_simulator.Racers[_playerIndex].Rank <= 3 ? 1f : 0.6f);
+                        }
+
                         break;
                 }
             }
@@ -961,13 +1300,15 @@ namespace NagaRace.Presentation.Race
             var rows = new List<ResultRow>();
             string playerTime = string.Empty;
             int playerRank = 0;
+            double winnerTime = result.Placings.Count > 0 && result.Placings[0].Finished ? result.Placings[0].FinishTimeSeconds : -1;
             foreach (var placing in result.Placings)
             {
                 var entrant = _simulator.Racers[placing.EntrantIndex].Entrant;
+                string gap = placing.Rank > 1 && placing.Finished && winnerTime >= 0 ? $"+{placing.FinishTimeSeconds - winnerTime:0.00}秒" : string.Empty;
                 rows.Add(new ResultRow
                 {
                     Rank = placing.Rank, Name = entrant.Name, Time = placing.FormatTime(), Icon = LookOf(placing.EntrantIndex)?.Icon,
-                    Color = RacerColor(placing.EntrantIndex), IsPlayer = entrant.IsPlayer,
+                    Color = RacerColor(placing.EntrantIndex), IsPlayer = entrant.IsPlayer, Gap = gap,
                 });
                 if (entrant.IsPlayer)
                 {
@@ -999,8 +1340,20 @@ namespace NagaRace.Presentation.Race
             }
             // 【Q-31】引き上げたときは着順の代わりに「競走中止」。語り手は責めず、判断をねぎらう
             string placeOverride = me.IsPulledOut ? "競走中止" : null;
-            string comment = me.IsPulledOut ? "よく止めたね。この子はまた走れる" : null;
-            _hud.ShowRaceResult(subtitle, playerRank > 0 ? playerRank : me.Rank, me.Entrant.Name, me.IsPulledOut ? string.Empty : playerTime, rows, buttons, placeOverride, comment);
+            int rank = playerRank > 0 ? playerRank : me.Rank;
+            // 解説（ゲンさん）のひとこと。引き上げたときは責めず、判断をねぎらう
+            string comment = me.IsPulledOut ? "よく止めたのう。この子はまた走れるぞ"
+                : rank == 1 ? "見事な走りじゃった！ 育てた甲斐があったのう。"
+                : rank <= 3 ? "よう粘った。表彰台じゃ、胸を張ってよいぞ。"
+                : "今日は流れが向かんかった。次に向けて、また育ててやるんじゃな。";
+            // レースのふりかえり（何が良くて何が悪かったか）
+            var stats = new List<string>();
+            if (!me.IsPulledOut && winnerTime >= 0 && rank > 1 && me.IsFinished) stats.Add($"1着と {me.FinishTimeSeconds - winnerTime:0.00}秒差");
+            stats.Add($"加速の帯 {me.BoostPadHits}回");
+            int bumps = me.RockHits + me.HazardHits + me.ItemHits;
+            stats.Add(bumps == 0 ? "ノーミス！" : $"ぶつかった {bumps}回");
+            if (me.FurnaceSecondsTotal > 0) stats.Add($"葉脈炉 {me.FurnaceSecondsTotal:0.0}秒");
+            _hud.ShowRaceResult(subtitle, rank, me.Entrant.Name, me.IsPulledOut ? string.Empty : playerTime, rows, buttons, placeOverride, comment, stats);
         }
 
         /// <summary>レース結果を個体へ反映して保存し、Main シーンへ戻る。</summary>
@@ -1057,6 +1410,9 @@ namespace NagaRace.Presentation.Race
             {
                 _playerAiStyle = (AiStyle)(((int)_playerAiStyle + 1) % 3);
             }
+
+            y += h + 4f;
+            if (GUI.Button(new Rect(x, y, w, h), $"進路:{(_manualSteer ? "自分で" : "おまかせ")}")) _manualSteer = !_manualSteer;
 
             y += h + 4f;
             if (GUI.Button(new Rect(x, y, w / 2 - 2, h), $"耐久:{_playerDurability}"))
@@ -1142,6 +1498,49 @@ namespace NagaRace.Presentation.Race
                 block.SetColor(BaseColorId, new Color(0.55f, 0.35f, 0.85f));
                 renderer.SetPropertyBlock(block);
                 _whirlViews[zone] = disc;
+            }
+        }
+
+        /// <summary>悪葉っぱの落としたいが（いが落とし）を水面に浮かべる。当たったか時間切れで消えたものは片づける。</summary>
+        private void SyncDroppedItems()
+        {
+            var items = _simulator.DroppedItems;
+            List<int> expired = null;
+            foreach (var pair in _itemViews)
+            {
+                bool alive = false;
+                foreach (var item in items)
+                {
+                    if (item.Id == pair.Key) alive = true;
+                }
+
+                if (!alive) (expired ?? (expired = new List<int>())).Add(pair.Key);
+            }
+
+            if (expired != null)
+            {
+                foreach (int id in expired)
+                {
+                    Destroy(_itemViews[id]);
+                    _itemViews.Remove(id);
+                }
+            }
+
+            foreach (var item in items)
+            {
+                if (_itemViews.ContainsKey(item.Id)) continue;
+                float width = (float)_balance.Lane.RacerWidthMeters;
+                float halfFree = Mathf.Max(0f, (_geometry.WidthAt(item.Segment, item.Offset) - width) / 2f);
+                var position = _geometry.Point(item.Segment, item.Offset, (float)item.Lateral * halfFree);
+                _itemViews[item.Id] = RiverEnvironmentBuilder.Burr(position, _bankMaterial, item.Id);
+                _vfx.Splash(position, 6);
+            }
+
+            // ぷかぷか浮かせて回す
+            foreach (var pair in _itemViews)
+            {
+                var t = pair.Value.transform;
+                t.Rotate(Vector3.up, 60f * Time.deltaTime, Space.World);
             }
         }
 

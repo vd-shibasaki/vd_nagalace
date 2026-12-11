@@ -19,8 +19,10 @@ namespace NagaRace.EditorTools
         private const string MainScenePath = "Assets/NagaRace/Scenes/Main.unity";
         private const string RaceScenePath = "Assets/NagaRace/Scenes/Race.unity";
         private const string TrainingFolder = UiArtImporter.Folder + "/Training";
+        private const string IconFolder = UiArtImporter.Folder + "/Icons";
+        private const string BrushFontPath = "Assets/NagaRace/Art/Fonts/YujiSyuku-Regular.ttf";
 
-        private static readonly string[] Weather = { "weather_sunny", "weather_cloudy", "weather_rain", "weather_heavy_rain", "weather_wind" };
+        private static readonly string[] Weather = { "weather_sunny", "weather_cloudy", "weather_rain", "weather_heavy_rain", "weather_wind", "weather_typhoon" };
         private static readonly string[] Risk = { "risk_safe", "risk_caution", "risk_danger", "risk_extreme" };
         private static readonly string[] Grade = { "grade_debut", "grade_local", "grade_graded", "grade_g1", "grade_mhr" };
         private static readonly string[] Wound = { "wound_0", "wound_1", "wound_2", "wound_3", "wound_4" };
@@ -77,7 +79,8 @@ namespace NagaRace.EditorTools
             Set(so, "_furnaceEmblem", "furnace_emblem");
             Set(so, "_furnacePlate", "furnace_plate");
             Set(so, "_laurel", "laurel");
-            Set(so, "_logo", "logo");
+            // 【2026-11-27】ユーザー提供のロゴ（art_reference/ロゴ/rogo.png を切り抜き）。白・黒の版は ui_logo_white / ui_logo_black
+            Set(so, "_logo", "logo_brand");
             Set(so, "_koishi", "koishi");
             Set(so, "_navHome", "nav_home");
             Set(so, "_navTraining", "nav_training");
@@ -88,7 +91,16 @@ namespace NagaRace.EditorTools
             SetArray(so, "_risk", Risk);
             SetArray(so, "_grade", Grade);
             SetArray(so, "_wound", Wound);
-            SetTraining(so);
+            SetNamed(so, "_training", TrainingFolder, "train_");
+            SetNamed(so, "_icons", IconFolder, "icon_");
+            Set(so, "_washi", "washi");
+            Set(so, "_seigaiha", "seigaiha");
+            Set(so, "_brushBand", "brush_band");
+            Set(so, "_hanko", "hanko");
+            Set(so, "_cardWafu", "card_wafu");
+            Set(so, "_asanoha", "asanoha");
+            Set(so, "_cardGlass", "card_glass");
+            so.FindProperty("_brushFont").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Font>(BrushFontPath);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
@@ -135,12 +147,15 @@ namespace NagaRace.EditorTools
             so.FindProperty(field).objectReferenceValue = Load(name);
         }
 
-        /// <summary>ならしの絵: Art/Textures/UI/Training/train_<id>.png（Tools/blender/make_training_cards.py の出力）を id ごとに並べる。</summary>
-        private static void SetTraining(SerializedObject so)
+        /// <summary>
+        /// フォルダの &lt;prefix&gt;&lt;id&gt;.png を id ごとに並べる。
+        /// ならしの絵: Training/train_&lt;id&gt;.png（Tools/blender/make_training_cards.py）/ アイコン: Icons/icon_&lt;id&gt;.png（tools/make_ui_wafu.py）
+        /// </summary>
+        private static void SetNamed(SerializedObject so, string field, string folder, string prefix)
         {
-            const string prefix = "train_";
             var sprites = new List<(string id, Sprite sprite)>();
-            foreach (var guid in AssetDatabase.FindAssets("t:Sprite", new[] { TrainingFolder }))
+            if (!AssetDatabase.IsValidFolder(folder)) return;
+            foreach (var guid in AssetDatabase.FindAssets("t:Sprite", new[] { folder }))
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
                 string name = System.IO.Path.GetFileNameWithoutExtension(path);
@@ -150,7 +165,7 @@ namespace NagaRace.EditorTools
             }
 
             sprites.Sort((a, b) => string.CompareOrdinal(a.id, b.id));
-            var property = so.FindProperty("_training");
+            var property = so.FindProperty(field);
             property.arraySize = sprites.Count;
             for (int i = 0; i < sprites.Count; i++)
             {

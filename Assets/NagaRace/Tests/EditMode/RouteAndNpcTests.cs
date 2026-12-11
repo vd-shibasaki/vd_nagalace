@@ -48,6 +48,16 @@ namespace NagaRace.Tests.EditMode
     public class NpcFactoryTests
     {
         [Test]
+        public void 同じレースのNPCは名前が重ならない()
+        {
+            for (ulong seed = 1; seed <= 200; seed++)
+            {
+                var names = NpcFactory.Generate(new NpcSpec(TestData.Species), seed, 7).Select(n => n.Name).ToList();
+                Assert.That(names.Distinct().Count(), Is.EqualTo(names.Count), $"seed {seed}: {string.Join(",", names)}");
+            }
+        }
+
+        [Test]
         public void 同じ大会Seedなら同じ顔ぶれになる()
         {
             var a = NpcFactory.Generate(new NpcSpec(TestData.Species), 2026, 8);

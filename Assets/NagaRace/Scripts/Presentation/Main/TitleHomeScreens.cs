@@ -89,14 +89,32 @@ namespace NagaRace.Presentation.Main
             english.rectTransform.anchorMax = new Vector2(1f, 0f);
             english.rectTransform.offsetMin = new Vector2(0f, 64f);
             english.rectTransform.offsetMax = new Vector2(0f, 120f);
-            var ribbon = UiKit.Panel("Ribbon", logoRoot, UiKit.Accent);
+            // 【2026-11-27】ひとことは深い藍の札（麻の葉・金の縁・両端に朱の菱）に筆文字
+            var ribbon = UiKit.Panel("Ribbon", logoRoot, UiKit.AiDeep);
+            ribbon.sprite = UiSprites.Smooth;
+            ribbon.pixelsPerUnitMultiplier = 5f;
             ribbon.rectTransform.anchorMin = ribbon.rectTransform.anchorMax = new Vector2(0.5f, 0f);
-            ribbon.rectTransform.sizeDelta = new Vector2(620f, 58f);
+            ribbon.rectTransform.sizeDelta = new Vector2(660f, 62f);
             ribbon.rectTransform.anchoredPosition = new Vector2(0f, 26f);
-            ribbon.gameObject.AddComponent<UiGradient>().Set(new Color(0.5f, 0.85f, 0.5f), new Color(0.2f, 0.62f, 0.32f));
-            UiKit.AddShadow(ribbon.gameObject, 5f, 0.3f);
-            var tagline = UiKit.Text("Tagline", ribbon.transform, "<b>小さな流れの、大きな物語。</b>", 32, TextAnchor.MiddleCenter, Color.white);
-            UiKit.Stretch(tagline.rectTransform);
+            ribbon.gameObject.AddComponent<UiGradient>().Set(new Color(1.45f, 1.45f, 1.45f, 1f), Color.white);
+            var ribbonRim = ribbon.gameObject.AddComponent<Outline>();
+            ribbonRim.effectColor = UiKit.GoldLine;
+            ribbonRim.effectDistance = new Vector2(2.5f, -2.5f);
+            UiKit.AddShadow(ribbon.gameObject, 6f, 0.3f);
+            UiKit.AddPattern(ribbon, UiSprites.Asanoha, new Color(1f, 1f, 1f, 0.12f), 0.5f);
+            foreach (float x in new[] { 0.06f, 0.94f })
+            {
+                var diamond = UiKit.Panel("Diamond", ribbon.transform, UiKit.GoldLine, rounded: false);
+                diamond.rectTransform.anchorMin = diamond.rectTransform.anchorMax = new Vector2(x, 0.5f);
+                diamond.rectTransform.sizeDelta = new Vector2(20f, 20f);
+                diamond.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                var fill = UiKit.Panel("Fill", diamond.transform, UiKit.Shu, rounded: false);
+                UiKit.Stretch(fill.rectTransform, 3f, 3f, 3f, 3f);
+            }
+
+            var tagline = UiKit.BrushText("Tagline", ribbon.transform, "小さな流れの、大きな物語。", 34, TextAnchor.MiddleCenter, Color.white);
+            UiKit.Stretch(tagline.rectTransform, 0, 0, 0, 4);
+            tagline.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0.05f, 0.45f);
 
             // ボタン（下の中央）
             var stack = UiKit.VStack("Buttons", root, 22);
@@ -108,7 +126,8 @@ namespace NagaRace.Presentation.Main
             layout.childAlignment = TextAnchor.LowerCenter;
             layout.childForceExpandWidth = false;
             UiKit.StartButton(stack, "はじめから", NewGame, 540, 104);
-            _continue = UiKit.Button(stack, "つづきから", Continue, UiKit.Accent, 540, 90, 38);
+            // 【2026-11-27】「つづきから」は生成りのボタン（金の縁）。決定の金のボタン「はじめから」と並べて、差をはっきりさせる
+            _continue = UiKit.Button(stack, "つづきから", Continue, UiKit.Muted, 540, 90, 38);
         }
 
         public override void OnShow()

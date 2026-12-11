@@ -85,6 +85,8 @@ namespace NagaRace.Tests.EditMode
         }
 
         [Test]
+        // 川幅を広げ流木・水草を足してから全9コース×シードで約200秒かかるため、既定の180秒を延ばす
+        [Timeout(600000)]
         public void A04_勝者タイムが目標時間に収まる()
         {
             foreach (var courseId in TestData.CourseIds)

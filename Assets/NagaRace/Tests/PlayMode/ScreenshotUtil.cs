@@ -112,6 +112,14 @@ namespace NagaRace.Tests.PlayMode
             camera.targetTexture = rt;
             Rescale();
             beforeRender?.Invoke();
+            // 撮影は実際の画面より大きい解像度で描くので、中身の変わらない文字は小さい解像度の字のまま引き伸ばされてにじむ。
+            // 全部の文字を今の拡大率で描き直してから撮る（実機は解像度が変わらないので起きない）
+            foreach (var canvas in canvases)
+            {
+                foreach (var text in canvas.GetComponentsInChildren<UnityEngine.UI.Text>(true)) text.SetAllDirty();
+            }
+
+            Canvas.ForceUpdateCanvases();
             Canvas.ForceUpdateCanvases();
             camera.Render();
             uiCamera.Render();

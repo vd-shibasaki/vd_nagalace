@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using NagaRace.Application.Race;
 using NagaRace.Presentation.App;
 using UnityEngine;
 using UnityEngine.UI;
@@ -45,7 +46,6 @@ namespace NagaRace.Presentation.Race
         private Text _rankText;
         private Text _timeText;
         private Text _sectionText;
-        private Text _speedText;
         private Text _playerLabel;
         private readonly List<Image> _rowHighlights = new List<Image>();
         private readonly List<Image> _rowIcons = new List<Image>();
@@ -68,10 +68,18 @@ namespace NagaRace.Presentation.Race
         private Text _resultText;
         private RectTransform _minimapRoot;
         private Canvas _canvas;
+
+        /// <summary>HUD 全体を出す / 隠す（景色だけのスクリーンショット用）。</summary>
+        public void SetCanvasVisible(bool visible)
+        {
+            if (_canvas != null) _canvas.enabled = visible;
+        }
         private GameObject _commentaryPanel;
         private Image _commentaryBar;
         private Text _commentaryText;
-        private Text _commentaryPrevious;
+        private Image _commentaryFace;
+        private Image _commentaryTag;
+        private Text _commentaryTagText;
         private float _commentaryAge = -1f;
         private RectTransform _hint;
         private Text _hintText;
@@ -80,6 +88,9 @@ namespace NagaRace.Presentation.Race
         private Image _pullGauge;
         private Text _pullText;
         private PullOutButton _pullButton;
+        private GameObject _steerRoot;
+        private HoldButton _steerLeft;
+        private HoldButton _steerRight;
         private Image _woundRing;
         private RawImage _woundFace;
         private Image _woundBack;
@@ -129,11 +140,13 @@ namespace NagaRace.Presentation.Race
             _playRoot.offsetMin = Vector2.zero;
             _playRoot.offsetMax = Vector2.zero;
 
+            _speedLines = SpeedLinesOverlay.Create(_playRoot);
             BuildTopLeft(racerCount);
             BuildTopRight();
             BuildNotices();
             BuildWound();
             BuildPullOut();
+            BuildSteer();
             BuildCommentary();
             BuildHint();
             BuildPlayerLabel(playerName);
@@ -145,11 +158,11 @@ namespace NagaRace.Presentation.Race
 
         /// <summary>ゴール後のリザルト（レース中の HUD は隠す）。</summary>
         public void ShowRaceResult(string course, int playerRank, string playerName, string playerTime, IReadOnlyList<ResultRow> rows, IReadOnlyList<ResultButton> buttons,
-            string placeOverride = null, string comment = null)
+            string placeOverride = null, string comment = null, IReadOnlyList<string> stats = null)
         {
             _playRoot.gameObject.SetActive(false);
             _resultPanel.SetActive(false);
-            _resultView.Show(course, playerRank, playerName, playerTime, rows, buttons, placeOverride, comment);
+            _resultView.Show(course, playerRank, playerName, playerTime, rows, buttons, placeOverride, comment, stats);
         }
 
         private Button _speedButton;
@@ -186,8 +199,10 @@ namespace NagaRace.Presentation.Race
         {
             _riskPanel.SetActive(true);
             _riskImage.color = new Color(1f, 1f, 1f, 0.97f);
-            _riskText.text = $"<size=30>出走前の危険度</size>\n<size=64><b><color=#{ColorUtility.ToHtmlStringRGB(color)}>{label}</color></b></size>\n{reasons}"
-                + (needsConfirm ? "\n\n<size=26>ロストの可能性があります。タップ / Space で出走</size>" : string.Empty);
+            _riskImage.rectTransform.sizeDelta = new Vector2(760f, needsConfirm ? 270f : 240f);
+            _riskText.rectTransform.sizeDelta = new Vector2(720f, _riskImage.rectTransform.sizeDelta.y - 30f);
+            _riskText.text = $"<size=28>出走前の危険度</size>\n<size=56><b><color=#{ColorUtility.ToHtmlStringRGB(color)}>{label}</color></b></size>\n<size=30>{reasons}</size>"
+                + (needsConfirm ? "\n<size=26>ロストの可能性があります。タップ / Space で出走</size>" : string.Empty);
         }
 
         /// <summary>説明パネル（初めてのレースのチュートリアル）。クリック / Space で閉じる。</summary>
@@ -195,6 +210,8 @@ namespace NagaRace.Presentation.Race
         {
             _riskPanel.SetActive(true);
             _riskImage.color = new Color(0.94f, 0.98f, 0.94f, 0.97f);
+            _riskImage.rectTransform.sizeDelta = new Vector2(760f, 340f);
+            _riskText.rectTransform.sizeDelta = new Vector2(720f, 310f);
             _riskText.text = text + "\n\n<size=24>タップ / Space で次へ</size>";
         }
 
@@ -219,8 +236,27 @@ namespace NagaRace.Presentation.Race
         private void BuildRiskPanel()
         {
             var center = new Vector2(0.5f, 0.5f);
-            _riskImage = UiFactory.Panel("RiskPanel", _safeRoot, center, center, new Vector2(0f, 60f), new Vector2(760f, 330f), new Color(0f, 0f, 0f, 0.9f));
-            _riskText = UiFactory.Label("RiskText", _riskImage.transform, _font, 32, TextAnchor.MiddleCenter, center, center, Vector2.zero, new Vector2(720f, 310f), Dark);
+            // 【2026-11-27】画面の上寄せ（出走前のカメラは実況席の2人を映すので、中央に置くと2人が隠れる）
+            var top = new Vector2(0.5f, 1f);
+            _riskImage = UiFactory.Panel("RiskPanel", _safeRoot, top, top, new Vector2(0f, -96f), new Vector2(760f, 250f), Color.white);
+            // 【2026-11-27】和紙の板に金の縁、上に藍の帯（ホーム側のダイアログとそろえる）
+            if (UiSprites.CardWafu != null)
+            {
+                _riskImage.sprite = UiSprites.CardWafu;
+                _riskImage.pixelsPerUnitMultiplier = 1f;
+            }
+
+            var riskRim = _riskImage.gameObject.AddComponent<Outline>();
+            riskRim.effectColor = UiKit.GoldLine;
+            riskRim.effectDistance = new Vector2(2.5f, -2.5f);
+            var riskBand = UiKit.Panel("Band", _riskImage.transform, UiKit.AiDeep, rounded: false);
+            riskBand.rectTransform.anchorMin = new Vector2(0f, 1f);
+            riskBand.rectTransform.anchorMax = new Vector2(1f, 1f);
+            riskBand.rectTransform.pivot = new Vector2(0.5f, 1f);
+            riskBand.rectTransform.offsetMin = new Vector2(14f, -30f);
+            riskBand.rectTransform.offsetMax = new Vector2(-14f, -14f);
+            UiKit.AddPattern(riskBand, UiSprites.Asanoha, new Color(1f, 1f, 1f, 0.14f), 0.4f);
+            _riskText = UiFactory.Label("RiskText", _riskImage.transform, _font, 32, TextAnchor.MiddleCenter, center, center, new Vector2(0f, -8f), new Vector2(720f, 220f), Dark);
             _riskImage.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0.15f, 0.05f, 0.3f);
             _riskPanel = _riskImage.gameObject;
             _riskImage.raycastTarget = true;
@@ -256,7 +292,6 @@ namespace NagaRace.Presentation.Race
             _rankText.text = $"<size=132><b>{playerRank}</b></size><size=56>/{racerCount}</size>";
             _timeText.text = $"<b>{FormatTime(elapsedSeconds)}</b>";
             _sectionText.text = $"{sectionLabel}  <size=22>残り</size> <b>{Mathf.Max(0f, remainingMeters):0}</b><size=22>m</size>";
-            _speedText.text = $"{speed * 3.6f:0} km/h";
         }
 
         public void UpdateRanking(IReadOnlyList<RankingRow> rows)
@@ -287,6 +322,25 @@ namespace NagaRace.Presentation.Race
             }
         }
 
+        /// <summary>【Q-16 改】画面の左右ボタンで押している寄せ（-1 左 / 0 なし / +1 右）。</summary>
+        public int SteerHeld
+        {
+            get
+            {
+                if (_steerRoot == null || !_steerRoot.activeInHierarchy) return 0;
+                int dir = 0;
+                if (_steerLeft.IsHeld) dir -= 1;
+                if (_steerRight.IsHeld) dir += 1;
+                return dir;
+            }
+        }
+
+        /// <summary>【Q-16 改】進路の左右ボタンを出す（「自分で」のときだけ）。</summary>
+        public void SetSteerVisible(bool visible)
+        {
+            if (_steerRoot != null && _steerRoot.activeSelf != visible) _steerRoot.SetActive(visible);
+        }
+
         /// <summary>引き上げボタンを押している（タッチ・クリック）。</summary>
         public bool IsPullOutHeld => _pullButton != null && _pullButton.isActiveAndEnabled && _pullButton.IsHeld;
 
@@ -299,7 +353,7 @@ namespace NagaRace.Presentation.Race
             if (!available) return;
             _pullGauge.fillAmount = progress;
             float beat = emphasize ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3f) : 0f;
-            _pullBack.color = emphasize ? Color.Lerp(new Color(0.55f, 0.3f, 0.1f, 0.75f), new Color(0.85f, 0.45f, 0.12f, 0.85f), beat) : new Color(0.04f, 0.1f, 0.13f, 0.55f);
+            _pullBack.color = emphasize ? Color.Lerp(new Color(0.55f, 0.3f, 0.1f, 0.75f), new Color(0.85f, 0.45f, 0.12f, 0.85f), beat) : new Color(UiKit.AiDeep.r, UiKit.AiDeep.g, UiKit.AiDeep.b, 0.7f);
             _pullText.text = progress > 0f ? "<b>引き上げ…</b>" : "<b>引き上げる</b>\n<size=17>長押し / R</size>";
         }
 
@@ -340,12 +394,17 @@ namespace NagaRace.Presentation.Race
         /// <summary>現在の実況（テスト・デバッグ用）。</summary>
         public string CommentaryLabel => _commentaryText != null ? _commentaryText.text : string.Empty;
 
-        /// <summary>実況欄に1行出す。前の行は上に小さく残す。aboutPlayer なら左の帯をオレンジにする。</summary>
-        public void ShowCommentary(string text, bool aboutPlayer)
+        /// <summary>実況欄に1行出す。前の行は上に小さく残す。aboutPlayer なら左の帯をオレンジにする。lineId で話し手の表情を選ぶ。</summary>
+        public void ShowCommentary(string text, bool aboutPlayer, CommentarySpeaker speaker = CommentarySpeaker.Announcer, string lineId = null)
         {
-            _commentaryPrevious.text = _commentaryText.text;
             _commentaryText.text = text;
             _commentaryBar.color = aboutPlayer ? PlayerHighlight : Green;
+            var color = CommentatorPortraits.ColorOf(speaker);
+            _commentaryTag.color = color;
+            _commentaryTagText.text = $"<b>{CommentaryCast.RoleOf(speaker)}  {CommentaryCast.NameOf(speaker)}</b>";
+            _commentaryFace.sprite = CommentatorPortraits.Of(speaker, lineId);
+            // 解説は少し落ち着いた色の文字にして、実況と見分ける
+            _commentaryText.color = speaker == CommentarySpeaker.Analyst ? new Color(0.88f, 1f, 0.86f) : Color.white;
             _commentaryPanel.SetActive(true);
             _commentaryAge = 0f;
         }
@@ -353,7 +412,6 @@ namespace NagaRace.Presentation.Race
         public void ClearCommentary()
         {
             _commentaryText.text = string.Empty;
-            _commentaryPrevious.text = string.Empty;
             _commentaryPanel.SetActive(false);
             _commentaryAge = -1f;
         }
@@ -370,9 +428,26 @@ namespace NagaRace.Presentation.Race
             _hintTimer = 0f;
         }
 
-        /// <summary>画面上部中央に短い通知を出す（流れに乗った・接触 など）。</summary>
-        public void ShowNotice(string text, Color color)
+        /// <summary>今出ている通知が大事なもの（接触・岩・炉など）か。軽い通知はこれを上書きしない。</summary>
+        private bool _noticeMajor;
+
+        /// <summary>
+        /// 画面上部中央に短い通知を1行だけ出す（流れに乗った・接触 など）。
+        /// minor（流れに乗った・進路など、よく起きる軽いできごと）は、大事な通知が出ている間は出さない。
+        /// 文字を積み重ねると画面がうるさくなるので、常に1行。
+        /// </summary>
+        private SpeedLinesOverlay _speedLines;
+
+        /// <summary>【2026-11-27】画面のふちの集中線（自キャラが加速したとき）。</summary>
+        public void FlashSpeedLines(float seconds, Color color)
         {
+            if (_speedLines != null) _speedLines.Flash(seconds, color);
+        }
+
+        public void ShowNotice(string text, Color color, bool minor = false)
+        {
+            if (minor && _noticeMajor && _noticeTimers[0] > 0.6f) return;
+            _noticeMajor = !minor;
             string label = $"<b>{text}</b>";
             // 同じ文が出ているうちは積まずに出し直す（「流心に乗った！」が縦に並んで読みにくくなるため）
             for (int i = 0; i < _noticeTexts.Count; i++)
@@ -446,9 +521,27 @@ namespace NagaRace.Presentation.Race
         public void ShowHint(string text, float seconds = 2.6f)
         {
             _hintText.text = $"<b>{text}</b>";
+            // 長いひとことは空白で2行に分ける（1行のままだと画面の右端からはみ出す）
+            if (_hintText.preferredWidth > HintMaxTextWidth && text.Contains(" "))
+            {
+                int split = text.IndexOf(' ');
+                _hintText.text = $"<b>{text.Substring(0, split)}\n{text.Substring(split + 1)}</b>";
+            }
+
+            // 吹き出しを文の大きさに合わせる（右端はそろえたまま左へ伸びる）
+            float width = Mathf.Min(_hintText.preferredWidth, HintMaxTextWidth);
+            _hintText.rectTransform.sizeDelta = new Vector2(width, 64f);
+            float height = Mathf.Max(64f, _hintText.preferredHeight);
+            _hintText.rectTransform.sizeDelta = new Vector2(width, height);
+            _hint.sizeDelta = new Vector2(Mathf.Max(300f, width + 40f), height + 8f);
             _hint.gameObject.SetActive(true);
             _hintTimer = seconds;
         }
+
+        /// <summary>吹き出しの文の幅の上限（これを超えたら折り返す）。</summary>
+        private const float HintMaxTextWidth = 520f;
+        /// <summary>吹き出しの右端と画面の右端の間（今のテキスト量が入る 300 幅の吹き出しで、従来と同じ位置）。</summary>
+        private const float HintRightMargin = 20f;
 
         /// <summary>自キャラの頭上ラベル。screenPosition はスクリーン座標（z &lt; 0 なら非表示）。</summary>
         public void UpdatePlayerLabel(Vector3 screenPosition)
@@ -462,7 +555,7 @@ namespace NagaRace.Presentation.Race
                 (RectTransform)_canvas.transform, screenPosition, null, out var local);
             var rect = (RectTransform)_playerLabel.transform;
             var position = local + new Vector2(0f, 34f);
-            // 上の通知（3行ぶん）と下の炉・実況の帯にはかぶせない
+            // 上の通知（1行）と下の炉・実況の帯にはかぶせない
             float halfHeight = ((RectTransform)_canvas.transform).rect.height / 2f;
             position.y = Mathf.Clamp(position.y, -halfHeight + PlayerLabelBottomMargin, halfHeight - PlayerLabelTopMargin);
             rect.anchoredPosition = position;
@@ -508,7 +601,9 @@ namespace NagaRace.Presentation.Race
                 var c = _commentaryText.color;
                 c.a = e;
                 _commentaryText.color = c;
-                _commentaryText.rectTransform.anchoredPosition = new Vector2(24f, -44f - 14f * (1f - e));
+                _commentaryText.rectTransform.anchoredPosition = new Vector2(130f, -46f - 14f * (1f - e));
+                // 顔は話し始めにぴょこっと弾む
+                _commentaryFace.rectTransform.localScale = Vector3.one * (1f + Mathf.Sin(t * Mathf.PI) * 0.12f);
                 if (t >= 1f) _commentaryAge = -1f;
             }
 
@@ -530,7 +625,7 @@ namespace NagaRace.Presentation.Race
                 float appear = Mathf.Clamp01((2.6f - _hintTimer) / 0.2f);
                 float bob = Mathf.Sin(Time.unscaledTime * 5f) * 4f;
                 _hint.localScale = Vector3.one * Mathf.Lerp(0.6f, 1f, 1f - (1f - appear) * (1f - appear));
-                _hint.anchoredPosition = new Vector2(-170f, 262f + bob);
+                _hint.anchoredPosition = new Vector2(-HintRightMargin, 262f + bob);
                 if (_hintTimer <= 0f) _hint.gameObject.SetActive(false);
             }
         }
@@ -606,12 +701,10 @@ namespace NagaRace.Presentation.Race
             clock.raycastTarget = false;
             _timeText = UiFactory.Label("Time", timer.transform, _font, 36, TextAnchor.MiddleLeft, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(70f, 0f), new Vector2(220f, 60f), Color.white);
             Object.Destroy(_timeText.GetComponent<Outline>());
-            var speedPill = UiFactory.Panel("SpeedPill", _playRoot, anchor, anchor, new Vector2(-28f, -96f), new Vector2(170f, 36f), Glass);
-            _speedText = UiFactory.Label("Speed", speedPill.transform, _font, 24, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(170f, 36f), Color.white);
-            Object.Destroy(_speedText.GetComponent<Outline>());
+            // 速さ（km/h）は判断に使わない数字なので出さない（画面の文字を減らす）
 
             // ミニマップ（景色が透ける薄い板）
-            var panel = UiFactory.Panel("MinimapPanel", _playRoot, anchor, anchor, new Vector2(-28f, -144f), new Vector2(420f, 260f), new Color(0.04f, 0.12f, 0.16f, 0.32f));
+            var panel = UiFactory.Panel("MinimapPanel", _playRoot, anchor, anchor, new Vector2(-28f, -104f), new Vector2(420f, 260f), new Color(0.04f, 0.12f, 0.16f, 0.32f));
             if (UiSprites.MinimapFrame != null)
             {
                 // ガラスに白い二重の縁（race_ui_design.png ④）
@@ -628,9 +721,10 @@ namespace NagaRace.Presentation.Race
         private void BuildNotices()
         {
             var anchor = new Vector2(0.5f, 1f);
-            for (int i = 0; i < 3; i++)
+            // 1行だけ（積み重ねない）
+            for (int i = 0; i < 1; i++)
             {
-                var notice = UiFactory.Label($"Notice{i}", _playRoot, _font, i == 0 ? 46 : 28, TextAnchor.MiddleCenter, anchor, new Vector2(0.5f, 0.5f), new Vector2(0f, i == 0 ? -64f : -76f - i * 44f), new Vector2(900f, i == 0 ? 64f : 42f), Color.white);
+                var notice = UiFactory.Label($"Notice{i}", _playRoot, _font, i == 0 ? 50 : 28, TextAnchor.MiddleCenter, anchor, new Vector2(0.5f, 0.5f), new Vector2(0f, i == 0 ? -64f : -76f - i * 44f), new Vector2(900f, i == 0 ? 64f : 42f), Color.white);
                 StyleNotice(notice, i == 0 ? 1f : 0.6f);
 
                 notice.text = string.Empty;
@@ -722,21 +816,51 @@ namespace NagaRace.Presentation.Race
             _pullBack.gameObject.SetActive(false);
         }
 
-        /// <summary>実況欄（下中央。字幕のように読む）。</summary>
+        /// <summary>
+        /// 【Q-16 改】進路の左右ボタン（右下・引き上げの上。右手の親指で寄せ、左手の親指で炉を回す）。
+        /// 押している間だけ寄せ続ける。キーは ← → / A D。
+        /// </summary>
+        private void BuildSteer()
+        {
+            var anchor = new Vector2(1f, 0f);
+            var root = UiFactory.Rect("Steer", _playRoot, anchor, anchor, new Vector2(-28f, 232f), new Vector2(380f, 120f));
+            _steerRoot = root.gameObject;
+            _steerLeft = SteerButton(root, "◀", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f));
+            _steerRight = SteerButton(root, "▶", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f));
+            var hint = UiFactory.Label("Hint", root, _font, 17, TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(380f, 26f), new Color(1f, 1f, 1f, 0.85f));
+            hint.text = "進路  ← → / A D";
+            _steerRoot.SetActive(false);
+        }
+
+        private HoldButton SteerButton(RectTransform parent, string label, Vector2 anchor, Vector2 pivot)
+        {
+            var back = UiFactory.Panel(label == "◀" ? "Left" : "Right", parent, anchor, pivot, Vector2.zero, new Vector2(180f, 120f), Glass);
+            back.raycastTarget = true;
+            UiFactory.AddGlassRim(back);
+            var text = UiFactory.Label("Label", back.transform, _font, 54, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180f, 120f), Color.white);
+            text.text = label;
+            text.raycastTarget = false;
+            return back.gameObject.AddComponent<HoldButton>();
+        }
+
+        /// <summary>実況欄（下中央。字幕のように読む）。左に話し手の顔、上に役と名前の札。</summary>
         private void BuildCommentary()
         {
             var anchor = new Vector2(0.5f, 0f);
-            var panel = UiFactory.Panel("Commentary", _playRoot, anchor, anchor, new Vector2(130f, 32f), new Vector2(600f, 112f), Glass);
+            var panel = UiFactory.Panel("Commentary", _playRoot, anchor, anchor, new Vector2(130f, 28f), new Vector2(720f, 136f), Glass);
             _commentaryPanel = panel.gameObject;
 
             var top = new Vector2(0f, 1f);
-            _commentaryBar = UiFactory.Panel("Bar", panel.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(8f, 90f), Green);
-            var tag = UiFactory.Panel("Tag", panel.transform, top, top, new Vector2(26f, -10f), new Vector2(80f, 28f), Green);
-            UiFactory.Label("Label", tag.transform, _font, 18, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(80f, 28f), Color.white).text = "<b>実況</b>";
-            _commentaryPrevious = UiFactory.Label("Previous", panel.transform, _font, 18, TextAnchor.MiddleLeft, top, top, new Vector2(118f, -10f), new Vector2(464f, 28f), new Color(0.8f, 0.86f, 0.88f));
-            _commentaryPrevious.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _commentaryPrevious.verticalOverflow = VerticalWrapMode.Truncate;
-            _commentaryText = UiFactory.Label("Text", panel.transform, _font, 28, TextAnchor.UpperLeft, top, top, new Vector2(24f, -44f), new Vector2(560f, 66f), Color.white);
+            _commentaryBar = UiFactory.Panel("Bar", panel.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(8f, 112f), Green);
+            // 話し手の顔（丸）。板から少しはみ出させて目立たせる
+            _commentaryFace = UiFactory.Rect("Face", panel.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 2f), new Vector2(108f, 108f)).gameObject.AddComponent<Image>();
+            _commentaryFace.raycastTarget = false;
+            _commentaryFace.preserveAspect = true;
+            _commentaryTag = UiFactory.Panel("Tag", panel.transform, top, top, new Vector2(130f, -10f), new Vector2(170f, 30f), Green);
+            _commentaryTagText = UiFactory.Label("Label", _commentaryTag.transform, _font, 19, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(170f, 30f), Color.white);
+            _commentaryTagText.text = "<b>実況</b>";
+            // 前の行は出さない（1行を大きく読ませる。ダビスタの実況字幕のように）
+            _commentaryText = UiFactory.Label("Text", panel.transform, _font, 28, TextAnchor.UpperLeft, top, top, new Vector2(130f, -46f), new Vector2(576f, 84f), Color.white);
             // 暗い板の上の白文字は縁取りなし（にじんで見えるため）
             Object.Destroy(_commentaryText.GetComponent<Outline>());
             _commentaryText.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -748,7 +872,8 @@ namespace NagaRace.Presentation.Race
         private void BuildHint()
         {
             var anchor = new Vector2(1f, 0f);
-            var bubble = UiFactory.Panel("Hint", _playRoot, anchor, new Vector2(0.5f, 0f), new Vector2(-170f, 262f), new Vector2(300f, 68f), Color.white);
+            // 右下を基準にして、文が長いときは左へ伸ばす
+            var bubble = UiFactory.Panel("Hint", _playRoot, anchor, new Vector2(1f, 0f), new Vector2(-HintRightMargin, 262f), new Vector2(300f, 68f), Color.white);
             bubble.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0.1f, 0.2f, 0.3f);
             if (UiSprites.Bubble != null && UiSprites.BubbleTail != null)
             {
@@ -793,7 +918,7 @@ namespace NagaRace.Presentation.Race
         }
 
         /// <summary>頭上ラベルを置かない画面の上端・下端の帯（参照解像度での px）。</summary>
-        private const float PlayerLabelTopMargin = 230f;
+        private const float PlayerLabelTopMargin = 150f;
         private const float PlayerLabelBottomMargin = 290f;
 
         private static string FormatTime(float seconds)

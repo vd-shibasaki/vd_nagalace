@@ -16,6 +16,22 @@ namespace NagaRace.Domain.Race
         Whirl,
         /// <summary>【Q-15】炉冷まし: 炉が稼働中の相手のブーストを一時的に下げる（旧: 葉力妨害）。</summary>
         FurnaceCool,
+        /// <summary>いが落とし: 自分の後ろの水面に栗のいがを落とす。当たった相手は減速して姿勢を崩す。</summary>
+        Drop,
+    }
+
+    /// <summary>悪葉っぱが水面に落としたいが（いが落とし）。誰かが当たるか、時間がたつと消える。</summary>
+    public sealed class DroppedItem
+    {
+        /// <summary>落とした順の番号（見た目の対応づけに使う）。</summary>
+        public int Id { get; internal set; }
+        public FlowSegment Segment { get; internal set; }
+        /// <summary>Segment の始点からの距離（m）。</summary>
+        public double Offset { get; internal set; }
+        /// <summary>横位置 -1〜+1。</summary>
+        public double Lateral { get; internal set; }
+        public int ExpireTick { get; internal set; }
+        public int OwnerIndex { get; internal set; }
     }
 
     /// <summary>渦で荒れた区間。</summary>
@@ -35,8 +51,13 @@ namespace NagaRace.Domain.Race
     public sealed partial class RaceSimulator
     {
         private readonly List<WhirlZone> _whirlZones = new List<WhirlZone>();
+        private readonly List<DroppedItem> _droppedItems = new List<DroppedItem>();
+        private int _nextDroppedItemId;
 
         public IReadOnlyList<WhirlZone> WhirlZones => _whirlZones;
+
+        /// <summary>水面に残っているいが（いが落とし）。</summary>
+        public IReadOnlyList<DroppedItem> DroppedItems => _droppedItems;
 
         private bool IsObstructorSpecies(RaceEntrant entrant)
         {
@@ -59,6 +80,38 @@ namespace NagaRace.Domain.Race
         private void ExpireWhirlZones(int tick)
         {
             if (_whirlZones.Count > 0) _whirlZones.RemoveAll(z => z.ExpireTick <= tick);
+            if (_droppedItems.Count > 0) _droppedItems.RemoveAll(d => d.ExpireTick <= tick);
+        }
+
+        /// <summary>この位置で当たるいが（落とした本人には当たらない）。無ければ null。</summary>
+        private DroppedItem DroppedItemAt(RacerState racer, FlowSegment segment, double offset, double lateral)
+        {
+            if (_droppedItems.Count == 0) return null;
+            var drop = _balance.Obstruction.Drop;
+            double x = LateralMeters(segment, lateral);
+            foreach (var item in _droppedItems)
+            {
+                if (item.Segment != segment || item.OwnerIndex == racer.Index) continue;
+                if (Math.Abs(offset - item.Offset) > drop.LengthMeters / 2.0) continue;
+                if (Math.Abs(x - LateralMeters(segment, item.Lateral)) < (drop.WidthMeters + _balance.Lane.RacerWidthMeters) / 2.0) return item;
+            }
+
+            return null;
+        }
+
+        /// <summary>いがに当たった: 減速・姿勢崩れ・小さな傷（妨害扱いなので Lost しない: 10 C-03）。いがは消える。</summary>
+        private void UpdateDroppedItemHit(RacerState racer, int tick)
+        {
+            var item = DroppedItemAt(racer, racer.Segment, racer.Offset, racer.Lateral);
+            if (item == null) return;
+            var drop = _balance.Obstruction.Drop;
+            _droppedItems.Remove(item);
+            double resist = racer.IsFurnaceActive ? _furnace.ContactSlowdownMultiplier : 1.0;
+            _pendingSpeed[racer.Index] = Math.Min(_pendingSpeed[racer.Index], racer.CurrentSpeed * (1.0 - drop.Slowdown * resist));
+            racer.StunRemaining = Math.Max(racer.StunRemaining, drop.StunSeconds * resist);
+            racer.ItemHits++;
+            _events.Add(new RaceEvent(tick, RaceEventType.ItemHit, racer.Index, racer.Segment.Id, item.OwnerIndex, item.Id));
+            ApplyDamage(racer, drop.Damage, DamageCause.Obstruction, tick, majorIncident: false);
         }
 
         /// <summary>この位置が渦の中か。</summary>
@@ -124,7 +177,26 @@ namespace NagaRace.Domain.Race
                     Spend(racer, ObstructionSkill.FurnaceCool, o.FurnaceCool);
                     target.FurnaceCoolRemaining = o.FurnaceCool.DurationSeconds;
                     _events.Add(new RaceEvent(tick, RaceEventType.SkillUsed, racer.Index, racer.Segment.Id, target.Index, (int)ObstructionSkill.FurnaceCool));
+                    return;
                 }
+            }
+
+            // いが落とし: すぐ後ろに相手がいるときだけ、自分の後ろの水面に落とす
+            if (o.Drop.CooldownSeconds > 0 && Ready(racer, ObstructionSkill.Drop, o.Drop) && racer.Offset >= o.Drop.DropBehindMeters
+                && CountBehind(racer, o.Drop.TriggerBehindMeters) >= 1)
+            {
+                Spend(racer, ObstructionSkill.Drop, o.Drop);
+                var item = new DroppedItem
+                {
+                    Id = _nextDroppedItemId++,
+                    Segment = racer.Segment,
+                    Offset = racer.Offset - o.Drop.DropBehindMeters,
+                    Lateral = racer.Lateral,
+                    ExpireTick = tick + (int)Math.Round(o.Drop.DurationSeconds * TickRate),
+                    OwnerIndex = racer.Index,
+                };
+                _droppedItems.Add(item);
+                _events.Add(new RaceEvent(tick, RaceEventType.SkillUsed, racer.Index, racer.Segment.Id, -1, (int)ObstructionSkill.Drop));
             }
         }
 

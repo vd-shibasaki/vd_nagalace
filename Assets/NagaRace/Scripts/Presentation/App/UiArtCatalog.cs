@@ -56,6 +56,26 @@ namespace NagaRace.Presentation.App
         [Header("ならしの絵（Tools/blender/make_training_cards.py）")]
         [SerializeField] private TrainingArt[] _training = new TrainingArt[0];
 
+        [Header("実況・解説の顔（tools/make_commentator_faces.py）")]
+        [SerializeField] private Sprite[] _announcer = new Sprite[3];
+        [SerializeField] private Sprite[] _analyst = new Sprite[3];
+
+        [Header("和風（tools/make_ui_wafu.py。2026-11-26）")]
+        [Tooltip("見出しの筆文字（Yuji Syuku、OFL）。本文は丸ゴシックのまま")]
+        [SerializeField] private Font _brushFont;
+        [SerializeField] private Sprite _washi;
+        [SerializeField] private Sprite _seigaiha;
+        [SerializeField] private Sprite _brushBand;
+        [SerializeField] private Sprite _hanko;
+        [SerializeField] private Sprite _cardWafu;
+        [Tooltip("麻の葉（タイル。白い線。2026-11-27）")]
+        [SerializeField] private Sprite _asanoha;
+        [Tooltip("すけるカード（金の二重線。2026-11-27）")]
+        [SerializeField] private Sprite _cardGlass;
+
+        [Header("アイコン（Art/Textures/UI/Icons/icon_<id>.png）")]
+        [SerializeField] private TrainingArt[] _icons = new TrainingArt[0];
+
         public Sprite Rounded => _rounded;
         public Sprite RoundedSmall => _roundedSmall;
         public Sprite Card => _card;
@@ -89,14 +109,27 @@ namespace NagaRace.Presentation.App
         public Sprite NavTournament => _navTournament;
         public Sprite NavLeaf => _navLeaf;
         public Sprite NavTree => _navTree;
+        public Font BrushFont => _brushFont;
+        public Sprite Washi => _washi;
+        public Sprite Seigaiha => _seigaiha;
+        public Sprite BrushBand => _brushBand;
+        public Sprite Hanko => _hanko;
+        public Sprite CardWafu => _cardWafu;
+        public Sprite Asanoha => _asanoha;
+        public Sprite CardGlass => _cardGlass;
+
+        /// <summary>アイコン（id は "stats_flowspeed" など。能力キーの "." を "_" にして小文字）。なければ null。</summary>
+        public Sprite Icon(string id) => Find(_icons, id);
 
         /// <summary>ならしのカードの絵（id は trainings.json の id）。なければ null。</summary>
-        public Sprite Training(string trainingId)
+        public Sprite Training(string trainingId) => Find(_training, trainingId);
+
+        private static Sprite Find(TrainingArt[] entries, string id)
         {
-            if (_training == null || string.IsNullOrEmpty(trainingId)) return null;
-            foreach (var entry in _training)
+            if (entries == null || string.IsNullOrEmpty(id)) return null;
+            foreach (var entry in entries)
             {
-                if (entry.Id == trainingId) return entry.Sprite;
+                if (entry.Id == id) return entry.Sprite;
             }
 
             return null;
@@ -114,6 +147,12 @@ namespace NagaRace.Presentation.App
         /// <summary>傷みの5段階（0 元気 … 4 限界）。</summary>
         public Sprite Wound(int index) => At(_wound, index);
 
+        /// <summary>実況カワウソの顔（0 通常 / 1 興奮 / 2 笑い）。</summary>
+        public Sprite Announcer(int index) => At(_announcer, index);
+
+        /// <summary>解説カメの顔（0 通常 / 1 考え中 / 2 びっくり）。</summary>
+        public Sprite Analyst(int index) => At(_analyst, index);
+
         private static Sprite At(Sprite[] sprites, int index)
         {
             if (sprites == null || index < 0 || index >= sprites.Length) return null;
@@ -121,7 +160,7 @@ namespace NagaRace.Presentation.App
         }
     }
 
-    /// <summary>ならしの id と絵の組。</summary>
+    /// <summary>id と絵の組（ならしの絵・アイコン）。</summary>
     [System.Serializable]
     public struct TrainingArt
     {

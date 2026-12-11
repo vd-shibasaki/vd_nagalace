@@ -38,6 +38,7 @@ namespace NagaRace.Domain.Race
         {
             var random = RandomStreams.Create(tournamentSeed, RandomStreams.SharedIndex, RandomStreamId.Generation);
             var result = new List<RaceEntrant>(count);
+            var usedNames = new HashSet<string>();
             for (int i = 0; i < count; i++)
             {
                 var species = spec.SpeciesPool[random.Range(0, spec.SpeciesPool.Count)];
@@ -57,7 +58,12 @@ namespace NagaRace.Domain.Race
                     RollAffinity(random, species, AffinityType.Middle),
                     RollAffinity(random, species, AffinityType.Long));
                 var personality = RollPersonality(random, species);
-                string name = Names[random.Range(0, Names.Length)];
+                // 同じレースに同じ名前が並ぶと見分けられないので、使われていたら次の空いている名前へずらす
+                // （乱数を引く回数と順番は変えない = 能力・レース結果は変わらない）
+                int nameIndex = random.Range(0, Names.Length);
+                for (int k = 0; k < Names.Length && usedNames.Contains(Names[nameIndex]); k++) nameIndex = (nameIndex + 1) % Names.Length;
+                string name = Names[nameIndex];
+                usedNames.Add(name);
                 // 種類ごとの葉脈炉の個性。能力の乱数の順番を変えないよう、別の系列で引く
                 var furnace = RollFurnace(RandomStreams.Create(tournamentSeed, 1000 + i, RandomStreamId.Generation), species, spec.StatOffset);
 

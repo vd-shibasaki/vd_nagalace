@@ -2,6 +2,7 @@
 //   uv0 = (横位置 m, 流れ方向の距離 m)
 //   uv1 = (流速 m/s, 泡の強さ 0〜1)
 //   uv2 = (川幅の端から外へ何 m か, 岸の泡の線の位置 m + 2)。池など uv2 の無いメッシュは 0（泡の線なし）
+//   uv3 = (流れの遅さ 0〜1, 未使用)。岸の遅い帯・岩の裏のよどみ。遅い所は緑がかった濁った色と、ゆっくり漂う泡の粒で見せる
 //   color = (流心への近さ, 渦の強さ, 深さ, 荒れ)
 // 物理演算は使わない。手続き的なノイズを流速で流して見せる。
 Shader "NagaRace/RiverWater"
@@ -15,6 +16,7 @@ Shader "NagaRace/RiverWater"
         _FlowScroll ("Flow Scroll", Float) = 0.35
         _RippleScale ("Ripple Scale", Float) = 0.45
         _Specular ("Specular", Range(0, 2)) = 0.9
+        _SlowColor ("Slow Water", Color) = (0.2, 0.44, 0.32, 1)
     }
 
     SubShader
@@ -43,6 +45,7 @@ Shader "NagaRace/RiverWater"
                 float _FlowScroll;
                 float _RippleScale;
                 half _Specular;
+                half4 _SlowColor;
             CBUFFER_END
 
             struct Attributes
@@ -52,6 +55,7 @@ Shader "NagaRace/RiverWater"
                 float2 uv0 : TEXCOORD0;
                 float2 uv1 : TEXCOORD1;
                 float2 uv2 : TEXCOORD2;
+                float2 uv3 : TEXCOORD3;
                 half4 color : COLOR;
             };
 
@@ -64,6 +68,7 @@ Shader "NagaRace/RiverWater"
                 half4 color : TEXCOORD3;
                 half fogFactor : TEXCOORD4;
                 float2 uv2 : TEXCOORD5;
+                float2 uv3 : TEXCOORD6;
             };
 
             float Hash(float2 p)
@@ -127,6 +132,7 @@ Shader "NagaRace/RiverWater"
                 o.uv0 = input.uv0;
                 o.uv1 = input.uv1;
                 o.uv2 = input.uv2;
+                o.uv3 = input.uv3;
                 o.color = input.color;
                 o.fogFactor = ComputeFogFactor(o.positionCS.z);
                 return o;
@@ -158,6 +164,9 @@ Shader "NagaRace/RiverWater"
                 half3 water = lerp(_ShallowColor.rgb, _DeepColor.rgb, saturate(depth));
                 water = lerp(water, water * 1.12 + 0.03, core * 0.6);
                 water *= lerp(1.0, 0.82, whirl);
+                // 流れの遅い所: 緑がかった濁った色（遠くからでも「ここは遅い」と分かるように）
+                half slow = sqrt(saturate(i.uv3.x));
+                water = lerp(water, _SlowColor.rgb, slow * 0.72);
 
                 // 流心の白い筋: 流れ方向に長く伸びた明るい線
                 float streakNoise = Noise(float2(uv.x * 1.8 + 7.0, (uv.y - scroll * 1.6) * 0.07));
@@ -214,6 +223,11 @@ Shader "NagaRace/RiverWater"
                 float glint = Noise(sp * 2.0 + float2(0, t * 0.7)) * Noise(sp * 3.7 - float2(t * 0.5, 0));
                 float sparkle = smoothstep(0.7, 0.86, glint) * (0.5 + fresnel * 1.5) * shadow * (1.0 - foam);
                 color += sparkle * mainLight.color * 0.8;
+
+                // 遅い所に漂う泡の粒（流れに乗らず、ゆっくりその場で揺れる）
+                float2 dp = float2(uv.x * 1.6, uv.y * 0.9 - t * 0.25);
+                float dots = smoothstep(0.82, 0.9, Noise(dp * 2.3)) * smoothstep(0.3, 0.7, Noise(dp * 0.7 + 5.0));
+                color = lerp(color, _FoamColor.rgb * 0.92, dots * slow * 0.7);
 
                 color = MixFog(color, i.fogFactor);
                 return half4(color, 1.0);

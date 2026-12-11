@@ -61,6 +61,11 @@ namespace NagaRace.Domain.Race
         public int MaxDurability { get; }
         /// <summary>プレイヤーの「おまかせ炉」設定（03 §6）。NPC は常に AI が炉を操作する。</summary>
         public bool AutoFurnace { get; }
+        /// <summary>
+        /// 【Q-16 改】進路を「自分で」操作する（レース前に選ぶ。03 §6）。false なら位置取り AI にまかせる。
+        /// NPC は常に AI。プレイヤーでも進路の入力を送らなければまっすぐ流れる。
+        /// </summary>
+        public bool ManualSteer { get; private set; }
         /// <summary>成長フェーズによる速度倍率（09 M6）。</summary>
         public double SpeedMultiplier { get; }
         /// <summary>見た目（Q-41。演出だけで、レースの計算には使わない）。</summary>
@@ -96,6 +101,14 @@ namespace NagaRace.Domain.Race
         public RaceEntrant WithAiStyle(AiStyle aiStyle) => Copy(aiStyle: aiStyle);
         public RaceEntrant AsPlayer(bool autoFurnace = false) => Copy(isPlayer: true, autoFurnace: autoFurnace);
 
+        /// <summary>【Q-16 改】進路の操作（true = 自分で / false = おまかせ）を差し替える。プレイヤーにだけ効く。</summary>
+        public RaceEntrant WithManualSteer(bool manualSteer)
+        {
+            var copy = Copy();
+            copy.ManualSteer = manualSteer;
+            return copy;
+        }
+
         private RaceEntrant Copy(
             CharacterStats stats = null,
             Personality? personality = null,
@@ -124,6 +137,7 @@ namespace NagaRace.Domain.Race
             {
                 Appearance = Appearance,
                 MutationId = MutationId,
+                ManualSteer = ManualSteer,
             };
         }
     }

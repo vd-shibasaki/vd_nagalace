@@ -120,6 +120,23 @@ namespace NagaRace.Application.Game
         public RiskReport Risk { get; set; }
         public string CharacterId { get; set; }
         public int PlayerIndex => 0;
+        /// <summary>【16 U-06】出走表の予想（印・得意・苦手）。枠順に並ぶ。</summary>
+        public List<EntrantForecast> Forecasts { get; set; } = new List<EntrantForecast>();
+    }
+
+    /// <summary>【16 U-10】リザルトの着順表の1行。</summary>
+    public sealed class StandingRow
+    {
+        public int Rank { get; set; }
+        public string Name { get; set; }
+        public string SpeciesId { get; set; }
+        public string EntrantId { get; set; }
+        public bool IsPlayer { get; set; }
+        public bool Finished { get; set; }
+        public double TimeSeconds { get; set; }
+        public string TimeLabel { get; set; }
+        /// <summary>出走前の印（予想が当たったかを見せる）。</summary>
+        public ForecastMark Mark { get; set; }
     }
 
     /// <summary>レース後の結果（03 §8 Result）。</summary>
@@ -143,6 +160,14 @@ namespace NagaRace.Application.Game
         /// <summary>【v1.2】レースの翌朝に寿命が尽きて散った（ParentTree に登録済み）。</summary>
         public bool Fallen { get; set; }
         public ParentTree ParentTree { get; set; }
+        /// <summary>【16 U-10】全体の着順（着順の順）。</summary>
+        public List<StandingRow> Standings { get; } = new List<StandingRow>();
+        /// <summary>
+        /// 【16 U-10】着差（秒）。勝ったときは2着との差、負けたときは1着との差。完走していなければ 0。
+        /// </summary>
+        public double MarginSeconds { get; set; }
+        /// <summary>出走前の自分の予想順位（1始まり。予想がなければ 0）。</summary>
+        public int ForecastRank { get; set; }
     }
 
     /// <summary>
@@ -193,7 +218,8 @@ namespace NagaRace.Application.Game
             return list;
         }
 
-        public PreparedRace Prepare(GameSession session, string tournamentId, string characterId, AiStyle aiStyle, bool autoFurnace)
+        /// <param name="manualSteer">【Q-16 改】進路を自分で操作する（false = おまかせ）。</param>
+        public PreparedRace Prepare(GameSession session, string tournamentId, string characterId, AiStyle aiStyle, bool autoFurnace, bool manualSteer = false)
         {
             var balance = _balance.Load();
             if (!IsRaceDay(session)) throw new InvalidOperationException("今日はレースの日ではありません。");
@@ -203,9 +229,10 @@ namespace NagaRace.Application.Game
             if (!TournamentSchedule.IsEligible(tournament, character, balance.Grades, out string reason, session.Day)) throw new InvalidOperationException(reason);
 
             var course = _courses.Get(tournament.CourseId);
-            var conditions = session.TodayConditions(balance);
+            // 格が上の大会ほど流れが速い（04 §2.2）
+            var conditions = session.TodayConditions(balance).WithFlowSpeed(Grades.FlowSpeedMultiplier(tournament.Grade, balance.Grades));
             var phase = character.PhaseOn(session.Day);
-            var player = RaceEntrant.FromCharacter(character, true, aiStyle, autoFurnace, GrowthRules.RaceSpeedMultiplier(phase, balance));
+            var player = RaceEntrant.FromCharacter(character, true, aiStyle, autoFurnace, GrowthRules.RaceSpeedMultiplier(phase, balance)).WithManualSteer(manualSteer);
 
             // NPC は大会Seed（世界Seed・日・大会）で決まる
             ulong tournamentSeed = session.WorldSeed ^ RandomStreams.SplitMix64((ulong)session.Day) ^ RandomStreams.StableHash(tournament.Id);
@@ -213,13 +240,51 @@ namespace NagaRace.Application.Game
             entrants.AddRange(NpcFactory.Generate(new NpcSpec(_species.GetAll(), tournament.NpcStatOffset), tournamentSeed, balance.Race.EntrantCount - 1, tournament.Id));
 
             ulong raceSeed = RandomStreams.SplitMix64(tournamentSeed ^ RandomStreams.StableHash(characterId));
+            var request = new RaceRequest(course, entrants, conditions, raceSeed);
             return new PreparedRace
             {
                 Tournament = tournament,
-                Request = new RaceRequest(course, entrants, conditions, raceSeed),
+                Request = request,
                 Risk = RiskAssessment.Evaluate(course, conditions, player, balance),
                 CharacterId = characterId,
+                Forecasts = EntryForecast.Evaluate(request, balance),
             };
+        }
+
+        /// <summary>【16 U-10】着順表と着差を埋める（表示用。ゲームの状態は変えない）。</summary>
+        private static void FillStandings(RaceDayOutcome outcome, PreparedRace race, RaceResult result)
+        {
+            var entrants = race.Request.Entrants;
+            foreach (var p in result.Placings.OrderBy(p => p.Rank))
+            {
+                var e = entrants[p.EntrantIndex];
+                var forecast = race.Forecasts?.FirstOrDefault(f => f.EntrantIndex == p.EntrantIndex);
+                outcome.Standings.Add(new StandingRow
+                {
+                    Rank = p.Rank,
+                    Name = e.Name,
+                    SpeciesId = e.SpeciesId,
+                    EntrantId = e.Id,
+                    IsPlayer = p.EntrantIndex == race.PlayerIndex,
+                    Finished = p.Finished,
+                    TimeSeconds = p.FinishTimeSeconds,
+                    TimeLabel = p.Finished ? p.FormatTime() : "―",
+                    Mark = forecast?.Mark ?? ForecastMark.None,
+                });
+            }
+
+            var me = outcome.Placing;
+            outcome.ForecastRank = race.Forecasts?.FirstOrDefault(f => f.EntrantIndex == race.PlayerIndex)?.ForecastRank ?? 0;
+            if (!me.Finished) return;
+            var finished = result.Placings.Where(p => p.Finished).OrderBy(p => p.Rank).ToList();
+            if (me.Rank == 1)
+            {
+                if (finished.Count > 1) outcome.MarginSeconds = finished[1].FinishTimeSeconds - me.FinishTimeSeconds;
+            }
+            else if (finished.Count > 0)
+            {
+                outcome.MarginSeconds = me.FinishTimeSeconds - finished[0].FinishTimeSeconds;
+            }
         }
 
         /// <summary>この葉っぱが出られる一番上の格（新葉戦は数えない）。</summary>
@@ -250,6 +315,7 @@ namespace NagaRace.Application.Game
                 Won = placing.Rank == 1 && placing.Finished,
                 Lost = placing.Lost,
             };
+            FillStandings(outcome, race, result);
 
             // 【Q-33・Q-34】賞金は着順と格で決まり、葉っぱの獲得賞金と所持金の両方に入る（引き上げ・ロストは賞金なし）
             character.RecordEntry(race.Tournament.Id);

@@ -18,6 +18,9 @@ namespace NagaRace.Presentation.Environment
         /// <summary>uv2 は使うときだけ（水面の岸からの距離など）。使わないメッシュでは書き出さない。</summary>
         private readonly List<Vector2> _uv2 = new List<Vector2>();
         private bool _hasUv2;
+        /// <summary>uv3 も使うときだけ（水面の流れの遅さなど）。</summary>
+        private readonly List<Vector2> _uv3 = new List<Vector2>();
+        private bool _hasUv3;
         private readonly List<int> _triangles = new List<int>();
 
         public int VertexCount => _vertices.Count;
@@ -30,6 +33,7 @@ namespace NagaRace.Presentation.Environment
             _uv0.Add(uv0);
             _uv1.Add(uv1);
             _uv2.Add(default);
+            _uv3.Add(default);
             return _vertices.Count - 1;
         }
 
@@ -38,6 +42,14 @@ namespace NagaRace.Presentation.Environment
             int i = AddVertex(position, normal, color, uv0, uv1);
             _uv2[i] = uv2;
             _hasUv2 = true;
+            return i;
+        }
+
+        public int AddVertex(Vector3 position, Vector3 normal, Color color, Vector2 uv0, Vector2 uv1, Vector2 uv2, Vector2 uv3)
+        {
+            int i = AddVertex(position, normal, color, uv0, uv1, uv2);
+            _uv3[i] = uv3;
+            _hasUv3 = true;
             return i;
         }
 
@@ -208,6 +220,7 @@ namespace NagaRace.Presentation.Environment
                 _uv0.Add(default);
                 _uv1.Add(default);
                 _uv2.Add(default);
+                _uv3.Add(default);
             }
 
             // 裏返す変換（どれかの軸が負の大きさ）なら三角形の向きも反転する
@@ -229,7 +242,8 @@ namespace NagaRace.Presentation.Environment
             mesh.SetColors(_colors);
             mesh.SetUVs(0, _uv0);
             mesh.SetUVs(1, _uv1);
-            if (_hasUv2) mesh.SetUVs(2, _uv2);
+            if (_hasUv2 || _hasUv3) mesh.SetUVs(2, _uv2);
+            if (_hasUv3) mesh.SetUVs(3, _uv3);
             mesh.SetTriangles(_triangles, 0);
             mesh.RecalculateBounds();
             return mesh;

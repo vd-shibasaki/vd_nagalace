@@ -38,7 +38,7 @@ MonoBehaviour:
   _furnaceEmblem: {fileID: 21300000, guid: 19c62c0eb230f2c49b20f065a33e597d, type: 3}
   _furnacePlate: {fileID: 21300000, guid: 80a099e98a5043242ab3e0d14cee3f42, type: 3}
   _laurel: {fileID: 21300000, guid: 787c32bfefafdda4694e1465023535a1, type: 3}
-  _logo: {fileID: 21300000, guid: ad3b9cbaabe1c144482b2eb60458b6b6, type: 3}
+  _logo: {fileID: 21300000, guid: 3bed66bb74ff1704d84b56f50d1a057d, type: 3}
   _weather:
   - {fileID: 21300000, guid: f32cb23be9187d74b8d511f4791c3ab8, type: 3}
   - {fileID: 21300000, guid: 7d9c8a4a39ae9c849a78eb55938fdb19, type: 3}
@@ -89,3 +89,62 @@ MonoBehaviour:
     _sprite: {fileID: 21300000, guid: 391e2996dd8ba1348b40b3d56e67d46e, type: 3}
   - _id: wind
     _sprite: {fileID: 21300000, guid: 9a103639ad9a6324e80721f0591a496f, type: 3}
+  _announcer:
+  - {fileID: 21300000, guid: 0995a6a1c46c4a8f81dea250acde52b8, type: 3}
+  - {fileID: 21300000, guid: a22a165c234c444e9f9446118a1349bf, type: 3}
+  - {fileID: 21300000, guid: c3658370ba1a4b489d428072141e38a9, type: 3}
+  _analyst:
+  - {fileID: 21300000, guid: 7a2c410222dd40e48e0d98830686ef5e, type: 3}
+  - {fileID: 21300000, guid: 4239872951b84ec78c3d58d81f997ea8, type: 3}
+  - {fileID: 21300000, guid: f9f3c452247c498992b6be6bb4de4c87, type: 3}
+  _brushFont: {fileID: 12800000, guid: af8fce414d026b4498b0d2c7ce557c72, type: 3}
+  _washi: {fileID: 21300000, guid: 2908911b1dab5074b96b171f2f7da08c, type: 3}
+  _seigaiha: {fileID: 21300000, guid: d211f3421b6e87f46bedd7c31fd7229d, type: 3}
+  _brushBand: {fileID: 21300000, guid: 143231876034721458de6f6b7ff4db56, type: 3}
+  _hanko: {fileID: 21300000, guid: eb190447d56c52840a7f63708083c780, type: 3}
+  _cardWafu: {fileID: 21300000, guid: e987af51505f82a459ab03eb89ea9003, type: 3}
+  _asanoha: {fileID: 21300000, guid: 551c738763dded541b6c87645b8fe91b, type: 3}
+  _cardGlass: {fileID: 21300000, guid: 0688513fb46529c4ab39fe72f4ff7b82, type: 3}
+  _icons:
+  - _id: affinity_deep
+    _sprite: {fileID: 21300000, guid: 12ec58e454fe4ed43a7bf1bac70f2d27, type: 3}
+  - _id: affinity_narrow
+    _sprite: {fileID: 21300000, guid: 4992689d0a1b6ca47a7c20cfae7d0a55, type: 3}
+  - _id: affinity_rapid
+    _sprite: {fileID: 21300000, guid: 765cb432a7a264548a86c34ce34ae691, type: 3}
+  - _id: affinity_whirlpool
+    _sprite: {fileID: 21300000, guid: 33f93ef53141aad4fa062f3cbaf4593a, type: 3}
+  - _id: calendar
+    _sprite: {fileID: 21300000, guid: 6714b702877b19a408b52051d6b3face, type: 3}
+  - _id: fatigue
+    _sprite: {fileID: 21300000, guid: 1679aef166eff08448c48d3a4af25734, type: 3}
+  - _id: furnace_cooling
+    _sprite: {fileID: 21300000, guid: 03d9670a18c36f74784e8f430606879e, type: 3}
+  - _id: furnace_criticalduration
+    _sprite: {fileID: 21300000, guid: eac55b21ecd4bf647a560c44a9663438, type: 3}
+  - _id: furnace_durability
+    _sprite: {fileID: 21300000, guid: 8699e9457ae527248a3cbac0bb337369, type: 3}
+  - _id: furnace_output
+    _sprite: {fileID: 21300000, guid: 37eebe2f7acc09d4493c2959eee56de3, type: 3}
+  - _id: furnace_startup
+    _sprite: {fileID: 21300000, guid: 112fe83d12a04de4fbbf79bd0ed84e7b, type: 3}
+  - _id: growth
+    _sprite: {fileID: 21300000, guid: 6b54651b268ee924aa2ad45894cc9981, type: 3}
+  - _id: heal
+    _sprite: {fileID: 21300000, guid: d9946330aea220141ba7d403b5214a40, type: 3}
+  - _id: narrator
+    _sprite: {fileID: 21300000, guid: 300d58dc58ba05a488de4bdfe8668e87, type: 3}
+  - _id: race
+    _sprite: {fileID: 21300000, guid: e1f69d9167f0ac749b189928be6cd306, type: 3}
+  - _id: stats_acceleration
+    _sprite: {fileID: 21300000, guid: 399103a7be486814788ddccfb0147835, type: 3}
+  - _id: stats_buoyancy
+    _sprite: {fileID: 21300000, guid: 12e146b36aab54444b83580aa874bdee, type: 3}
+  - _id: stats_flowspeed
+    _sprite: {fileID: 21300000, guid: 7a123a662f66c114eafba257d344d02e, type: 3}
+  - _id: stats_judgement
+    _sprite: {fileID: 21300000, guid: dad476a043b525a4682dc8be6229d136, type: 3}
+  - _id: stats_stability
+    _sprite: {fileID: 21300000, guid: b1a165a66094a58498fbd5e4648c8e94, type: 3}
+  - _id: stats_toughness
+    _sprite: {fileID: 21300000, guid: 8e2eb7bf2fe50084caeafc453279d5ec, type: 3}

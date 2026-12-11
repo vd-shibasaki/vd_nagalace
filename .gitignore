@@ -39,3 +39,16 @@ Thumbs.db
 
 # テスト結果
 /TestResults*.xml
+
+# Unity のテスト実行で残る一時シーン
+/Assets/InitTestScene*.unity
+/Assets/InitTestScene*.unity.meta
+
+# ビルドの zip・作業用ファイル
+/Builds*.zip
+/art_work/
+/dev/
+/tools/cache/
+__pycache__/
+*.pyc
+*.blend1

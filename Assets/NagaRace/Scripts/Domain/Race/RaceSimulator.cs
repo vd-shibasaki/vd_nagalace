@@ -197,11 +197,21 @@ namespace NagaRace.Domain.Race
             if (racer.IsOut) return;
             UpdateFlowState(racer, tick, dt);
             if (racer.IsOut) return;
+            UpdateDroppedItemHit(racer, tick);
+            if (racer.IsOut) return;
             racer.TargetSpeed = _speed.TargetSpeed(racer) * FurnaceSpeedMultiplier(racer);
+            // 水草の茂みの中は絡まって遅い（04 §5.2）
+            if (racer.InWeed) racer.TargetSpeed *= 1.0 - _balance.Flow.WeedSlow;
+            // 泥のにごりの中は少し遅い（2026-11-27）
+            if (racer.InMud) racer.TargetSpeed *= 1.0 - _balance.Flow.MudSlow;
             // 引き波: 前の葉っぱのすぐ後ろ（同じ筋）につくと少し速い。前に出た葉っぱが一方的に有利にならないようにする（04 §5.2）
-            racer.InWake = InWake(racer);
+            racer.InWake = UpdateWake(racer, tick);
             if (racer.InWake) racer.TargetSpeed *= 1.0 + _balance.Flow.WakeBoost;
             if (racer.MudRemaining > 0) racer.TargetSpeed *= 1.0 - _balance.Obstruction.Mud.SpeedPenalty;
+            // 加速の帯: 乗ってから少しの間だけ速い（04 §5.2）
+            if (racer.BoostRemaining > 0) racer.TargetSpeed *= 1.0 + _balance.Flow.BoostPadSpeedBoost;
+            // 進路を自分で操作中: 押している向きへ寄せ続ける（04 §5.3）
+            if (racer.ManualSteer && racer.SteerDirection != 0) racer.TargetLateral = racer.SteerDirection;
 
             // 姿勢崩れ。乱数は毎Tick必ず1回引く（状況で消費数を変えず再現性を保つ）
             double stumbleRoll = racer.MovementRandom.NextDouble();
@@ -230,8 +240,8 @@ namespace NagaRace.Domain.Race
             {
                 racer.IsBlocked = false;
                 racer.BlockedSeconds = 0;
-                // 位置取り AI は一定間隔で前方の流れを読み直す（04 §5.2【Q-17】。旧: 枠のレーンへ戻る）
-                if (!racer.LanePlanningDisabled && tick >= racer.NextLanePlanTick && Math.Abs(racer.Lateral - racer.TargetLateral) < 0.05)
+                // 位置取り AI は一定間隔で前方の流れを読み直す（04 §5.2【Q-17】。旧: 枠のレーンへ戻る）。進路を自分で操作中は使わない
+                if (!racer.ManualSteer && !racer.LanePlanningDisabled && tick >= racer.NextLanePlanTick && Math.Abs(racer.Lateral - racer.TargetLateral) < 0.05)
                 {
                     racer.NextLanePlanTick = tick + Math.Max(1, (int)Math.Round(_balance.Flow.PlanIntervalSeconds * TickRate));
                     PlanLane(racer, tick);
@@ -265,7 +275,8 @@ namespace NagaRace.Domain.Race
             if (racer.MudRemaining > 0) reaction += _balance.Obstruction.Mud.ReactionAddSeconds;
             // 炉の稼働中は詰まりからすばやく抜けにかかる（04 §8「一部妨害耐性」）
             if (racer.IsFurnaceActive) reaction *= _furnace.BlockReactionMultiplier;
-            if (racer.BlockedSeconds >= reaction && Math.Abs(racer.Lateral - racer.TargetLateral) < 0.05)
+            // 進路を自分で操作中は、詰まっても勝手によけない（抜け出すのはプレイヤーの判断: 04 §5.3）
+            if (!racer.ManualSteer && racer.BlockedSeconds >= reaction && Math.Abs(racer.Lateral - racer.TargetLateral) < 0.05)
             {
                 TryDodge(racer, tick);
             }
@@ -286,6 +297,7 @@ namespace NagaRace.Domain.Race
             // よどみの中は反流で横に戻されにくい。引っかかり中はほとんど動けない
             if (racer.InEddy) lateralSpeed *= _balance.Flow.EddyLateralSpeedMultiplier;
             if (racer.SnagRemaining > 0) lateralSpeed *= 0.3;
+            if (racer.ManualSteer) lateralSpeed *= lane.ManualSteerSpeedMultiplier;
             racer.Lateral = MathUtil.MoveTowards(racer.Lateral, racer.TargetLateral, lateralSpeed * dt);
 
             double move = racer.CurrentSpeed * dt;
@@ -315,6 +327,7 @@ namespace NagaRace.Domain.Race
             racer.Progress = racer.Segment.ProgressAt(racer.Offset);
             racer.StunRemaining = Math.Max(0, racer.StunRemaining - dt);
             racer.SnagRemaining = Math.Max(0, racer.SnagRemaining - dt);
+            racer.BoostRemaining = Math.Max(0, racer.BoostRemaining - dt);
             racer.SinceLaneChangeSeconds += dt;
         }
 

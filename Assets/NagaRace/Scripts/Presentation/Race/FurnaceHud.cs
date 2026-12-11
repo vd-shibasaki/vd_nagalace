@@ -151,7 +151,8 @@ namespace NagaRace.Presentation.Race
         }
 
         /// <param name="pulsePeak">炉ボタンの脈の頂点（今押すとぴったり始動）。</param>
-        public void Refresh(RacerState racer, bool canActivate, bool pulsePeak)
+        /// <param name="cooldownIfReleased">今止めたときの冷却秒数（稼働中だけ使う。04 §8.1）。</param>
+        public void Refresh(RacerState racer, bool canActivate, bool pulsePeak, double cooldownIfReleased = -1)
         {
             float ratio = racer.FurnaceBudgetSeconds > 0 ? Mathf.Clamp01((float)(racer.BudgetRemainingSeconds / racer.FurnaceBudgetSeconds)) : 0f;
             for (int i = 0; i < _segmentFills.Count; i++)
@@ -205,12 +206,17 @@ namespace NagaRace.Presentation.Race
                         _countdownText.text = "<b>ぴったり！</b>";
                         _countdownText.color = new Color(1f, 0.95f, 0.5f);
                     }
+                    else
+                    {
+                        ShowCooldownHint(cooldownIfReleased);
+                    }
 
                     break;
                 case FurnacePhase.ActiveRisk:
                     SetButton("解除！", flash ? RiskColor : RiskColor * 0.7f);
                     glow = flash ? 1f : 0.6f;
                     scale = flash ? 1.06f : 1f;
+                    ShowCooldownHint(cooldownIfReleased);
                     break;
                 case FurnacePhase.Cooldown:
                     SetButton($"冷却 {racer.FurnaceCooldownRemaining:0.0}", CooldownColor);
@@ -227,6 +233,14 @@ namespace NagaRace.Presentation.Race
                 ? new Color(0.75f, 0.75f, 0.75f, 0.7f)
                 : Color.white;
             _pulse.localScale = Vector3.one * scale;
+        }
+
+        /// <summary>稼働中: 今止めたときの冷却秒数を出す（小出しに使うと冷却が短い: 04 §8.1）。</summary>
+        private void ShowCooldownHint(double seconds)
+        {
+            if (seconds < 0) return;
+            _countdownText.text = $"<size=22>止めると冷却 {seconds:0.0}秒</size>";
+            _countdownText.color = seconds >= 5.0 ? new Color(1f, 0.6f, 0.45f) : new Color(0.75f, 0.95f, 1f);
         }
 
         private void SetButton(string label, Color color)

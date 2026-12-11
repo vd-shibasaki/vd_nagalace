@@ -22,6 +22,14 @@ namespace NagaRace.Infrastructure.Data
             return list;
         }
 
+        /// <summary>【2026-11-27】時間帯（Day / Morning / Evening / Night）。書いてなければ昼。</summary>
+        private static TimeOfDay ParseTimeOfDay(string value, string id)
+        {
+            if (string.IsNullOrEmpty(value)) return TimeOfDay.Day;
+            if (!Enum.TryParse(value, out TimeOfDay time)) throw new FormatException($"{id}: 未知の時間帯 '{value}'");
+            return time;
+        }
+
         public static TournamentCatalog Parse(string json)
         {
             var root = JObject.Parse(json);
@@ -37,7 +45,8 @@ namespace NagaRace.Infrastructure.Data
                     t.Value<int?>("npcStatOffset") ?? 0,
                     t.Value<int?>("prize") ?? 0,
                     ParsePhases(t["phases"] as JArray),
-                    t.Value<bool?>("oncePerLife") ?? false));
+                    t.Value<bool?>("oncePerLife") ?? false,
+                    ParseTimeOfDay(t.Value<string>("timeOfDay"), t.Value<string>("id"))));
             }
 
             var schedule = root["schedule"] as JObject ?? throw new FormatException("schedule がありません。");

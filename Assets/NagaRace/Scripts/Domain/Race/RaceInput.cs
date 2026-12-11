@@ -12,6 +12,11 @@ namespace NagaRace.Domain.Race
         PreheatStop,
         /// <summary>【Q-31】葉っぱを引き上げて棄権する（長押し1秒の完了で送る。04 §9.4）。</summary>
         PullOut,
+        /// <summary>
+        /// 【Q-16 改】進路を「自分で」操作するときの左右の寄せ。Value = -1（左）/ 0（離した）/ +1（右）。
+        /// 押した・離したときだけ送る（押している間は寄せ続ける。04 §5.3）。進路が「おまかせ」なら無視する。
+        /// </summary>
+        Steer,
     }
 
     /// <summary>
@@ -54,7 +59,7 @@ namespace NagaRace.Domain.Race
 
         public override string ToString()
         {
-            return Type == RaceInputType.PreheatStop ? $"[{Tick}] #{EntrantIndex} {Type}={Value}" : $"[{Tick}] #{EntrantIndex} {Type}";
+            return Type == RaceInputType.PreheatStop || Type == RaceInputType.Steer ? $"[{Tick}] #{EntrantIndex} {Type}={Value}" : $"[{Tick}] #{EntrantIndex} {Type}";
         }
     }
 }

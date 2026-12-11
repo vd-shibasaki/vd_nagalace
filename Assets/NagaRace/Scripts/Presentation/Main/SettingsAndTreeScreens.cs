@@ -33,6 +33,8 @@ namespace NagaRace.Presentation.Main
                 Tutorial.ResetAll();
                 Ui.Toast("各画面の説明をもう一度表示します");
             }, UiKit.Card, 600, 80);
+            // 【2026-11-27】クレジット（川の形の出典・フォントのライセンス）。国土地理院のデータは出典と「加工した」旨の表示が必要
+            UiKit.Button(stack, "クレジット", () => Ui.Notify(Credits()), UiKit.Card, 600, 80);
             UiKit.Button(stack, "タイトルへ戻る", () => Ui.ShowRoot<TitleScreen>(), UiKit.Muted, 600, 80);
             UiKit.Button(stack, "セーブデータを消す", AskDelete, UiKit.Danger, 600, 80);
         }
@@ -41,6 +43,28 @@ namespace NagaRace.Presentation.Main
         {
             UiKit.SetButtonLabel(_speed, $"レースの再生速度: x{Services.Settings.PlaybackSpeed:0}");
             UiKit.SetButtonLabel(_auto, $"おまかせ炉（既定）: {(Services.Settings.AutoFurnace ? "ON" : "OFF")}");
+        }
+
+        /// <summary>クレジットの文（川の形の出典は、コースのデータの pathSource をそのまま並べる）。</summary>
+        private string Credits()
+        {
+            var lines = new System.Text.StringBuilder();
+            lines.AppendLine("<b>川の形</b>");
+            var seen = new System.Collections.Generic.HashSet<string>();
+            var ids = Services.Courses is NagaRace.Infrastructure.Data.JsonCourseRepository repository ? repository.Ids : System.Linq.Enumerable.Empty<string>();
+            foreach (var id in ids)
+            {
+                if (id.StartsWith("test_")) continue;
+                var course = Services.Courses.Get(id);
+                if (course?.PathSource == null || !seen.Add(course.PathSource)) continue;
+                lines.AppendLine($"<size=24>{course.Name}: {course.PathSource}</size>");
+            }
+
+            lines.AppendLine("<size=22>（国土地理院の河川中心線を、ゲームの川の長さに合わせて縮めて使っています）</size>");
+            lines.AppendLine();
+            lines.AppendLine("<b>フォント</b>");
+            lines.Append("<size=24>Yuji Syuku（SIL Open Font License 1.1）</size>");
+            return lines.ToString();
         }
 
         private void NextSpeed()
@@ -81,6 +105,9 @@ namespace NagaRace.Presentation.Main
         private string _a;
         private string _b;
         private List<GraftCandidate> _current;
+        private readonly Image[] _slotIcon = new Image[2];
+        private readonly Text[] _slotName = new Text[2];
+        private ScrollRect _rightScroll;
 
         public ParentTreeScreen(MainUi ui) : base(ui)
         {
@@ -98,11 +125,35 @@ namespace NagaRace.Presentation.Main
             _trees = UiKit.ScrollList("Trees", left, 12);
             UiKit.Stretch((RectTransform)_trees.parent);
 
-            var right = UiKit.VStack("Right", root, 14);
-            right.anchorMin = new Vector2(0.38f, 0);
-            right.anchorMax = new Vector2(1, 1);
-            right.offsetMin = new Vector2(10, 0);
-            right.offsetMax = Vector2.zero;
+            // 右: 対面・予測・候補（縦に収まらないのでスクロールにする）
+            var rightArea = UiKit.Rect("RightArea", root);
+            rightArea.anchorMin = new Vector2(0.38f, 0);
+            rightArea.anchorMax = new Vector2(1, 1);
+            rightArea.offsetMin = new Vector2(10, 0);
+            rightArea.offsetMax = Vector2.zero;
+            var right = UiKit.ScrollList("Right", rightArea, 14);
+            UiKit.Stretch((RectTransform)right.parent);
+            _rightScroll = right.parent.GetComponent<ScrollRect>();
+            // 【2026-11 テーマ】親木A × 親木B の対面（デザイン資料 screen_samples の接ぎ木画面）
+            var pair = UiKit.HStack("Pair", right, 16, 150);
+            pair.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
+            for (int i = 0; i < 2; i++)
+            {
+                var slot = UiKit.CardBox(i == 0 ? "SlotA" : "SlotB", pair, UiKit.Card, 14, 0);
+                slot.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.Unconstrained;
+                var row = UiKit.HStack("Row", slot, 14, 120);
+                _slotIcon[i] = UiKit.LeafIcon(row, null, 116);
+                _slotName[i] = UiKit.Text("Name", row, string.Empty, 26, TextAnchor.MiddleLeft);
+                _slotName[i].gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+                if (i == 0)
+                {
+                    var cross = UiKit.Text("Cross", pair, "<b>×</b>", 64, TextAnchor.MiddleCenter, UiKit.Warning);
+                    var crossLayout = cross.gameObject.AddComponent<LayoutElement>();
+                    crossLayout.preferredWidth = 70;
+                    crossLayout.flexibleWidth = 0;
+                }
+            }
+
             var previewCard = UiKit.CardBox("Preview", right);
             _preview = UiKit.Label(previewCard, string.Empty, 24);
             var actions = UiKit.HStack("Actions", right, 14, 80);
@@ -125,12 +176,16 @@ namespace NagaRace.Presentation.Main
             }
 
             var lineage = Services.Lineage.Load();
+            if (trees.Count > 0) UiKit.SectionLabel(_trees, "わたしの親木");
             foreach (var tree in trees)
             {
                 bool selected = tree.Id == _a || tree.Id == _b;
                 var card = UiKit.CardBox($"Tree {tree.Id}", _trees, selected ? UiKit.CardHighlight : UiKit.Card, 14);
                 string factors = tree.Factors.Count > 0 ? string.Join("・", tree.Factors.Select(f => $"{lineage.Factor(f.FactorId)?.Name}Lv{f.Level}")) : "因子なし";
-                UiKit.Label(card, $"<b>{tree.Name}</b>{(tree.FromLost ? "（ロスト）" : string.Empty)}\n{HomeScreen.SpeciesName(tree.SpeciesId)} {tree.Generation}世代　{factors}", 24);
+                var treeHead = UiKit.HStack("Head", card, 10, 60);
+                UiKit.LeafIcon(treeHead, tree.SpeciesId, 56);
+                UiKit.Text("Name", treeHead, $"<b>{tree.Name}</b>{(tree.FromLost ? "<color=#3f72c4>（ロスト）</color>" : string.Empty)}\n<size=21>{HomeScreen.SpeciesName(tree.SpeciesId)} {tree.Generation}世代　{factors}</size>", 24)
+                    .gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
                 var target = tree;
                 var buttons = UiKit.HStack("Buttons", card, 12, 56);
                 UiKit.Button(buttons, tree.Id == _a ? "親木A ✔" : "親木Aにする", () => { _a = target.Id; if (_b == _a) _b = null; OnShow(); }, UiKit.Muted, 220, 52, 24);
@@ -140,7 +195,8 @@ namespace NagaRace.Presentation.Main
             // 【Q-19】名木（借り賃を払うと接ぎ木の相手にできる）
             if (famous.Count > 0)
             {
-                UiKit.Label(_trees, $"<b>名木</b>（借りる）　所持 <b>{Services.Session.Coins:N0}</b>コイシ", 26, UiKit.TextColor);
+                UiKit.SectionLabel(_trees, "名木（借りる）");
+                UiKit.Label(_trees, $"所持 <b>{Services.Session.Coins:N0}</b>コイシ", 22, UiKit.SubText);
                 var pedigrees = Services.Grafting.Pedigrees;
                 foreach (var f in famous)
                 {
@@ -162,7 +218,8 @@ namespace NagaRace.Presentation.Main
             if (wild.Count > 0)
             {
                 bool canAdopt = Services.Grafting.CanAdoptWild(Services.Session);
-                UiKit.Label(_trees, $"<b>川で出会った野生の葉っぱ</b>{(canAdopt ? string.Empty : "（この季節はもう迎えた）")}", 26, UiKit.TextColor);
+                UiKit.SectionLabel(_trees, "川で出会った野生の葉っぱ");
+                if (!canAdopt) UiKit.Label(_trees, "この季節はもう迎えた", 22, UiKit.SubText);
                 for (int i = 0; i < wild.Count; i++)
                 {
                     var leaf = wild[i];
@@ -182,7 +239,27 @@ namespace NagaRace.Presentation.Main
             }
 
             _preview.text = BuildPreviewText();
+            RefreshSlot(0, _a);
+            RefreshSlot(1, _b);
             Tutorial.ShowOnce(Ui, "tree");
+        }
+
+        /// <summary>対面の札（選んだ親木の顔と名前。まだなら「？」）。</summary>
+        private void RefreshSlot(int index, string treeId)
+        {
+            var tree = treeId != null ? Services.Grafting.FindTree(Services.Session, treeId) : null;
+            string head = index == 0 ? "親木A" : "親木B";
+            if (tree == null)
+            {
+                UiKit.ApplyCharacterIcon(_slotIcon[index], null);
+                _slotIcon[index].color = new Color(1f, 1f, 1f, 0.35f);
+                _slotName[index].text = $"<color={UiKit.HexMuted}>{head}\n<size=22>左の一覧から選ぶ</size></color>";
+                return;
+            }
+
+            UiKit.ApplyCharacterIcon(_slotIcon[index], tree.SpeciesId);
+            _slotIcon[index].color = Color.white;
+            _slotName[index].text = $"<size=20><color={UiKit.HexMuted}>{head}</color></size>\n<b>{tree.Name}</b>\n<size=22>{HomeScreen.SpeciesName(tree.SpeciesId)}</size>";
         }
 
         private string BuildPreviewText()
@@ -271,13 +348,29 @@ namespace NagaRace.Presentation.Main
                     .gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
                 string factors = c.Factors.Count > 0 ? string.Join("・", c.Factors.Select(f => lineage.Factor(f.FactorId)?.Name)) : "因子なし";
                 string mutation = c.MutationId != null ? $"\n<color=#e0761a>特異葉: {lineage.Mutation(c.MutationId)?.Name}</color>" : string.Empty;
-                UiKit.Label(card,
-                    $"<b>候補{i + 1}</b>　{HomeScreen.SpeciesName(c.SpeciesId)}\n" +
-                    $"流速 {UiKit.Rank(c.Stats.FlowSpeed, b)} 加速 {UiKit.Rank(c.Stats.Acceleration, b)} 浮力 {UiKit.Rank(c.Stats.Buoyancy, b)}\n安定 {UiKit.Rank(c.Stats.Stability, b)} 頑丈 {UiKit.Rank(c.Stats.Toughness, b)} 判断 {UiKit.Rank(c.Stats.Judgement, b)}\n" +
-                    $"成長型 {NagaRace.Domain.Characters.GrowthProfile.Label(c.Growth.Type)}\n{factors}{mutation}", 24);
+                UiKit.Label(card, $"<b>候補{i + 1}</b>　{HomeScreen.SpeciesName(c.SpeciesId)}", 26);
+                // 【2026-11 テーマ】能力はランクの色バッジで並べる（3つずつ2行）
+                var types = (NagaRace.Domain.Characters.StatType[])System.Enum.GetValues(typeof(NagaRace.Domain.Characters.StatType));
+                for (int r = 0; r < 2; r++)
+                {
+                    var statRow = UiKit.HStack("Stats", card, 8, 40);
+                    statRow.GetComponent<HorizontalLayoutGroup>().childForceExpandHeight = false;
+                    for (int k = r * 3; k < r * 3 + 3; k++)
+                    {
+                        UiKit.Text("Label", statRow, CharacterDetailScreen.StatLabel(types[k]), 22, TextAnchor.MiddleRight, UiKit.SubText)
+                            .gameObject.AddComponent<LayoutElement>().preferredWidth = 50;
+                        UiKit.RankChip(statRow, UiKit.Rank(c.Stats[types[k]], b), 34);
+                    }
+                }
+
+                UiKit.Label(card, $"成長型 {NagaRace.Domain.Characters.GrowthProfile.Label(c.Growth.Type)}\n{factors}{mutation}", 22);
                 int index = i;
                 UiKit.Button(card, "この子を迎える", () => Adopt(index), UiKit.Accent, 260, 60, 26);
             }
+
+            // 下に出た候補が見えるところまで送る
+            Canvas.ForceUpdateCanvases();
+            _rightScroll.verticalNormalizedPosition = 0f;
         }
 
         /// <summary>テスト用: 親木A・Bを選ぶ。</summary>

@@ -93,7 +93,9 @@ namespace NagaRace.Tests.EditMode
             Assert.Greater(severe, 0, "炉が止まる故障が起きなかった（テストの条件を見直す）");
         }
 
+        // 全コース × 300 レース。流れの地図（Q-17）でレース1回の計算が増え、既定の 180 秒では足りない（C01 と同じ理由）
         [Test]
+        [Timeout(900000)]
         public void C02_Lostは危険なコースか低耐久のときだけ起きる()
         {
             int lost = 0;

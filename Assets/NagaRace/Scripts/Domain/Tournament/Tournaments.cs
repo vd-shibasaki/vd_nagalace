@@ -7,12 +7,26 @@ using NagaRace.Domain.Training;
 
 namespace NagaRace.Domain.Tournament
 {
+    /// <summary>【2026-11-27】大会の時間帯（見た目だけ。勝敗には効かない）。大会ごとに決まっている。</summary>
+    public enum TimeOfDay
+    {
+        /// <summary>昼（既定）。</summary>
+        Day,
+        /// <summary>早朝（朝もや・低い日ざし）。</summary>
+        Morning,
+        /// <summary>夕方（夕焼け）。</summary>
+        Evening,
+        /// <summary>夜（月明かり・ちょうちん）。</summary>
+        Night,
+    }
+
     /// <summary>大会の定義（12 Tournament）。</summary>
     public sealed class TournamentDefinition
     {
         public TournamentDefinition(string id, string name, int grade, string courseId, int npcStatOffset, int prize = 0,
-            IReadOnlyList<GrowthPhase> phases = null, bool oncePerLife = false)
+            IReadOnlyList<GrowthPhase> phases = null, bool oncePerLife = false, TimeOfDay timeOfDay = TimeOfDay.Day)
         {
+            TimeOfDay = timeOfDay;
             Prize = Math.Max(0, prize);
             Phases = phases ?? Array.Empty<GrowthPhase>();
             OncePerLife = oncePerLife;
@@ -38,6 +52,20 @@ namespace NagaRace.Domain.Tournament
         public int NpcStatOffset { get; }
 
         public string GradeLabel => Grades.Label(Grade);
+
+        /// <summary>【2026-11-27】時間帯（見た目だけ）。</summary>
+        public TimeOfDay TimeOfDay { get; }
+
+        public static string TimeOfDayLabel(TimeOfDay time)
+        {
+            switch (time)
+            {
+                case TimeOfDay.Morning: return "早朝";
+                case TimeOfDay.Evening: return "夕方";
+                case TimeOfDay.Night: return "夜";
+                default: return "昼";
+            }
+        }
     }
 
     /// <summary>大会の格（Q-33。08 の格のキー Debut / Local / Graded / G1 / MostHigherRiver）。</summary>
@@ -59,6 +87,26 @@ namespace NagaRace.Domain.Tournament
                 case G1: return "G1";
                 default: return "最高峰";
             }
+        }
+
+        /// <summary>設定ファイルで使う格のキー（08: Debut / Local / Graded / G1 / MostHigherRiver）。</summary>
+        public static string Key(int grade)
+        {
+            switch (grade)
+            {
+                case Debut: return "Debut";
+                case Local: return "Local";
+                case Graded: return "Graded";
+                case G1: return "G1";
+                default: return "MostHigherRiver";
+            }
+        }
+
+        /// <summary>格による流れの速さの倍率（04 §2.2。格が上ほど速い）。設定に無ければ 1.0。</summary>
+        public static double FlowSpeedMultiplier(int grade, GradeBalance balance)
+        {
+            var table = balance?.FlowSpeedMultiplier;
+            return table != null && table.TryGetValue(Key(grade), out double v) && v > 0 ? v : 1.0;
         }
     }
 

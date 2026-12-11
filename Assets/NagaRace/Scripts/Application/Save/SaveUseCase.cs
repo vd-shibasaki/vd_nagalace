@@ -8,6 +8,8 @@ namespace NagaRace.Application.Save
     public sealed class GameSettings
     {
         public bool AutoFurnace { get; set; }
+        /// <summary>【Q-16 改】進路を自分で操作する（false = おまかせ。03 §6）。</summary>
+        public bool ManualSteer { get; set; }
         public AiStyle PlayerAiStyle { get; set; } = AiStyle.Standard;
         public float PlaybackSpeed { get; set; } = 1f;
         /// <summary>ホームで選んでいる個体。</summary>

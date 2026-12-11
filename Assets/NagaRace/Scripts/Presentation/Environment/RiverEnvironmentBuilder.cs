@@ -33,7 +33,7 @@ namespace NagaRace.Presentation.Environment
             public float HalfWidth;
         }
 
-        public static Transform Build(RaceCourseGeometry geometry, FlowField flow, Material water, Material terrain, Material line)
+        public static Transform Build(RaceCourseGeometry geometry, FlowField flow, Material water, Material terrain, Material line, Material glow = null)
         {
             var root = new GameObject("RiverEnvironment").transform;
             int seed = StableHash(geometry.Course.Id);
@@ -43,8 +43,21 @@ namespace NagaRace.Presentation.Environment
             var samples = SampleRiver(geometry);
             var field = new DistanceField(samples);
             BuildTerrain(geometry, field, plan, terrain, root, seed);
+            // 実況席の場所を先に決めて、まわりに木や灯籠を置かないようにする（席そのものは観客と一緒に置く）
+            var booth = PlanCommentaryBooth(geometry, field, plan);
+            EnvironmentArt.ClearReserved();
+            if (booth.HasValue)
+            {
+                EnvironmentArt.Reserve(booth.Value.position, 4.8f);
+                EnvironmentArt.Reserve(booth.Value.position + booth.Value.rotation * Vector3.forward * 4.5f, 3f);
+            }
+
             BuildRiverRocks(geometry, flow, terrain, root, seed);
+            BuildBoostPads(geometry, flow, terrain, glow, root);
+            BuildHazards(geometry, flow, terrain, root, seed);
             BuildShoreAndVegetation(geometry, field, plan, terrain, water, root, seed);
+            EnvironmentArt.ClearReserved();
+            BuildSpectators(geometry, field, plan, terrain, root, seed, booth);
             BuildMountains(geometry, terrain, root, seed);
             BuildSkyline(geometry, plan, terrain, root, seed);
             BuildFloatingPetals(geometry, flow, plan, terrain, root, seed);
@@ -108,8 +121,10 @@ namespace NagaRace.Presentation.Environment
                         // uv2 = (川幅の端から外へ何 m か, 岸の泡の線の位置 + 2)。泡の線を画素ごとに描くため。
                         // 線は石垣の足元か、砂の岸の水際（地形は端から約 1 m で水面より上に出る）。uv2 の無いメッシュ（池など）は泡の線なし
                         float shore = plan.ShoreLine(segment, offset, meters < 0f ? -1f : 1f);
+                        // uv3.x = 流れの遅さ（岸の遅い帯・岩の裏のよどみ）。遅い所は水の色を変えて見せる（04 §5.2）
+                        float slow = (float)flow.Slowness(segment, offset, lateral);
                         b.AddVertex(position, Vector3.up, new Color(core, whirl, depth, rough), new Vector2(meters, distance), new Vector2((float)segment.BaseFlowSpeed * multiplier, foam),
-                            new Vector2(Mathf.Abs(meters) - halfWidth, shore + 2f));
+                            new Vector2(Mathf.Abs(meters) - halfWidth, shore + 2f), new Vector2(slow, 0f));
                     }
 
                     if (i > 0)
@@ -127,22 +142,38 @@ namespace NagaRace.Presentation.Environment
                 b.ToGameObject($"Water {segment.Id}", parent, material, castShadows: false);
             }
 
-            // ゴールの先の流れ（流れていく先が途切れないように）
-            var goal = geometry.Course.GoalSegment;
-            var runOut = new MeshBuilder();
-            var start = geometry.Point(goal, goal.Length, 0f);
-            var forward = geometry.Tangent(1.0);
-            var right = geometry.Right(1.0);
-            float half = (float)goal.Width / 2f;
-            for (int i = 0; i <= 20; i++)
+            // スタートの手前とゴールの先の流れ（川が途切れて見えないように。上流から流れてきて、下流へ流れていく）
+            // 【2026-11-27】実在の川の続き（データがなければゆるく蛇行させて伸ばす）で、川が途切れないようにする
+            var course = geometry.Course;
+            BuildBeyondWater("Water LeadIn", geometry, -1f, geometry.WidthAt(course.StartSegment, 0.0) / 2f, (float)course.StartSegment.BaseFlowSpeed, material, parent);
+            var goal = course.GoalSegment;
+            BuildBeyondWater("Water RunOut", geometry, 1f, geometry.WidthAt(goal, goal.Length) / 2f, (float)goal.BaseFlowSpeed * 0.8f, material, parent);
+        }
+
+        /// <summary>
+        /// コースの外の水面（見た目だけ）。sign = −1 でスタートの手前（上流）、+1 でゴールの先（下流）。川の形は geometry.BeyondCenter。
+        /// 遠くでは少しずつ川幅を広げる（遠景で細い筋に見えないように）。
+        /// </summary>
+        private static void BuildBeyondWater(string name, RaceCourseGeometry geometry, float sign, float half, float flowSpeed, Material material, Transform parent)
+        {
+            var b = new MeshBuilder();
+            float length = sign < 0f ? geometry.BeforeLength : geometry.AfterLength;
+            int rows = Mathf.CeilToInt(length / 3f);
+            float distance0 = sign < 0f ? 0f : geometry.Length;
+            for (int i = 0; i <= rows; i++)
             {
-                float d = i * 3f;
+                float d = length * i / rows;
+                var center = geometry.BeyondCenter(sign * d);
+                var right = geometry.BeyondRight(sign * d);
+                float h = half * (1f + 0.25f * Mathf.Clamp01(d / 400f));
                 for (int j = 0; j < WaterColumns; j++)
                 {
                     float u = (-1f + 2f * j / (WaterColumns - 1)) * WaterOverhang;
-                    var p = start + forward * d + right * u * half;
-                    runOut.AddVertex(p, Vector3.up, new Color(0f, 0f, 0.6f * (1f - u * u), 0.1f), new Vector2(u * half, geometry.Length + d), new Vector2((float)goal.BaseFlowSpeed * 0.6f, Mathf.Clamp01((Mathf.Abs(u) - 0.8f) * 3f)),
-                        new Vector2(Mathf.Abs(u * half) - half, 2.9f));
+                    var p = center + right * u * h;
+                    float bank = Mathf.Clamp01((Mathf.Abs(u) - 0.7f) / 0.3f);
+                    b.AddVertex(p, Vector3.up, new Color(0f, 0f, 0.6f * (1f - u * u), 0.1f), new Vector2(u * h, distance0 + sign * d),
+                        new Vector2(flowSpeed * (1f - bank * 0.3f), Mathf.Clamp01((Mathf.Abs(u) - 0.8f) * 3f)),
+                        new Vector2(Mathf.Abs(u * h) - h, 2.9f), new Vector2(bank * 0.6f, 0f));
                 }
 
                 if (i > 0)
@@ -151,13 +182,22 @@ namespace NagaRace.Presentation.Environment
                     int c = i * WaterColumns;
                     for (int j = 0; j < WaterColumns - 1; j++)
                     {
-                        runOut.AddTriangle(a + j, c + j, a + j + 1);
-                        runOut.AddTriangle(a + j + 1, c + j, c + j + 1);
+                        // 上流へ伸ばすときは面の向きが裏返るので、三角形の順を入れ替える
+                        if (sign > 0)
+                        {
+                            b.AddTriangle(a + j, c + j, a + j + 1);
+                            b.AddTriangle(a + j + 1, c + j, c + j + 1);
+                        }
+                        else
+                        {
+                            b.AddTriangle(a + j, a + j + 1, c + j);
+                            b.AddTriangle(a + j + 1, c + j + 1, c + j);
+                        }
                     }
                 }
             }
 
-            runOut.ToGameObject("Water RunOut", parent, material, castShadows: false);
+            b.ToGameObject(name, parent, material, castShadows: false);
         }
 
         private static float WhirlIntensity(FlowSegment segment, double lateral, double t)
@@ -231,12 +271,19 @@ namespace NagaRace.Presentation.Environment
                 }
             }
 
-            // ゴールの先の流れ
-            var goal = geometry.Course.GoalSegment;
-            var end = geometry.Point(goal, goal.Length, 0f);
-            for (int i = 1; i <= 20; i++)
+            // スタートの手前とゴールの先の流れ（BuildWater の LeadIn / RunOut と同じ所）
+            var course = geometry.Course;
+            float startHalf = geometry.WidthAt(course.StartSegment, 0.0) / 2f;
+            for (float d = 2f; d <= geometry.BeforeLength; d += 2f)
             {
-                samples.Add(new RiverSample { Position = end + geometry.Tangent(1.0) * (i * 3f), HalfWidth = (float)goal.Width / 2f });
+                samples.Add(new RiverSample { Position = geometry.BeyondCenter(-d), HalfWidth = startHalf * (1f + 0.25f * Mathf.Clamp01(d / 400f)) });
+            }
+
+            var goal = course.GoalSegment;
+            float goalHalf = geometry.WidthAt(goal, goal.Length) / 2f;
+            for (float d = 2f; d <= geometry.AfterLength; d += 2f)
+            {
+                samples.Add(new RiverSample { Position = geometry.BeyondCenter(d), HalfWidth = goalHalf * (1f + 0.25f * Mathf.Clamp01(d / 400f)) });
             }
 
             return samples;
@@ -388,6 +435,433 @@ namespace NagaRace.Presentation.Environment
             b.ToGameObject("River Rocks", parent, material);
         }
 
+        /// <summary>
+        /// 加速の帯（04 §5.2）: マリオカートのダッシュ板のように、遠くからでも一目で分かる見た目にする。
+        /// - 水面に浮かぶオレンジの板（黄色い縁）
+        /// - 板の上の光る矢印（＞＞＞）。手前から奥へ順に光が走る（BoostPadLights）
+        /// - 板の上に浮かぶ大きな光る矢印の看板（上下にゆれる）
+        /// </summary>
+        private static void BuildBoostPads(RaceCourseGeometry geometry, FlowField flow, Material material, Material glow, Transform parent)
+        {
+            var b = new MeshBuilder();
+            const int arrows = 3;
+            var lights = new MeshBuilder[arrows];
+            for (int k = 0; k < arrows; k++) lights[k] = new MeshBuilder();
+            var signs = new MeshBuilder();
+            var plate = new Color(1f, 0.5f, 0.08f);
+            var rim = new Color(1f, 0.86f, 0.2f);
+            var arrow = new Color(1f, 0.98f, 0.82f);
+            bool any = false;
+            foreach (var segment in geometry.Course.Segments)
+            {
+                foreach (var pad in segment.Flow.Boosts)
+                {
+                    any = true;
+                    float center = (float)flow.LateralMeters(segment, pad.Lateral);
+                    float half = (float)pad.WidthMeters / 2f;
+                    double length = pad.LengthMeters;
+                    Vector3 P(double along, float across, float lift) =>
+                        geometry.Point(segment, Math.Max(0.0, Math.Min(segment.Length, pad.Offset + along)), center + across) + Vector3.up * lift;
+                    void Quad(MeshBuilder m, Vector3 a, Vector3 c, Vector3 d, Vector3 e, Color color)
+                    {
+                        // 上から見える向きで2枚（裏返しで消えないように）
+                        m.AddFlatTriangle(a, c, d, color);
+                        m.AddFlatTriangle(a, d, e, color);
+                        m.AddFlatTriangle(a, d, c, color);
+                        m.AddFlatTriangle(a, e, d, color);
+                    }
+
+                    // 板と縁（前後を細かく分けて、曲がった川にも沿わせる）
+                    int steps = Mathf.Max(1, Mathf.CeilToInt((float)length / 2f));
+                    for (int i = 0; i < steps; i++)
+                    {
+                        double a0 = length * i / steps, a1 = length * (i + 1) / steps;
+                        Quad(b, P(a0, -half - 0.25f, 0.12f), P(a1, -half - 0.25f, 0.12f), P(a1, half + 0.25f, 0.12f), P(a0, half + 0.25f, 0.12f), rim);
+                        Quad(b, P(a0, -half, 0.14f), P(a1, -half, 0.14f), P(a1, half, 0.14f), P(a0, half, 0.14f), plate);
+                    }
+
+                    // 下流を向いた矢印（＞ を前へ3つ）。白い矢印の上に、光る矢印を重ねる
+                    double pitch = length / arrows;
+                    double tipDepth = Math.Min(pitch * 0.6, half * 1.0);
+                    double thick = Math.Min(pitch * 0.28, 0.8);
+                    float arm = half * 0.82f;
+                    for (int k = 0; k < arrows; k++)
+                    {
+                        double back = pitch * k + (pitch - tipDepth) * 0.5;
+                        double tip = back + tipDepth;
+                        Quad(b, P(back, -arm, 0.17f), P(tip, 0f, 0.17f), P(tip - thick, 0f, 0.17f), P(back - thick, -arm, 0.17f), arrow);
+                        Quad(b, P(back, arm, 0.17f), P(back - thick, arm, 0.17f), P(tip - thick, 0f, 0.17f), P(tip, 0f, 0.17f), arrow);
+                        if (glow == null) continue;
+                        GlowQuad(lights[k], P(back, -arm, 0.2f), P(tip, 0f, 0.2f), P(tip - thick, 0f, 0.2f), P(back - thick, -arm, 0.2f));
+                        GlowQuad(lights[k], P(back, arm, 0.2f), P(back - thick, arm, 0.2f), P(tip - thick, 0f, 0.2f), P(tip, 0f, 0.2f));
+                    }
+
+                    // 浮かぶ看板の矢印（上流のカメラから見える向きで立てる。▲ の形で「この先、加速」）
+                    if (glow != null)
+                    {
+                        var basePoint = P(length * 0.5, 0f, 3.4f);
+                        var right = geometry.Right(segment.ProgressAt(pad.Offset + length * 0.5));
+                        float s = Mathf.Clamp(half * 1.3f, 1.6f, 2.6f);
+                        var up = Vector3.up;
+                        // ▲ の外形（太い山形）
+                        GlowQuad(signs, basePoint - right * s, basePoint + up * s * 1.1f, basePoint + up * s * 0.55f, basePoint - right * s * 0.45f - up * s * 0.2f);
+                        GlowQuad(signs, basePoint + right * s, basePoint + right * s * 0.45f - up * s * 0.2f, basePoint + up * s * 0.55f, basePoint + up * s * 1.1f);
+                        GlowQuad(signs, basePoint - right * s * 0.25f - up * s * 0.9f, basePoint + right * s * 0.25f - up * s * 0.9f,
+                            basePoint + right * s * 0.25f + up * s * 0.2f, basePoint - right * s * 0.25f + up * s * 0.2f);
+                    }
+                }
+            }
+
+            if (!any) return;
+            b.ToGameObject("Boost Pads", parent, material, castShadows: false);
+            if (glow == null) return;
+            var renderers = new Renderer[arrows];
+            for (int k = 0; k < arrows; k++)
+            {
+                var go = lights[k].ToGameObject($"Boost Lights {k}", parent, glow, castShadows: false);
+                renderers[k] = go != null ? go.GetComponent<Renderer>() : null;
+            }
+
+            var signObject = signs.ToGameObject("Boost Signs", parent, glow, castShadows: false);
+            var animator = new GameObject("BoostPadLights").AddComponent<BoostPadLights>();
+            animator.transform.SetParent(parent, false);
+            animator.Configure(renderers, signObject != null ? signObject.GetComponent<Renderer>() : null);
+        }
+
+        /// <summary>加算合成の光の四角（両面）。SoftAdditive は uv.y = 0.5 でいちばん明るい。</summary>
+        private static void GlowQuad(MeshBuilder m, Vector3 a, Vector3 c, Vector3 d, Vector3 e)
+        {
+            var uv = new Vector2(0f, 0.5f);
+            int i = m.AddVertex(a, Vector3.up, Color.white, uv);
+            m.AddVertex(c, Vector3.up, Color.white, uv);
+            m.AddVertex(d, Vector3.up, Color.white, uv);
+            m.AddVertex(e, Vector3.up, Color.white, uv);
+            m.AddTriangle(i, i + 1, i + 2);
+            m.AddTriangle(i, i + 2, i + 3);
+        }
+
+        /// <summary>
+        /// コースの邪魔物（04 §5.2）。流木は水面に横たわる丸太（枝の切り株つき）、水草は濃い緑の茂みと浮き葉。
+        /// どちらも水面の色と違う、はっきりした形にする（避けるかどうかを見て判断できるように）。
+        /// </summary>
+        private static void BuildHazards(RaceCourseGeometry geometry, FlowField flow, Material material, Transform parent, int seed)
+        {
+            var b = new MeshBuilder();
+            var random = new System.Random(seed ^ 0x10a9);
+            var bark = new Color(0.46f, 0.3f, 0.17f);
+            var barkTop = new Color(0.6f, 0.42f, 0.25f);
+            var ring = new Color(0.86f, 0.72f, 0.5f);
+            foreach (var segment in geometry.Course.Segments)
+            {
+                foreach (var hazard in segment.Flow.Hazards)
+                {
+                    double centerAlong = hazard.Offset + hazard.LengthMeters / 2.0;
+                    float center = (float)flow.LateralMeters(segment, hazard.Lateral);
+                    var position = geometry.Point(segment, centerAlong, center);
+                    var forward = geometry.Tangent(segment.ProgressAt(centerAlong));
+                    var right = geometry.Right(segment.ProgressAt(centerAlong));
+                    float half = (float)hazard.WidthMeters / 2f;
+                    if (hazard.Kind == HazardKind.Log)
+                    {
+                        // 横向きの丸太（少し斜め）。円柱を横に倒して並べる
+                        var axis = Quaternion.AngleAxis(((float)random.NextDouble() - 0.5f) * 20f, Vector3.up) * right;
+                        float radius = Mathf.Min(0.42f, (float)hazard.LengthMeters * 0.4f);
+                        var rotation = Quaternion.FromToRotation(Vector3.up, axis);
+                        var start = position - axis * half + Vector3.up * 0.05f;
+                        AddCylinderAlong(b, start, axis, half * 2f, radius, bark, barkTop, ring);
+                        // 枝の切り株
+                        for (int k = 0; k < 2; k++)
+                        {
+                            var p = start + axis * (half * (0.5f + k * 0.8f)) + Vector3.up * radius * 0.7f;
+                            b.AddCylinder(p, 0.09f, 0.06f, 0.45f, 5, bark);
+                        }
+
+                        // 水しぶきの泡（丸太の上流側に白い帯）
+                        var foam = new Color(0.95f, 0.98f, 1f);
+                        b.AddFlatTriangle(start - forward * (radius + 0.3f) + Vector3.up * 0.08f, start + axis * half * 2f - forward * (radius + 0.3f) + Vector3.up * 0.08f, start + axis * half * 2f - forward * 0.1f + Vector3.up * 0.08f, foam);
+                        b.AddFlatTriangle(start - forward * (radius + 0.3f) + Vector3.up * 0.08f, start + axis * half * 2f - forward * 0.1f + Vector3.up * 0.08f, start - forward * 0.1f + Vector3.up * 0.08f, foam);
+                    }
+                    else if (hazard.Kind == HazardKind.Blossom)
+                    {
+                        // 【2026-11-27】花いかだ: 浮き葉の上に、桜色の花びらを輪に重ねた花のかたまり（遠くからも桃色で目立つ）
+                        float r = half;
+                        var leafBase = new Color(0.36f, 0.66f, 0.3f);
+                        var basePos = position + Vector3.up * 0.08f;
+                        for (int s = 0; s < 10; s++)
+                        {
+                            float a0 = s / 10f * Mathf.PI * 2f, a1 = (s + 1) / 10f * Mathf.PI * 2f;
+                            b.AddFlatTriangle(basePos, basePos + new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1)) * r * 1.15f, basePos + new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)) * r * 1.15f, leafBase);
+                        }
+
+                        for (int ringIndex = 0; ringIndex < 2; ringIndex++)
+                        {
+                            int petals = ringIndex == 0 ? 7 : 5;
+                            float ringR = r * (ringIndex == 0 ? 0.62f : 0.32f);
+                            float h = 0.16f + ringIndex * 0.1f;
+                            var petal = ringIndex == 0 ? new Color(1f, 0.72f, 0.82f) : new Color(1f, 0.84f, 0.9f);
+                            for (int k = 0; k < petals; k++)
+                            {
+                                float a = (k + ringIndex * 0.5f) / petals * Mathf.PI * 2f + (float)random.NextDouble() * 0.2f;
+                                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                                var c = basePos + dir * ringR + Vector3.up * h;
+                                b.AddBlob(c, new Vector3(r * 0.42f, 0.1f, r * 0.26f), Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Euler(-12f, 0f, 0f), petal, Color.white, 0.05f, random, smooth: true);
+                            }
+                        }
+
+                        b.AddBlob(basePos + Vector3.up * 0.32f, new Vector3(r * 0.22f, 0.14f, r * 0.22f), Quaternion.identity, new Color(1f, 0.82f, 0.25f), new Color(1f, 0.95f, 0.55f), 0.05f, random, smooth: true);
+                    }
+                    else if (hazard.Kind == HazardKind.Mud)
+                    {
+                        // 【2026-11-27】泥のにごり: 水面に広がる茶色のにごり（ふちは薄く）と、ぷくぷくした泡
+                        float len = (float)hazard.LengthMeters / 2f;
+                        var mud = new Color(0.45f, 0.33f, 0.2f);
+                        var mudLight = new Color(0.6f, 0.47f, 0.3f);
+                        for (int k = 0; k < 18; k++)
+                        {
+                            float u = ((float)random.NextDouble() * 2f - 1f) * half * 0.75f;
+                            float v = ((float)random.NextDouble() * 2f - 1f) * len * 0.75f;
+                            var p = position + right * u + forward * v + Vector3.up * (0.07f + k * 0.002f);
+                            float rr = 0.7f + (float)random.NextDouble() * 0.8f;
+                            var col = Color.Lerp(mud, mudLight, (float)random.NextDouble() * 0.6f);
+                            for (int s = 0; s < 8; s++)
+                            {
+                                float a0 = s / 8f * Mathf.PI * 2f, a1 = (s + 1) / 8f * Mathf.PI * 2f;
+                                b.AddFlatTriangle(p, p + (right * Mathf.Cos(a1) + forward * Mathf.Sin(a1) * 1.4f) * rr, p + (right * Mathf.Cos(a0) + forward * Mathf.Sin(a0) * 1.4f) * rr, col);
+                            }
+                        }
+
+                        for (int k = 0; k < 6; k++)
+                        {
+                            float u = ((float)random.NextDouble() * 2f - 1f) * half * 0.6f;
+                            float v = ((float)random.NextDouble() * 2f - 1f) * len * 0.6f;
+                            var p = position + right * u + forward * v + Vector3.up * 0.14f;
+                            float s = 0.12f + (float)random.NextDouble() * 0.12f;
+                            b.AddBlob(p, new Vector3(s, s * 0.7f, s), Quaternion.identity, mudLight, new Color(0.8f, 0.7f, 0.55f), 0.03f, random, smooth: true);
+                        }
+                    }
+                    else
+                    {
+                        // 水草の茂み: 濃い緑の浮き葉を敷きつめ、葦のような草を立てる
+                        var mat = new Color(0.18f, 0.42f, 0.16f);
+                        float len = (float)hazard.LengthMeters / 2f;
+                        for (int k = 0; k < 26; k++)
+                        {
+                            float u = ((float)random.NextDouble() * 2f - 1f) * half;
+                            float v = ((float)random.NextDouble() * 2f - 1f) * len;
+                            var p = position + right * u + forward * v + Vector3.up * 0.1f;
+                            float r = 0.35f + (float)random.NextDouble() * 0.35f;
+                            var leaf = Color.Lerp(mat, new Color(0.32f, 0.6f, 0.22f), (float)random.NextDouble());
+                            for (int s = 0; s < 6; s++)
+                            {
+                                float a0 = s / 6f * Mathf.PI * 2f, a1 = (s + 1) / 6f * Mathf.PI * 2f;
+                                b.AddFlatTriangle(p, p + new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1)) * r, p + new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)) * r, leaf);
+                            }
+                        }
+
+                        for (int k = 0; k < 14; k++)
+                        {
+                            float u = ((float)random.NextDouble() * 2f - 1f) * half * 0.8f;
+                            float v = ((float)random.NextDouble() * 2f - 1f) * len * 0.8f;
+                            NatureProps.Reeds(b, position + right * u + forward * v, 0.8f + (float)random.NextDouble() * 0.4f, random);
+                        }
+                    }
+                }
+            }
+
+            b.ToGameObject("Hazards", parent, material);
+        }
+
+        /// <summary>軸に沿った円柱（丸太）。両端は年輪の色のふた。</summary>
+        private static void AddCylinderAlong(MeshBuilder b, Vector3 start, Vector3 axis, float length, float radius, Color side, Color top, Color cap)
+        {
+            const int sides = 8;
+            var n1 = Vector3.Cross(axis, Vector3.up).normalized;
+            if (n1.sqrMagnitude < 0.01f) n1 = Vector3.forward;
+            var n2 = Vector3.Cross(axis, n1).normalized;
+            var end = start + axis * length;
+            for (int s = 0; s < sides; s++)
+            {
+                float a0 = s / (float)sides * Mathf.PI * 2f, a1 = (s + 1) / (float)sides * Mathf.PI * 2f;
+                var o0 = (n1 * Mathf.Cos(a0) + n2 * Mathf.Sin(a0)) * radius;
+                var o1 = (n1 * Mathf.Cos(a1) + n2 * Mathf.Sin(a1)) * radius;
+                var c = Vector3.Dot((o0 + o1).normalized, Vector3.up) > 0.3f ? top : side;
+                b.AddFlatTriangle(start + o0, end + o0, end + o1, c);
+                b.AddFlatTriangle(start + o0, end + o1, start + o1, c);
+                b.AddFlatTriangle(start, start + o0, start + o1, cap);
+                b.AddFlatTriangle(end, end + o1, end + o0, cap);
+            }
+        }
+
+        /// <summary>
+        /// 悪葉っぱの落としたいが（いが落とし）。栗のいがのような、とげとげの丸い実（茶色と緑）。見た目だけ。
+        /// </summary>
+        public static GameObject Burr(Vector3 position, Material material, int id)
+        {
+            var b = new MeshBuilder();
+            var random = new System.Random(id * 7919 + 13);
+            var body = new Color(0.45f, 0.34f, 0.12f);
+            var spike = new Color(0.62f, 0.7f, 0.2f);
+            b.AddBlob(Vector3.up * 0.22f, new Vector3(0.4f, 0.3f, 0.4f), Quaternion.identity, body, body * 1.2f, 0.1f, random);
+            for (int k = 0; k < 22; k++)
+            {
+                float y = (float)random.NextDouble() * 1.2f - 0.3f;
+                float a = (float)random.NextDouble() * Mathf.PI * 2f;
+                var dir = new Vector3(Mathf.Cos(a) * Mathf.Sqrt(1f - Mathf.Clamp(y * y, 0f, 0.9f)), y, Mathf.Sin(a) * Mathf.Sqrt(1f - Mathf.Clamp(y * y, 0f, 0.9f))).normalized;
+                var basePoint = Vector3.up * 0.25f + Vector3.Scale(dir, new Vector3(0.36f, 0.26f, 0.36f));
+                b.AddCone(basePoint, 0.07f, 0.3f, 4, spike, new Color(0.85f, 0.85f, 0.45f));
+                // AddCone は上向きなので、向きを変えるかわりに外へ向けて足す（とげの向きは雑でよい）
+            }
+
+            var go = b.ToGameObject("Burr", null, material);
+            go.transform.position = position + Vector3.up * 0.05f;
+            return go;
+        }
+
+        /// <summary>
+        /// 観客（スタートとゴールの岸）。丸い体に葉っぱの帽子の、小さな葉っぱの住人たち。
+        /// 何人かずつのまとまりを、それぞれ別の拍子でぴょんぴょん跳ねさせる（CrowdBounce）。旗と、木の観客席も置く。
+        /// </summary>
+        private static void BuildSpectators(RaceCourseGeometry geometry, DistanceField field, BankPlan plan, Material material, Transform parent, int seed, Pose? boothPose)
+        {
+            var random = new System.Random(seed ^ 0x3c3c);
+            var course = geometry.Course;
+            Color[] bodies =
+            {
+                new Color(1f, 0.85f, 0.6f), new Color(0.98f, 0.75f, 0.7f), new Color(0.8f, 0.9f, 0.65f), new Color(0.95f, 0.92f, 0.8f),
+                new Color(0.75f, 0.85f, 0.95f), new Color(1f, 0.8f, 0.45f),
+            };
+            Color[] hats =
+            {
+                new Color(0.9f, 0.3f, 0.2f), new Color(0.98f, 0.8f, 0.2f), new Color(0.35f, 0.7f, 0.3f), new Color(0.95f, 0.55f, 0.75f),
+                new Color(0.6f, 0.4f, 0.2f), new Color(0.3f, 0.6f, 0.9f),
+            };
+            Color[] flags = { new Color(0.9f, 0.25f, 0.2f), new Color(1f, 0.85f, 0.2f), new Color(0.3f, 0.65f, 0.95f), new Color(0.98f, 0.98f, 0.95f) };
+            var stands = new MeshBuilder();
+            var groups = new List<Transform>();
+
+            // 実況席（スタートの岸）。置いた場所の観客は置かない
+            bool booth = boothPose.HasValue && BuildCommentaryBooth(boothPose.Value, material, parent);
+
+            void Crowd(FlowSegment segment, double from, double to, float side)
+            {
+                from = Math.Max(0, from);
+                to = Math.Min(segment.Length, to);
+                for (double offset = from; offset < to; offset += 7.0)
+                {
+                    if (booth && segment == course.StartSegment && side == BoothSide && Math.Abs(offset - BoothOffset) < 6.0) continue;
+                    float half = geometry.WidthAt(segment, offset) / 2f;
+                    // 石垣のある岸は土手の上（少し遠く）、ない岸は水ぎわの少し上
+                    float back = plan.Walled(segment, offset, side) ? 5.2f : 3.6f;
+                    var p = geometry.Point(segment, offset, side * (half + back));
+                    var (d, waterY) = field.Query(p.x, p.z, TerrainMargin + 10f);
+                    if (d < 1.5f) continue;
+                    float ground = waterY + TerrainStyle.RiverHeight(d, p.x, p.z, plan.Hills);
+                    var facing = -geometry.Right(segment.ProgressAt(offset)) * side;
+                    var along = geometry.Tangent(segment.ProgressAt(offset));
+                    // 観客席（木の段）
+                    var standCenter = new Vector3(p.x, ground, p.z);
+                    var rotation = Quaternion.LookRotation(new Vector3(facing.x, 0f, facing.z));
+                    stands.AddBox(standCenter + Vector3.up * 0.25f, new Vector3(6.4f, 0.5f, 1.4f), rotation, new Color(0.62f, 0.45f, 0.3f), new Color(0.72f, 0.55f, 0.36f));
+                    stands.AddBox(standCenter + Vector3.up * 0.75f - facing * 1.3f, new Vector3(6.4f, 1.5f, 1.4f), rotation, new Color(0.58f, 0.42f, 0.28f), new Color(0.72f, 0.55f, 0.36f));
+
+                    var group = new MeshBuilder();
+                    for (int k = 0; k < 8; k++)
+                    {
+                        bool upper = k >= 4;
+                        float x = (k % 4 - 1.5f) * 1.45f + ((float)random.NextDouble() - 0.5f) * 0.4f;
+                        var local = along * x - facing * (upper ? 1.3f : 0f) + Vector3.up * (upper ? 1.5f : 0.5f);
+                        var c = bodies[random.Next(bodies.Length)];
+                        var hat = hats[random.Next(hats.Length)];
+                        float size = 0.85f + (float)random.NextDouble() * 0.3f;
+                        // 体（丸）・葉っぱの帽子・黒目
+                        group.AddBlob(local + Vector3.up * 0.42f * size, new Vector3(0.36f, 0.42f, 0.34f) * size, Quaternion.identity, c, c, 0.02f, random, smooth: true);
+                        group.AddCone(local + Vector3.up * 0.74f * size, 0.3f * size, 0.36f * size, 6, hat, hat * 1.15f);
+                        var eye = local + Vector3.up * 0.5f * size + facing * 0.31f * size;
+                        group.AddBlob(eye + along * 0.11f * size, Vector3.one * 0.05f * size, Quaternion.identity, new Color(0.1f, 0.08f, 0.06f), new Color(0.1f, 0.08f, 0.06f), 0f, random, smooth: true);
+                        group.AddBlob(eye - along * 0.11f * size, Vector3.one * 0.05f * size, Quaternion.identity, new Color(0.1f, 0.08f, 0.06f), new Color(0.1f, 0.08f, 0.06f), 0f, random, smooth: true);
+                        // 何人かは小旗を振る
+                        if (random.NextDouble() < 0.4)
+                        {
+                            var stick = local + Vector3.up * 0.5f * size + along * 0.35f;
+                            group.AddCylinder(stick, 0.025f, 0.025f, 1.0f, 4, new Color(0.5f, 0.35f, 0.2f));
+                            var flag = flags[random.Next(flags.Length)];
+                            var top = stick + Vector3.up * 1.0f;
+                            group.AddFlatTriangle(top, top - Vector3.up * 0.35f, top + along * 0.5f - Vector3.up * 0.17f, flag);
+                            group.AddFlatTriangle(top, top + along * 0.5f - Vector3.up * 0.17f, top - Vector3.up * 0.35f, flag);
+                        }
+                    }
+
+                    var go = group.ToGameObject("Crowd", parent, material, castShadows: false);
+                    if (go == null) continue;
+                    // 位置を原点に寄せて、跳ねる動きは transform で付ける
+                    go.transform.position = new Vector3(p.x, ground, p.z);
+                    var bounce = go.AddComponent<CrowdBounce>();
+                    bounce.Configure((float)random.NextDouble() * 6f, 1.6f + (float)random.NextDouble() * 1.4f);
+                    groups.Add(go.transform);
+                }
+            }
+
+            // スタートの両岸と、ゴール前の両岸（ゴールのほうが多い）
+            Crowd(course.StartSegment, 6, 60, -1f);
+            Crowd(course.StartSegment, 6, 60, 1f);
+            var goal = course.GoalSegment;
+            Crowd(goal, goal.Length - 110, goal.Length + 2, -1f);
+            Crowd(goal, goal.Length - 110, goal.Length + 2, 1f);
+            stands.ToGameObject("Stands", parent, material);
+        }
+
+        /// <summary>実況席を置く場所（スタート区間の始まりからの距離 m・岸の向き）と大きさ。右岸は鳥居・桟橋がなく空いている。</summary>
+        private const double BoothOffset = 16.0;
+        private const float BoothSide = 1f;
+        private const float BoothScale = 1.6f;
+
+        /// <summary>実況席の場所と向き（川のほうを向く）。モデル（tools/blender/make_commentators.py）が無ければ null。</summary>
+        private static Pose? PlanCommentaryBooth(RaceCourseGeometry geometry, DistanceField field, BankPlan plan)
+        {
+            if (!EnvironmentArt.Has("commentary_booth") || !EnvironmentArt.Has("commentator_otter") || !EnvironmentArt.Has("commentator_turtle")) return null;
+            var segment = geometry.Course.StartSegment;
+            double offset = Math.Min(BoothOffset, segment.Length * 0.5);
+            float side = BoothSide;
+            float half = geometry.WidthAt(segment, offset) / 2f;
+            // 観客席より少し奥（席の奥行きのぶん）。石垣のある岸は土手の上
+            float back = plan.Walled(segment, offset, side) ? 6.2f : 4.6f;
+            var p = geometry.Point(segment, offset, side * (half + back));
+            var (d, waterY) = field.Query(p.x, p.z, TerrainMargin + 10f);
+            float ground = waterY + TerrainStyle.RiverHeight(Mathf.Max(d, 1.5f), p.x, p.z, plan.Hills);
+            var facing = -geometry.Right(segment.ProgressAt(offset)) * side;
+            return new Pose(new Vector3(p.x, ground, p.z), EnvironmentArt.Facing(facing));
+        }
+
+        /// <summary>
+        /// 実況席（実況カワウソ・解説カメ）を置く。2人は別の GameObject にして、CommentatorBooth で動かす。
+        /// </summary>
+        private static bool BuildCommentaryBooth(Pose pose, Material material, Transform parent)
+        {
+            var root = new GameObject("CommentaryBooth").transform;
+            root.SetParent(parent, false);
+            root.position = pose.position;
+            root.rotation = pose.rotation;
+            root.localScale = Vector3.one * BoothScale;
+
+            GameObject Model(string key, string name, bool castShadows = true)
+            {
+                var b = new MeshBuilder();
+                EnvironmentArt.Place(b, key, 0, Vector3.zero, Quaternion.identity, Vector3.one);
+                return b.ToGameObject(name, root, material, castShadows);
+            }
+
+            // 葉っぱの屋根の影で2人の顔が暗くならないように、席は影を落とさない
+            Model("commentary_booth", "Booth", castShadows: false);
+            // 位置は make_commentators.py の OTTER_AT / TURTLE_AT（Blender の x は Unity で向きが逆になる）。
+            // 川から見て、向かって左にカワウソ・右にカメ
+            var otter = Model("commentator_otter", "Announcer").transform;
+            otter.localPosition = new Vector3(0.6f, 0.4f, 0.02f);
+            var turtle = Model("commentator_turtle", "Analyst").transform;
+            turtle.localPosition = new Vector3(-0.6f, 0.45f, 0.02f);
+            root.gameObject.AddComponent<CommentatorBooth>().Configure(otter, turtle);
+            return true;
+        }
+
         private static void BuildShoreAndVegetation(RaceCourseGeometry geometry, DistanceField field, BankPlan plan, Material material, Material water, Transform parent, int seed)
         {
             var random = new System.Random(seed);
@@ -424,6 +898,7 @@ namespace NagaRace.Presentation.Environment
             RiversideDressing.BankTrees(geometry, plan, random, Chunk, Ground);
             RiversideDressing.Houses(geometry, plan, random, Chunk, Ground);
             RiversideDressing.Crossings(geometry, plan, random, Chunk, Ground);
+            RiversideDressing.Riverbed(geometry, plan, random, Detail, Ground);
             RiversideDressing.FallsAlongBanks(geometry, plan, Chunk, parent, water, material);
 
             // 里の川の、岩の岸の水ぎわの葦・がま（石垣の所は無し）
@@ -646,7 +1121,7 @@ namespace NagaRace.Presentation.Environment
             var segments = course.Segments;
 
             // 穏やかな岸の蓮の葉（里の川は多めに。参考画像の、スイレンの間をすり抜けるエリア）
-            bool villageTheme = plan.Theme == CourseTheme.Village;
+            bool villageTheme = plan.Theme == CourseTheme.Village || plan.Theme == CourseTheme.Bamboo;
             foreach (var segment in segments)
             {
                 if (segment.HasTag(SegmentTags.Rapid) || segment.HasTag(SegmentTags.Waterfall) || segment.HasTag(SegmentTags.Whirlpool)) continue;
@@ -715,7 +1190,8 @@ namespace NagaRace.Presentation.Environment
         /// </summary>
         private static void BuildSkyline(RaceCourseGeometry geometry, BankPlan plan, Material material, Transform parent, int seed)
         {
-            float tall = plan.Theme == CourseTheme.Falls ? 1.35f : plan.Theme == CourseTheme.Rapids ? 1.15f : 1f;
+            float tall = plan.Theme == CourseTheme.Falls ? 1.35f : plan.Theme == CourseTheme.Rapids ? 1.15f
+                : plan.Theme == CourseTheme.Bamboo ? 1.1f : plan.Theme == CourseTheme.Riverbed ? 0.8f : plan.Theme == CourseTheme.Town ? 0.9f : 1f;
             // 高さはコースのいちばん低い水面より下に固定（ふもとは手前の丘と林に隠れる）
             float low = Mathf.Min(geometry.Center(0.0).y, geometry.Center(1.0).y);
             var center = geometry.Center(0.5);
@@ -763,7 +1239,7 @@ namespace NagaRace.Presentation.Environment
         private static void BuildFloatingPetals(RaceCourseGeometry geometry, FlowField flow, BankPlan plan, Material material, Transform parent, int seed)
         {
             var random = new System.Random(seed ^ 0x7e7a);
-            float density = plan.Theme == CourseTheme.Rapids ? 0.35f : 1f;
+            float density = plan.Theme == CourseTheme.Rapids ? 0.35f : plan.Theme == CourseTheme.Riverbed ? 0.5f : 1f;
             var details = new Dictionary<int, MeshBuilder>();
             Color[] pinks = { new Color(1f, 0.78f, 0.86f), new Color(1f, 0.86f, 0.91f), new Color(0.98f, 0.68f, 0.8f) };
             foreach (var segment in geometry.Course.Segments)
@@ -796,7 +1272,7 @@ namespace NagaRace.Presentation.Environment
                 if (go != null) go.layer = EnvironmentArt.DetailLayer;
             }
 
-            if (plan.Theme != CourseTheme.Rapids) AddPetalDrift(parent, material, plan.Theme == CourseTheme.Village ? 14f : 9f);
+            if (plan.Theme != CourseTheme.Rapids && plan.Theme != CourseTheme.Riverbed) AddPetalDrift(parent, material, plan.Theme == CourseTheme.Village || plan.Theme == CourseTheme.Town ? 14f : 9f);
         }
 
         /// <summary>宙を舞う桜の花びら（カメラのまわりの空間に、ゆっくり降らせる）。</summary>

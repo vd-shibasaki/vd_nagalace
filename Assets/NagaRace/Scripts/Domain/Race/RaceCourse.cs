@@ -76,6 +76,25 @@ namespace NagaRace.Domain.Race
         /// </summary>
         public IReadOnlyList<CoursePathPoint> Path { get; }
 
+        /// <summary>
+        /// 【2026-11-27】スタートの手前の川（上流）とゴールの先の川（下流）の中心線（m。Path と同じ平面）。見た目だけ。
+        /// 長い川の途中でレースをしているように見せる。空ならゲームの側でなだらかに伸ばす。
+        /// </summary>
+        public IReadOnlyList<CoursePathPoint> PathBefore { get; private set; } = Array.Empty<CoursePathPoint>();
+        public IReadOnlyList<CoursePathPoint> PathAfter { get; private set; } = Array.Empty<CoursePathPoint>();
+
+        /// <summary>川の形の出典（例「多摩川（府中〜二子玉川） 出典：国土地理院…を加工して作成」）。なければ null。</summary>
+        public string PathSource { get; private set; }
+
+        /// <summary>上流・下流の形と出典を付ける（コースの読み込み時に1回だけ）。</summary>
+        public RaceCourse WithSurroundings(IReadOnlyList<CoursePathPoint> before, IReadOnlyList<CoursePathPoint> after, string source)
+        {
+            PathBefore = before ?? Array.Empty<CoursePathPoint>();
+            PathAfter = after ?? Array.Empty<CoursePathPoint>();
+            PathSource = string.IsNullOrEmpty(source) ? null : source;
+            return this;
+        }
+
         public int NodeCount => _isArticulationNode.Length;
 
         public FlowSegment GetSegment(string id)

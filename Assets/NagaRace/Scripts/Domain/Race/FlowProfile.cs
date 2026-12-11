@@ -25,6 +25,71 @@ namespace NagaRace.Domain.Race
         public double End => Offset + LengthMeters;
     }
 
+    /// <summary>
+    /// 加速の帯（04 §5.2）。川底が細く絞られて水が勢いよく走る所。上を通ると少しの間だけ速くなる。
+    /// 横に寄せて取りに行くかどうかが、位置取り（AI・自分で操作）の見どころになる。
+    /// </summary>
+    public sealed class BoostPad
+    {
+        public BoostPad(double lateral, double widthMeters, double offset, double lengthMeters)
+        {
+            if (widthMeters <= 0) throw new ArgumentException("加速の帯の幅は正の値にしてください。");
+            if (lengthMeters <= 0) throw new ArgumentException("加速の帯の長さは正の値にしてください。");
+            Lateral = lateral;
+            WidthMeters = widthMeters;
+            Offset = offset;
+            LengthMeters = lengthMeters;
+        }
+
+        /// <summary>横位置 -1〜+1。</summary>
+        public double Lateral { get; }
+        public double WidthMeters { get; }
+        /// <summary>Segment の始点からの距離（m）。</summary>
+        public double Offset { get; }
+        public double LengthMeters { get; }
+        public double End => Offset + LengthMeters;
+    }
+
+    /// <summary>コースに置いた邪魔物の種類（04 §5.2）。</summary>
+    public enum HazardKind
+    {
+        /// <summary>流木: ぶつかると減速して姿勢を崩す（傷はつかない）。</summary>
+        Log,
+        /// <summary>水草の茂み: 中にいる間は絡まって遅い。</summary>
+        Weed,
+        /// <summary>【2026-11-27】花いかだ（川に浮かぶ花びらのかたまり）: 触れると少しの間速い（加速の帯の小さい版）。</summary>
+        Blossom,
+        /// <summary>【2026-11-27】泥のにごり: 中にいる間は少し遅い（水草より軽く、姿勢は崩れない）。</summary>
+        Mud,
+    }
+
+    /// <summary>
+    /// コースに置いた邪魔物（流木・水草。04 §5.2）。岩と違い、よどみ・速い筋は作らない。
+    /// 避けるかどうかが位置取り（AI・自分で操作）の見どころになる。
+    /// </summary>
+    public sealed class Hazard
+    {
+        public Hazard(HazardKind kind, double lateral, double widthMeters, double offset, double lengthMeters)
+        {
+            if (widthMeters <= 0) throw new ArgumentException("邪魔物の幅は正の値にしてください。");
+            if (lengthMeters <= 0) throw new ArgumentException("邪魔物の長さは正の値にしてください。");
+            Kind = kind;
+            Lateral = lateral;
+            WidthMeters = widthMeters;
+            Offset = offset;
+            LengthMeters = lengthMeters;
+        }
+
+        public HazardKind Kind { get; }
+        /// <summary>横位置 -1〜+1。</summary>
+        public double Lateral { get; }
+        public double WidthMeters { get; }
+        /// <summary>Segment の始点からの距離（m）。</summary>
+        public double Offset { get; }
+        public double LengthMeters { get; }
+        public double End => Offset + LengthMeters;
+    }
+
     /// <summary>川の渦（04 §5.2）。捕まると回されて遅れる。浮力が高いほど抜けやすい。</summary>
     public sealed class Whirlpool
     {
@@ -64,7 +129,9 @@ namespace NagaRace.Domain.Race
             double bankWidth,
             double bankSlow,
             IReadOnlyList<Whirlpool> whirlpools,
-            IReadOnlyList<Rock> rocks)
+            IReadOnlyList<Rock> rocks,
+            IReadOnlyList<BoostPad> boosts = null,
+            IReadOnlyList<Hazard> hazards = null)
         {
             CoreLateralStart = coreLateralStart;
             CoreLateralEnd = coreLateralEnd;
@@ -74,6 +141,8 @@ namespace NagaRace.Domain.Race
             BankSlow = bankSlow;
             Whirlpools = whirlpools ?? Array.Empty<Whirlpool>();
             Rocks = rocks ?? Array.Empty<Rock>();
+            Boosts = boosts ?? Array.Empty<BoostPad>();
+            Hazards = hazards ?? Array.Empty<Hazard>();
         }
 
         /// <summary>流心の横位置（Segment の始点・終点。間は線形補間）。カーブでは外側に寄る。</summary>
@@ -89,8 +158,12 @@ namespace NagaRace.Domain.Race
         public double BankSlow { get; }
         public IReadOnlyList<Whirlpool> Whirlpools { get; }
         public IReadOnlyList<Rock> Rocks { get; }
+        /// <summary>加速の帯。</summary>
+        public IReadOnlyList<BoostPad> Boosts { get; }
+        /// <summary>流木・水草などの邪魔物。</summary>
+        public IReadOnlyList<Hazard> Hazards { get; }
 
-        public bool IsFlat => CoreBoost == 0 && BankSlow == 0 && Whirlpools.Count == 0 && Rocks.Count == 0;
+        public bool IsFlat => CoreBoost == 0 && BankSlow == 0 && Whirlpools.Count == 0 && Rocks.Count == 0 && Boosts.Count == 0 && Hazards.Count == 0;
 
         public double CoreLateralAt(double t) => CoreLateralStart + (CoreLateralEnd - CoreLateralStart) * Math.Max(0, Math.Min(1, t));
 

@@ -63,6 +63,7 @@ namespace NagaRace.Presentation.App
             NewGame = new NewGameUseCase(BalanceRepository, Species, Pedigrees);
             Training = new TrainingUseCase(BalanceRepository, Trainings, Lineage);
             RaceDay = new RaceDayUseCase(BalanceRepository, Courses, Species, Tournaments, Lineage, Pedigrees);
+            WeekPlan = new WeekPlanUseCase(BalanceRepository, Trainings, Training, s => RaceDay.NextRaceDay(s));
             RunRace = new RunRaceUseCase(BalanceRepository);
             Grafting = new GraftingUseCase(BalanceRepository, Species, Lineage, Pedigrees);
             Retire = new RetireUseCase(BalanceRepository, Lineage);
@@ -116,6 +117,8 @@ namespace NagaRace.Presentation.App
 
         public NewGameUseCase NewGame { get; }
         public TrainingUseCase Training { get; }
+        /// <summary>【Q-27】週の予定（05 §12）。</summary>
+        public WeekPlanUseCase WeekPlan { get; }
         public RaceDayUseCase RaceDay { get; }
         public RunRaceUseCase RunRace { get; }
         public GraftingUseCase Grafting { get; }

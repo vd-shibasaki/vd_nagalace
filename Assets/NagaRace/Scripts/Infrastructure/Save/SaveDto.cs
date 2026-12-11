@@ -32,6 +32,8 @@ namespace NagaRace.Infrastructure.Save
     public sealed class SettingsDto
     {
         public bool AutoFurnace { get; set; }
+        /// <summary>【Q-16 改】進路を自分で操作する。古いセーブには無い（false = おまかせ）。</summary>
+        public bool ManualSteer { get; set; }
         public string PlayerAiStyle { get; set; }
         public float PlaybackSpeed { get; set; } = 1f;
         public string SelectedCharacterId { get; set; }

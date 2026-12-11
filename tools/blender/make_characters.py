@@ -502,8 +502,9 @@ def body_material():
     return mat
 
 
-def bake_texture(obj, parts, path, size=TEX_SIZE, fns=None):
+def bake_texture(obj, parts, path, size=TEX_SIZE, fns=None, keep_uv=False):
     """
+    keep_uv=True なら UV 展開せず、今の1番目の UV をそのまま使う（全キャラ共通の型で UV をそろえるとき）。
     体のメッシュを UV 展開し、画素ごとに色の関数を直接計算してテクスチャに焼く（頂点カラーより細かい葉脈・粒が出る）。
     RGB = 色（sRGB）、A = 葉脈（葉脈炉で光らせる）。頂点カラーは白にし、UV0 = テクスチャ、UV1 = マスク（葉らしさ・葉脈）にする。
     """
@@ -513,6 +514,7 @@ def bake_texture(obj, parts, path, size=TEX_SIZE, fns=None):
     # 1. マスク（頂点）を先に UV に残す（UV 展開で消えないよう、名前を付けて2番目に置く）
     color_fn, mask_fn = fns if fns is not None else sampler(parts)
     masks = [mask_fn(v.co.copy(), v.normal.copy()) for v in mesh.vertices]
+    fixed_uv = [d.uv.copy() for d in mesh.uv_layers[0].data] if keep_uv else None
     while mesh.uv_layers:
         mesh.uv_layers.remove(mesh.uv_layers[0])
     uv_layer = mesh.uv_layers.new(name="UV")
@@ -521,13 +523,17 @@ def bake_texture(obj, parts, path, size=TEX_SIZE, fns=None):
         mask_layer.data[loop.index].uv = masks[loop.vertex_index]
     mesh.uv_layers.active = uv_layer
     # 2. UV 展開
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=0.006, area_weight=0.0, scale_to_bounds=True)
-    bpy.ops.object.mode_set(mode="OBJECT")
+    if fixed_uv is not None:
+        for d, uv in zip(uv_layer.data, fixed_uv):
+            d.uv = uv
+    else:
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=0.006, area_weight=0.0, scale_to_bounds=True)
+        bpy.ops.object.mode_set(mode="OBJECT")
     uv_layer = mesh.uv_layers["UV"]
 
     # 3. 画素ごとに 3D の位置と法線を求めて色を計算する
@@ -1189,7 +1195,7 @@ def render_preview(key, body, face):
     cam = nc.setup_preview_scene((720, 720))
     os.makedirs(PREVIEW_DIR, exist_ok=True)
     nc.render_views(cam, body, os.path.join(PREVIEW_DIR, key),
-                    [("front", 0, 6), ("left", -90, 6), ("back", 180, 6), ("q34", -35, 18)], distance=6.0)
+                    [("front", 0, 6), ("left", -90, 6), ("back", 180, 6), ("q34", -35, 18), ("race", 180, 28)], distance=6.0)
 
 # ============================================================
 # 葉の舟（全キャラ共通。-Y = 進行方向。長さ 2.2・幅 1.3）
